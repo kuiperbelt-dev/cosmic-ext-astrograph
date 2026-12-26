@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Astrograph</name>
-  <summary>Take and mark up screenshots on the COSMIC™ desktop</summary>
+  <summary>Grab the screen and mark it up</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -14,12 +14,13 @@
 
   <description>
     <p>
-      Takes a picture of a region, a window or a whole screen, saves it as a
-      PNG and copies it to the clipboard. A small service stays running, so
-      the selection is on screen as soon as you press the key.
+      A better screenshot tool that feels familiar. Grab the whole desktop, one window or just a
+      piece of it, draw an arrow on it, black out the private stuff and show somebody exactly
+      what you mean.
     </p>
     <ul>
       <li>Drag a region, or press Space to pick a window, over a frozen picture of the screen</li>
+      <li>Pictures are saved as PNG files and copied to the clipboard</li>
       <li>A toolbar sets a 5 or 10 second timer, the save folder, and whether the pointer is shown</li>
       <li>Hold Ctrl on release to copy without saving a file</li>
       <li>A thumbnail to copy, drag into another app, pin or delete</li>
@@ -69,6 +70,7 @@
   </supports>
 
   <provides>
+    <id>com.system76.CosmicApplication</id>
     <binary>cosmic-ext-astrograph</binary>
   </provides>
 
