@@ -1,5 +1,10 @@
 # Astrograph changelog
 
+## 0.2.3 (2026-12-26)
+
+- Double-clicking an entry in a menu no longer closes the app.
+- Keeps running when its log cannot be written.
+
 ## 0.2.2 (2026-12-25)
 
 - **Save as** uses the system's file chooser.

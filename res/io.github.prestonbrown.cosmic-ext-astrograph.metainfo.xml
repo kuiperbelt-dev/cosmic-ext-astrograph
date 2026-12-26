@@ -75,6 +75,14 @@
   </provides>
 
   <releases>
+    <release version="0.2.3" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Double-clicking an entry in a menu no longer closes the app</li>
+          <li>Keeps running when its log cannot be written</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-25">
       <description>
         <ul>
