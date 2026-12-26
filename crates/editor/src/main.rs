@@ -1,5 +1,10 @@
 //! cosmic-ext-astrograph-editor FILE: the markup editor window. `cosmic-ext-astrograph edit FILE` starts it.
 
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
+#[macro_use]
+#[path = "../../../src/say.rs"]
+mod say;
 mod app;
 mod exit;
 mod help;
@@ -22,7 +27,7 @@ fn main() {
     {
         Ok(a) => a,
         Err(_) => {
-            eprintln!("{USAGE}");
+            say!("{USAGE}");
             std::process::exit(2);
         }
     };
@@ -33,16 +38,16 @@ fn main() {
         .as_slice()
     {
         ["--version" | "-V"] => {
-            println!("cosmic-ext-astrograph-editor {}", env!("CARGO_PKG_VERSION"));
+            answer!("cosmic-ext-astrograph-editor {}", env!("CARGO_PKG_VERSION"));
             return;
         }
         ["--help" | "-h"] => {
-            println!("{USAGE}");
+            answer!("{USAGE}");
             return;
         }
         [file] => PathBuf::from(file),
         _ => {
-            eprintln!("{USAGE}");
+            say!("{USAGE}");
             std::process::exit(2);
         }
     };

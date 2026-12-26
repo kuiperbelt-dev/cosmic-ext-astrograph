@@ -10,6 +10,11 @@
 //!   --version | --help
 //!   keys install [--replace] [--mac] | remove | status
 
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
+#[macro_use]
+mod say;
+
 use std::process::ExitCode;
 
 use cosmic_ext_astrograph::service::protocol::Request;
@@ -23,7 +28,7 @@ fn main() -> ExitCode {
         .map(|a| a.into_string())
         .collect::<Result<Vec<String>, _>>()
     else {
-        eprintln!("{USAGE}");
+        say!("{USAGE}");
         return ExitCode::from(2);
     };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -39,11 +44,11 @@ fn main() -> ExitCode {
         ["screen", name] => client::run(Request::Screen(Some((*name).to_owned()))),
         ["edit", file] => edit::run(file),
         ["--version" | "-V"] => {
-            println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+            answer!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
             0
         }
         ["--help" | "-h"] => {
-            println!("{USAGE}");
+            answer!("{USAGE}");
             0
         }
         ["quit"] => client::run(Request::Quit),
@@ -51,7 +56,7 @@ fn main() -> ExitCode {
         ["status"] => client::run(Request::Status),
         ["keys", rest @ ..] => keys::run(rest),
         _ => {
-            eprintln!("{USAGE}");
+            say!("{USAGE}");
             2
         }
     };

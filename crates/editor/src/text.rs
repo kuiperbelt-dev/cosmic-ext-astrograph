@@ -20,7 +20,7 @@ pub fn read(
         .text_picture(area)
         .ok_or_else(|| "The area is outside the picture.".to_string())?;
     ocr::recognize(&pic, cancel).map_err(|e| {
-        eprintln!("{} text: {e:?}", crate::app::stamp());
+        say!("{} text: {e:?}", crate::app::stamp());
         e.to_string()
     })
 }

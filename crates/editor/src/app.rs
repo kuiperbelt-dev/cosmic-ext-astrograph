@@ -202,7 +202,7 @@ pub fn run(file: PathBuf) -> i32 {
     match cosmic::app::run::<App>(settings, Flags { file }) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("{} the window stopped: {e}", stamp());
+            say!("{} the window stopped: {e}", stamp());
             1
         }
     }
@@ -282,7 +282,7 @@ impl App {
             s.set_scale(scale);
             let (w, h, data) = s.frame();
             if self.trace {
-                eprintln!("{} frame {w}x{h} at scale {scale}", stamp());
+                say!("{} frame {w}x{h} at scale {scale}", stamp());
             }
             self.handle = Some(Handle::from_rgba(w, h, data));
         }
@@ -378,12 +378,12 @@ impl App {
         let placed = match &result {
             Ok(report) => {
                 for f in &report.failures {
-                    eprintln!("{} clipboard: {f}", stamp());
+                    say!("{} clipboard: {f}", stamp());
                 }
                 matches!(report.placed, Placed::Service | Placed::Local)
             }
             Err(e) => {
-                eprintln!("{} clipboard hand-over failed: {e}", stamp());
+                say!("{} clipboard hand-over failed: {e}", stamp());
                 false
             }
         };
@@ -409,7 +409,7 @@ impl App {
         if std::env::var_os("ASTROGRAPH_EDITOR_PERF").is_some()
             && let Some((n, p50, p95, max)) = redraw_summary()
         {
-            eprintln!(
+            say!(
                 "{} redraw n={n} p50={p50:.2}ms p95={p95:.2}ms max={max:.2}ms",
                 stamp()
             );
@@ -555,7 +555,7 @@ impl App {
                     .unwrap_or_default();
                 let note = save_note(outcome, &name, redacted, first_save, first_redaction);
                 if let Some(t) = took {
-                    eprintln!(
+                    say!(
                         "{} saved {w}x{h}: draw {:?}, encode {:?}, write {:?}",
                         stamp(),
                         t.render,
@@ -590,13 +590,13 @@ impl App {
         let placed = match &result {
             Ok(report) => {
                 for f in &report.failures {
-                    eprintln!("{} clipboard: {f}", stamp());
+                    say!("{} clipboard: {f}", stamp());
                 }
-                eprintln!("{} clipboard: {:?}", stamp(), report.placed);
+                say!("{} clipboard: {:?}", stamp(), report.placed);
                 matches!(report.placed, Placed::Service | Placed::Local)
             }
             Err(e) => {
-                eprintln!("{} clipboard hand-over failed: {e}", stamp());
+                say!("{} clipboard hand-over failed: {e}", stamp());
                 false
             }
         };
@@ -733,7 +733,7 @@ impl App {
             }
             Ok(None) => {}
             Err(e) => {
-                eprintln!("{} file chooser: {e}", stamp());
+                say!("{} file chooser: {e}", stamp());
                 self.banner(NO_CHOOSER);
             }
         }
@@ -745,13 +745,13 @@ impl App {
         match result {
             Ok(Some(path)) => {
                 if let Err(e) = start_editor(&path) {
-                    eprintln!("{} another window did not start: {:?}", stamp(), e.kind());
+                    say!("{} another window did not start: {:?}", stamp(), e.kind());
                     self.banner("Another window did not start.");
                 }
             }
             Ok(None) => {}
             Err(e) => {
-                eprintln!("{} file chooser: {e}", stamp());
+                say!("{} file chooser: {e}", stamp());
                 self.banner(NO_CHOOSER);
             }
         }
@@ -871,13 +871,13 @@ impl Application for App {
         core.set_keyboard_nav(false);
         let (session, open_error) = match (io::open(&flags.file), Text::load(None)) {
             (Ok(pic), Ok(font)) => {
-                eprintln!("{} opened {}x{}", stamp(), pic.width, pic.height);
+                say!("{} opened {}x{}", stamp(), pic.width, pic.height);
                 let mut s = Session::new(pic, flags.file.clone(), font);
                 apply_theme(&mut s, cosmic::theme::active().cosmic());
                 (Some(s), None)
             }
             (Err(e), _) => {
-                eprintln!("{} open failed: {e}", stamp());
+                say!("{} open failed: {e}", stamp());
                 (None, Some(e.to_string()))
             }
             (_, Err(e)) => (None, Some(format!("No font could be loaded: {e}."))),
@@ -972,7 +972,7 @@ impl Application for App {
         match message {
             Message::Input(i) => {
                 if self.trace {
-                    eprintln!("{} input {i:?}", stamp());
+                    say!("{} input {i:?}", stamp());
                 }
                 if let (Some(s), None) = (&mut self.session, &self.dialog) {
                     let m = self.mods;
@@ -1000,7 +1000,7 @@ impl Application for App {
                 text,
             } => {
                 if self.trace {
-                    eprintln!(
+                    say!(
                         "{} key {key:?} ctrl={} shift={}",
                         stamp(),
                         modifiers.control(),
@@ -1048,7 +1048,7 @@ impl Application for App {
             }
             Message::WindowScale(f) => {
                 if self.trace {
-                    eprintln!("{} window scale {f}", stamp());
+                    say!("{} window scale {f}", stamp());
                 }
                 self.window_scale = f;
             }
@@ -1090,7 +1090,7 @@ impl Application for App {
             }
             Message::OpenUrl(url) => {
                 if let Err(e) = start("xdg-open", [url.as_str()]) {
-                    eprintln!("{} xdg-open: {:?}", stamp(), e.kind());
+                    say!("{} xdg-open: {:?}", stamp(), e.kind());
                     self.banner(format!("Could not open a browser. The address is {url}"));
                 }
             }

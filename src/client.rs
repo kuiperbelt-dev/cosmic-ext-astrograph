@@ -141,14 +141,14 @@ pub fn quit(path: &Path) -> i32 {
         Outcome::Done(_) => {}
         Outcome::NotRunning(_) => return 0,
         Outcome::Refused(t) => {
-            eprintln!("cosmic-ext-astrograph: {t}");
+            say!("cosmic-ext-astrograph: {t}");
             return 1;
         }
     }
     let deadline = Instant::now() + STOP_TIME;
     while UnixStream::connect(path).is_ok() {
         if Instant::now() > deadline {
-            eprintln!("cosmic-ext-astrograph: the service did not stop");
+            say!("cosmic-ext-astrograph: the service did not stop");
             return 1;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -171,9 +171,7 @@ fn replace_old_service(path: &Path) {
         return;
     };
     if should_replace(&running, crate::service::VERSION, &status) {
-        eprintln!(
-            "cosmic-ext-astrograph: replacing the running service ({running}) with this version"
-        );
+        say!("cosmic-ext-astrograph: replacing the running service ({running}) with this version");
         quit(path);
     }
 }
@@ -198,20 +196,20 @@ pub fn run(request: Request) -> i32 {
                         | Request::ActiveWindow { .. }
                 )
             {
-                println!("{t}");
+                answer!("{t}");
             }
             0
         }
         Outcome::Refused(t) => {
-            eprintln!("cosmic-ext-astrograph: {t}");
+            say!("cosmic-ext-astrograph: {t}");
             1
         }
         Outcome::NotRunning(t) if is_cancel => {
-            eprintln!("cosmic-ext-astrograph: nothing to cancel, {t}");
+            say!("cosmic-ext-astrograph: nothing to cancel, {t}");
             0
         }
         Outcome::NotRunning(t) => {
-            eprintln!("cosmic-ext-astrograph: {t}");
+            say!("cosmic-ext-astrograph: {t}");
             3
         }
     }

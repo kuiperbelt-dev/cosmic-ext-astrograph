@@ -564,7 +564,7 @@ pub fn run(args: &[&str]) -> i32 {
     let setup = match Setup::from_env() {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("cosmic-ext-astrograph: {e}");
+            say!("cosmic-ext-astrograph: {e}");
             return 1;
         }
     };
@@ -580,21 +580,19 @@ pub fn run(args: &[&str]) -> i32 {
         Some("remove") if known(&[]) => remove(&setup).map(|l| (l, 0)),
         Some("status") if known(&["--mac"]) => status(&setup, flag("--mac")).map(|l| (l, 0)),
         _ => {
-            eprintln!(
-                "usage: cosmic-ext-astrograph keys install [--replace] [--mac] | remove | status"
-            );
+            say!("usage: cosmic-ext-astrograph keys install [--replace] [--mac] | remove | status");
             return 2;
         }
     };
     match result {
         Ok((lines, code)) => {
             for l in lines {
-                println!("{l}");
+                answer!("{l}");
             }
             code
         }
         Err(e) => {
-            eprintln!("cosmic-ext-astrograph: {e}");
+            say!("cosmic-ext-astrograph: {e}");
             1
         }
     }

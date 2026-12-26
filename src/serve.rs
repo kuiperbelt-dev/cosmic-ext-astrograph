@@ -18,25 +18,25 @@ pub fn run() -> i32 {
     let (claim, listener) = match server::claim(&socket) {
         Ok(c) => c,
         Err(ClaimError::AlreadyRunning) => {
-            eprintln!("cosmic-ext-astrograph: a service is already running; this one is exiting");
+            say!("cosmic-ext-astrograph: a service is already running; this one is exiting");
             return 1;
         }
         Err(e) => {
-            eprintln!("cosmic-ext-astrograph: {e}");
+            say!("cosmic-ext-astrograph: {e}");
             return 1;
         }
     };
     if let Err(e) = crate::log::init() {
-        eprintln!("cosmic-ext-astrograph: no log file ({e}); logging to standard error");
+        say!("cosmic-ext-astrograph: no log file ({e}); logging to standard error");
     }
     let Some(dirs) = Dirs::from_env() else {
-        eprintln!("cosmic-ext-astrograph: no HOME");
+        say!("cosmic-ext-astrograph: no HOME");
         return 1;
     };
     let stop = match server::install_signals() {
         Ok(fd) => fd,
         Err(e) => {
-            eprintln!("cosmic-ext-astrograph: cannot handle signals: {e}");
+            say!("cosmic-ext-astrograph: cannot handle signals: {e}");
             return 1;
         }
     };

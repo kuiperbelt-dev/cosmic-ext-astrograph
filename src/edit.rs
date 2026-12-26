@@ -16,7 +16,7 @@ pub fn run(file: &str) -> i32 {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
         Err(e) => {
-            eprintln!("cannot find this program: {e}");
+            say!("cannot find this program: {e}");
             return 1;
         }
     };
@@ -27,7 +27,7 @@ pub fn run(file: &str) -> i32 {
         PathBuf::from(EDITOR)
     };
     let err = Command::new(&program).arg(file).exec();
-    eprintln!("cannot start the editor ({}): {err}", program.display());
+    say!("cannot start the editor ({}): {err}", program.display());
     1
 }
 
