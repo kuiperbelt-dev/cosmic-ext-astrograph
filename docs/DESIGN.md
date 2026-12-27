@@ -60,6 +60,7 @@ Release 1 is stills, release 2 is recording.
 | Print Screen | The same |
 | Shift + Print Screen | Take every screen at once, no selection |
 | Alt + Print Screen | Take the focused window at once, no selection |
+| Ctrl with any of these | The other place (with Print Screen: Ctrl + Print Screen) |
 | Super + Shift + S while recording | Stop the recording |
 
 - Super + Shift + S is free in COSMIC's default shortcuts.
@@ -69,6 +70,9 @@ Release 1 is stills, release 2 is recording.
   as an existing Alt + Shift + 4, follows along.
 - Shift + Print Screen and Alt + Print Screen are bound by `keys install` when free, like Super + Shift + S:
   never over an occupied key without `--replace`, and `keys remove` restores what was there.
+- One rule everywhere: the usual key goes to the usual place ("Save to"), the same key with Ctrl to the other
+  one ("With Ctrl": the clipboard by default, the Screenshots folder when the clipboard is the usual place).
+  `keys install` binds the Ctrl keys too, never over a taken one; keys set up without them are offered them once.
 - **Mac-style keys** are bound by `keys install --mac`: Super + Shift + 3 (desktop), 4 (region),
   5 (toolbar). COSMIC uses those to move a window to workspace 3, 4 or 5.
 
@@ -80,7 +84,7 @@ While selecting:
 | Space | Switch between region and window |
 | Hold Space while dragging | Move the region |
 | Hold Shift / Alt while dragging | Lock one direction / resize from the center |
-| Hold Ctrl on release or click | Copy only, save no file |
+| Hold Ctrl on release or click | The other place |
 | Arrows, Shift + arrows | Nudge a drawn region by 1 / 10 px |
 | Enter | Take the whole screen, or the region on show |
 | ?, F1 | Show the list of keys; also the **Keys** button in Options |
@@ -139,7 +143,8 @@ file or its metadata. Every still is also copied to the clipboard; a setting tur
 
 **At once.** `desktop` and `window --active` take the picture the moment the key is pressed, with no overlay
 and no toolbar, as ⌘⇧3 does on a Mac. Each goes through the same file name, folder, clipboard, pointer setting and
-thumbnail as the selection; the timer is not used. `--copy` copies without saving.
+thumbnail as the selection; the timer is not used. `--copy` copies without saving, `--save` saves even when the usual place is the clipboard, and
+`--other` goes where "With Ctrl" says.
 
 - `desktop` captures every screen together and arranges them as the screens are. The picture uses the largest scale
   of any screen; screens with a smaller scale are enlarged with a Catmull-Rom filter so sizes match what the user

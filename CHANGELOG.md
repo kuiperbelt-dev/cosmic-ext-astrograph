@@ -2,6 +2,11 @@
 
 ## 0.2.4 (not released yet)
 
+- **Ctrl** with a key sends the picture to the other place: **With Ctrl** under Options, **Clipboard only** unless you
+  choose otherwise. It works on release or click in a selection, and as Ctrl+Print Screen and the other keys with Ctrl.
+  Keys set up before are offered the new ones once.
+- The line at the pointer says where the picture will go.
+- New `--other` and `--save` on the capture commands, and `--copy` on all of them.
 - A new icon: a camera between the corners of a selection, on brass.
 - A new ID, `dev.kuiperbelt.Astrograph`. Your settings, keys, login choice and default picture app carry over.
 - In the markup window, **Keyboard shortcuts** and **About** open beside the picture when the window is wide enough.
