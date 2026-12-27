@@ -81,6 +81,7 @@
           <li>In the markup window, Keyboard shortcuts and About open beside the picture when the window is wide enough</li>
           <li>Quit (Ctrl+Q) ends the File menu, and Ctrl+W still closes the window</li>
           <li>The color dots follow the desktop's Square style</li>
+          <li>About has a link to send feedback</li>
         </ul>
       </description>
     </release>

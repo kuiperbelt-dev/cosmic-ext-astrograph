@@ -9,6 +9,7 @@ use cosmic::widget::menu::{self, ItemHeight, ItemWidth, KeyBind};
 use cosmic::widget::{self, about::About};
 use cosmic::{Application, Apply, Element};
 use cosmic_ext_parts::drawer::{self as panel, drawer as with};
+use cosmic_ext_parts::feedback::feedback_link;
 
 use cosmic_ext_astrograph::editor::keys::{Cmd, OTHER_KEYS, Press, SHORTCUTS, Tool};
 
@@ -55,8 +56,11 @@ pub fn about() -> About {
         .license(env!("CARGO_PKG_LICENSE"))
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later")
         .links([
-            ("Source code", REPOSITORY),
-            ("Support", concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")),
+            ("Source code", REPOSITORY.to_string()),
+            (
+                "Send feedback",
+                feedback_link("astrograph", env!("CARGO_PKG_VERSION")),
+            ),
         ])
 }
 
