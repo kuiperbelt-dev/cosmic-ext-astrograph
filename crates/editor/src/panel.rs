@@ -6,7 +6,7 @@ use cosmic::widget::{self, popover};
 use cosmic::{Element, theme};
 
 use cosmic_ext_astrograph::editor::keys::{Cmd, Tool};
-use cosmic_ext_astrograph::editor::marks::{RedactStyle, Shape};
+use cosmic_ext_astrograph::editor::marks::{RedactStyle, Shape, YELLOW};
 use cosmic_ext_astrograph::editor::session::Session;
 
 use crate::app::{App, CLOSE_CANCEL, CLOSE_DISCARD, CLOSE_SAVE, Message, OPEN_ANOTHER};
@@ -15,7 +15,8 @@ use crate::icons;
 const SWATCHES: [[u8; 3]; 8] = [
     [0xe5, 0x39, 0x35],
     [0xfb, 0x8c, 0x00],
-    [0xfd, 0xd8, 0x35],
+    // The color the highlighter starts with.
+    YELLOW,
     [0x43, 0xa0, 0x47],
     [0x1e, 0x88, 0xe5],
     [0x8e, 0x24, 0xaa],
@@ -97,6 +98,11 @@ fn swatch(rgb: [u8; 3], current: [u8; 3]) -> Element<'static, Message> {
         .into()
 }
 
+fn has_style(s: &Session) -> bool {
+    let rel = relevant(s);
+    rel.color || rel.thickness || rel.text_size || rel.redact || s.tool == Tool::Crop
+}
+
 /// The style controls for what the current tool draws.
 fn style_controls(s: &Session) -> Element<'_, Message> {
     let rel = relevant(s);
@@ -119,34 +125,24 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
         col = col.push(widget::text::caption("Color")).push(swatches);
     }
     if rel.thickness {
-        col = col
-            .push(widget::text::caption(format!(
-                "Thickness  {:.0}",
-                s.style.thickness
-            )))
-            .push(
-                widget::slider(
-                    1.0..=(24.0 * s.unit()).round(),
-                    s.style.thickness,
-                    Message::Thickness,
-                )
-                .step(1.0),
-            );
+        col = col.push(widget::text::caption("Thickness")).push(
+            widget::slider(
+                1.0..=(24.0 * s.unit()).round(),
+                s.style.thickness,
+                Message::Thickness,
+            )
+            .step(1.0),
+        );
     }
     if rel.text_size {
-        col = col
-            .push(widget::text::caption(format!(
-                "Text size  {:.0}",
-                s.style.text_size
-            )))
-            .push(
-                widget::slider(
-                    10.0..=(120.0 * s.unit()).round(),
-                    s.style.text_size,
-                    Message::TextSize,
-                )
-                .step(1.0),
-            );
+        col = col.push(widget::text::caption("Text size")).push(
+            widget::slider(
+                10.0..=(120.0 * s.unit()).round(),
+                s.style.text_size,
+                Message::TextSize,
+            )
+            .step(1.0),
+        );
     }
     if rel.redact {
         let pick = |label: &'static str, r: RedactStyle| {
@@ -157,7 +153,7 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
                 b.class(theme::Button::Standard)
             }
         };
-        col = col.push(widget::text::caption("Redact")).push(
+        col = col.push(widget::text::caption("Hide")).push(
             widget::row::with_capacity(8)
                 .spacing(6)
                 .push(pick("Solid", RedactStyle::Solid))
@@ -171,26 +167,37 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
                 .push(widget::button::suggested("Crop").on_press(Message::ApplyCrop))
                 .push(widget::button::standard("Cancel").on_press(Message::CancelCrop)),
         );
-    } else if !(rel.color || rel.thickness || rel.text_size || rel.redact) {
-        col = col.push(widget::text::caption("No style to set"));
     }
     col.into()
 }
 
 fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
-    let pad = if app.narrow { 3 } else { 6 };
+    // With the icon's 16 px, a target of 32.
+    let pad = 8;
     let mut row = widget::row::with_capacity(20)
         .spacing(if app.narrow { 0 } else { 4 })
         .align_y(Alignment::Center)
         .padding([6, if app.narrow { 4 } else { 8 }]);
     for t in Tool::ALL {
-        let b = widget::button::icon(icons::tool(t))
-            .on_press(Message::Tool(t))
-            .padding(pad);
-        let b = if s.tool == t {
-            b.class(theme::Button::Suggested)
-        } else {
-            b
+        let picked = s.tool == t;
+        let press = Message::Tool(t);
+        let b: Element<'_, Message> = match icons::tool(t) {
+            Some(glyph) => {
+                let b = widget::button::icon(glyph).on_press(press).padding(pad);
+                if picked {
+                    b.class(theme::Button::Suggested).into()
+                } else {
+                    b.into()
+                }
+            }
+            None => {
+                let b = widget::button::text(t.name()).on_press(press);
+                if picked {
+                    b.class(theme::Button::Suggested).into()
+                } else {
+                    b.class(theme::Button::Standard).into()
+                }
+            }
         };
         let tip = format!("{}  ({})", t.name(), t.key().to_ascii_uppercase());
         row = row.push(widget::tooltip(
@@ -255,20 +262,14 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
             "Copy  (Ctrl+C)",
             Some(Message::Copy),
         ))
-        .push(named(
-            icons::copy_text(),
-            "Copy text from the picture  (Ctrl+Shift+C)",
-            Some(Message::CopyText),
-        ))
-        .push(named(icons::save(), "Save  (Ctrl+S)", Some(Message::Save)))
-        .push(named(
-            icons::save_as(),
-            "Save as  (Ctrl+Shift+S)",
-            Some(Message::SaveAsOpen),
+        .push(widget::tooltip(
+            widget::button::suggested("Save").on_press(Message::Save),
+            widget::text::body("Save  (Ctrl+S)"),
+            widget::tooltip::Position::Bottom,
         ));
     match tools {
         Some(tools) => widget::column::with_capacity(2)
-            .push(tools)
+            .push(tools.wrap())
             .push(row)
             .into(),
         None => row.into(),
@@ -316,10 +317,16 @@ pub fn content(app: &App) -> Element<'_, Message> {
         col = col.push(b);
     }
     let mut body = widget::row::with_capacity(8).push(crate::app::surface(app));
-    if !app.narrow {
+    // A drawer takes the panel's place. With nothing to set the room is kept, so the picture stays put.
+    if !app.narrow && !app.drawer_open() {
+        let class = if has_style(s) {
+            theme::Container::Secondary
+        } else {
+            theme::Container::Transparent
+        };
         body = body.push(
             widget::container(style_controls(s))
-                .class(theme::Container::Secondary)
+                .class(class)
                 .height(Length::Fill),
         );
     }

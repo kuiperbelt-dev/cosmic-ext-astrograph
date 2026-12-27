@@ -125,7 +125,11 @@ pub fn menu_bar<'a>(app: &App) -> Element<'a, Message> {
         menu::Item::Divider,
         item("Copy the picture", Cmd::Copy, open),
         item("Copy text", Cmd::CopyText, open),
-        item("Delete the selected mark", Cmd::DeleteSelected, open),
+        item(
+            "Delete the selected mark",
+            Cmd::DeleteSelected,
+            s.is_some_and(|s| s.selected.is_some()),
+        ),
     ];
     let view = vec![
         item("Fit the window", Cmd::ZoomFit, open),

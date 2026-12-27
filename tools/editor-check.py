@@ -306,7 +306,7 @@ def scenario_marks():
         r.send("key b"); r.drag((200, 300), (500, 400), pic)
         r.send("key esc", settle=0.2)  # Blocks is for the next one, not the one just drawn
         bx = r.w - 134
-        r.send(f"move {bx} 227", "down", "up", settle=0.2)
+        r.send(f"move {bx} 244", "down", "up", settle=0.2)
         r.drag((900, 100), (1100, 250), pic)
         r.shot("marks.png")
         # Crop to most of the picture, then save.
@@ -398,6 +398,7 @@ def scenario_close():
         r.send(f"move {bx} {by}", "down", "up", settle=1.0)
         check(open(path, "rb").read() != before, "Save writes the file")
         check(not r.running(), "Save closes the window")
+        closes_after_copy(rig, path, pic)
         # Problems: a missing file, a non-picture, and no marks lost on a failed save.
         for name, content in (("gone.png", None), ("text.png", b"hello")):
             p = os.path.join(d, name)
@@ -418,6 +419,35 @@ def scenario_close():
         r.close_editor()
     finally:
         rig.stop()
+
+
+def closes_after_copy(r, path, pic):
+    """With the service holding the clipboard, a copy made after the last mark is enough to close."""
+    sock = os.path.join(r.runtime, "service.sock")
+    env = [f"XDG_RUNTIME_DIR={r.runtime}", f"HOME={r.home}", f"XDG_DATA_HOME={r.home}/data",
+           f"XDG_CACHE_HOME={r.home}/cache", f"XDG_CONFIG_HOME={r.home}/config",
+           f"XDG_STATE_HOME={r.home}/state", f"ASTROGRAPH_SOCKET={sock}"]
+    service = os.path.join(os.path.dirname(BIN), "cosmic-ext-astrograph")
+    pid = int(re.search(r"started pid (\d+)", sh("vdesk", "run", "env", *env, service, "serve").stdout)[1])
+    try:
+        for _ in range(50):
+            if os.path.exists(sock):
+                break
+            time.sleep(0.1)
+        check(os.path.exists(sock), "the service for the clipboard runs")
+        for more, what in ((False, "Close after Copy asks nothing"), (True, "a mark after Copy asks again")):
+            before = open(path, "rb").read()
+            r.launch(path, env_extra=[f"ASTROGRAPH_SOCKET={sock}"])
+            r.send("key r"); r.drag((100, 500), (300, 650), pic)
+            r.send("chord ctrl+c", settle=1.5)
+            if more:
+                r.drag((600, 500), (800, 650), pic)
+            r.send("chord ctrl+q", settle=0.8)
+            check(r.running() == more, what)
+            check(open(path, "rb").read() == before, "the file stays as it was")
+            r.close_editor()
+    finally:
+        os.kill(pid, 15)
 
 
 CLOSE_BUTTONS = {"save": (829, 449), "discard": (379, 449), "cancel": (752, 449)}
@@ -442,7 +472,7 @@ def scenario_narrow():
                 rig.send("key s"); rig.click((250, 300), pic)
                 rig.shot(f"editor-{tag}-{shade}.png")
                 if size[0] < 700:
-                    rig.send(f"move {size[0] - 150} 60", "down", "up", settle=0.4)
+                    rig.send(f"move {size[0] - 202} 108", "down", "up", settle=0.4)
                     rig.shot(f"editor-{tag}-{shade}-style.png")
                 rig.send("chord ctrl+z", "chord ctrl+z", settle=0.2)
                 rig.close_editor()

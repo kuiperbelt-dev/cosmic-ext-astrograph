@@ -19,8 +19,8 @@ see the [README](../README.md).
 ## Setting up the keys
 
 The first time the service starts, a notification asks whether to use Super+Shift+S and Print Screen. Click
-it: a selection opens with **Set up** and **Not now** above the toolbar. Closing the notification counts as Not
-now. After **Set up**, **Undo** takes the keys back. The switch **Super+Shift+S and Print Screen** under
+it: a selection opens with **Set up** and **Not now** above the toolbar. Closing the notification only puts the
+question off: it comes again at a later start, three times in all. After **Set up**, **Undo** takes the keys back. The switch **Super+Shift+S and Print Screen** under
 [Options](#options) does the same at any time.
 
 From a terminal:
@@ -114,14 +114,15 @@ window of its own.
 
 ![The markup window: a map with numbered steps, a text with an arrow, a highlighted line and two redactions](images/editor.png)
 
-- Pick a tool in the toolbar or press its letter, then drag on the picture.
+- Pick a tool in the toolbar or press its letter, then drag on the picture. Right-click a mark to delete it.
 - Color, thickness and text size are on the right. In a narrow window they are under **Style**.
 - **Select** (S) moves, resizes and deletes marks.
 - **Text** (T): click and type. Esc finishes. Double-click text to edit it again.
 - **Step** (N): each click adds the next number. Deleting one renumbers the rest.
 - **Crop** (C): pull the handles or drag the area to keep, then press **Crop** or Enter. **Cancel** or Esc leaves the
   picture as it was.
-- Scroll to zoom. Drag with the middle button to move around.
+- Ctrl and scroll to zoom. To move around a zoomed picture, scroll with two fingers or the wheel (Shift and the wheel
+  go sideways), or hold Space and drag.
 - The **View** menu has the zoom commands, the list of keys, and About with the version and links.
 
 **Save** (Ctrl+S) writes the marks into the file and copies the result. A WebP or GIF file, or an animated or
@@ -131,7 +132,7 @@ whether to Save, Discard or Cancel, and says which file Save writes.
 
 ## Hiding private details
 
-Use **Redact** (B) and drag over what to hide.
+Use **Hide** (B) and drag over what to hide.
 
 - **Solid** paints a flat block.
 - **Blocks** paints random gray squares that use nothing from the picture.
@@ -183,7 +184,7 @@ With the keyboard on the toolbar, Tab, Shift+Tab and the arrows move, and Enter 
 | Ctrl+?, F1 | List of keys |
 | Tab, Shift+Tab, Enter | Move between buttons, press one |
 | S A L R E | Select, arrow, line, rectangle, ellipse |
-| P H T N B C G | Pen, highlighter, text, step, redact, crop, copy text |
+| P H T N B C G | Pen, highlighter, text, step, hide, crop, copy text |
 
 While typing text: Esc or Ctrl+Enter finishes, Enter starts a new line, Ctrl+Z drops the typing,
 Ctrl+A selects all and Ctrl+V pastes. Tab does nothing until you finish.

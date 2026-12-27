@@ -63,7 +63,7 @@ impl Tool {
             Tool::Highlighter => "Highlighter",
             Tool::Text => "Text",
             Tool::Step => "Step number",
-            Tool::Redact => "Redact",
+            Tool::Redact => "Hide",
             Tool::Crop => "Crop",
             Tool::Grab => "Copy text from an area",
         }
@@ -308,6 +308,8 @@ pub const OTHER_KEYS: &[(&str, &str, &str)] = &[
     ("While typing", "Select all, paste", "Ctrl+A, Ctrl+V"),
     ("Controls", "Move between buttons", "Tab, Shift+Tab"),
     ("Controls", "Press the focused button", "Enter"),
+    ("Zoomed in", "Move the picture", "Space and drag, scroll"),
+    ("Zoomed in", "Zoom", "Ctrl and scroll"),
 ];
 
 /// The commands for one key press, in the order to run them.

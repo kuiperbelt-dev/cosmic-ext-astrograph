@@ -114,8 +114,9 @@ fn the_not_now_action_answers_without_installing() {
 }
 
 #[test]
-fn only_a_dismissal_by_the_user_counts_as_not_now() {
-    for (reason, is_answered) in [(2, true), (1, false), (3, false), (4, false)] {
+fn a_card_that_goes_away_for_any_reason_leaves_the_offer_due() {
+    // 2 is the user closing it: not now, so it may ask at a later start.
+    for reason in [1, 2, 3, 4] {
         let dir = tempfile::tempdir().unwrap();
         let fake = Fake::start();
         let (offer, calls) = (offer_on(&fake, None), Arc::new(Calls::default()));
@@ -123,7 +124,7 @@ fn only_a_dismissal_by_the_user_counts_as_not_now() {
         let id = fake.next_posted().id;
         fake.closed_signal(id, reason);
         job.join().unwrap();
-        assert_eq!(answered(&dir), is_answered, "reason {reason}");
+        assert!(!answered(&dir), "reason {reason}");
         assert_eq!(
             count(&calls.installed) + count(&calls.opened),
             0,

@@ -807,3 +807,66 @@ fn a_click_too_small_to_make_a_mark_deselects_the_last_one() {
     assert_eq!(s.doc.marks.len(), 1);
     assert_eq!(s.selected, None);
 }
+
+#[test]
+fn closing_loses_nothing_once_the_marks_are_copied() {
+    let mut s = session();
+    assert!(!s.lost_on_close());
+    drag(&mut s, (20.0, 20.0), (80.0, 60.0), NONE);
+    assert!(s.lost_on_close());
+    let copy = s.result_doc();
+    s.set_copied(Some(copy));
+    assert!(!s.lost_on_close());
+    drag(&mut s, (100.0, 20.0), (160.0, 60.0), NONE);
+    assert!(
+        s.lost_on_close(),
+        "a mark drawn after the copy is nowhere else"
+    );
+    s.undo();
+    assert!(!s.lost_on_close(), "back to what was copied");
+    s.set_copied(None);
+    assert!(s.lost_on_close());
+}
+
+#[test]
+fn space_and_drag_moves_the_picture_and_draws_nothing() {
+    let mut s = session();
+    s.wheel(100.0, 50.0, 10.0);
+    let before = s.view().to_picture(Pt::new(100.0, 50.0));
+    s.hand = true;
+    drag(&mut s, (100.0, 50.0), (140.0, 70.0), NONE);
+    assert!(s.doc.marks.is_empty());
+    let after = s.view().to_picture(Pt::new(140.0, 70.0));
+    assert!((after.x - before.x).abs() < 0.5 && (after.y - before.y).abs() < 0.5);
+    s.hand = false;
+    drag(&mut s, (20.0, 20.0), (80.0, 60.0), NONE);
+    assert_eq!(s.doc.marks.len(), 1);
+}
+
+#[test]
+fn scrolling_moves_only_a_picture_that_does_not_fit() {
+    let mut s = session();
+    let middle = Pt::new(100.0, 50.0);
+    let fitted = s.view().to_picture(middle);
+    s.scroll(30.0, 30.0);
+    assert_eq!(s.view().to_picture(middle), fitted);
+    s.wheel(100.0, 50.0, 10.0);
+    let zoomed = s.view().to_picture(middle);
+    s.scroll(-30.0, -20.0);
+    let moved = s.view().to_picture(middle);
+    assert!(
+        moved.x > zoomed.x && moved.y > zoomed.y,
+        "{zoomed:?} {moved:?}"
+    );
+}
+
+#[test]
+fn a_mark_is_selected_for_its_menu_only_where_it_is() {
+    let mut s = session();
+    drag(&mut s, (20.0, 20.0), (80.0, 60.0), NONE);
+    s.selected = None;
+    assert!(!s.select_at(180.0, 90.0));
+    assert_eq!(s.selected, None);
+    assert!(s.select_at(50.0, 40.0));
+    assert!(s.selected.is_some());
+}

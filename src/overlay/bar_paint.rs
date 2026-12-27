@@ -129,7 +129,13 @@ impl Painter<'_> {
         let boxes = [Some(layout.bar), layout.offer, layout.panel];
         for b in boxes.into_iter().flatten() {
             let r = self.rect(b, origin);
-            c.fill_rrect(r, radius + 2.0, panel_fill);
+            // Rows of words are read over whatever is on the screen, so their panel lets nothing through.
+            let fill = if Some(b) == layout.panel {
+                alpha(t.panel, 255)
+            } else {
+                panel_fill
+            };
+            c.fill_rrect(r, radius + 2.0, fill);
             c.stroke_rrect(r, radius + 2.0, self.scale.round().max(1.0) as f32, outline);
         }
         // The segmented choice sits in a well.

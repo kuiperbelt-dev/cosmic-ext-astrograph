@@ -29,7 +29,7 @@ pub fn save_note(
     let mut text = if outcome.original_kept {
         let mut t = format!("Saved as {name}");
         if redacted {
-            t.push_str(". The original is not redacted");
+            t.push_str(". The original still shows what you covered");
         }
         t
     } else if redacted {
@@ -106,7 +106,10 @@ mod tests {
     fn a_save_to_another_name_says_what_the_original_still_shows() {
         for first in [true, false] {
             let n = save_note(BESIDE, "b.png", true, first, false);
-            assert_eq!(n.text, "Saved as b.png. The original is not redacted");
+            assert_eq!(
+                n.text,
+                "Saved as b.png. The original still shows what you covered"
+            );
             assert!(n.important);
         }
         let plain = save_note(BESIDE, "b.png", false, false, false);

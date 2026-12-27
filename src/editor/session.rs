@@ -35,6 +35,7 @@ const PEN_STEP: f32 = 1.5;
 pub enum Button {
     Left,
     Middle,
+    Right,
     Other,
 }
 
@@ -99,6 +100,8 @@ pub struct Session {
     pub doc: Doc,
     history: History,
     saved: Doc,
+    /// The marks of the last picture the user copied to a clipboard that outlives the window.
+    copied: Option<Doc>,
     /// Something was redacted at some time, so a save must keep nothing of what the picture was before.
     covered_something: bool,
     pub tool: Tool,
@@ -107,6 +110,8 @@ pub struct Session {
     /// What each tool used last, restored when it is picked again.
     styles: HashMap<Tool, Style>,
     pub selected: Option<u32>,
+    /// Space is held: a left drag moves the picture and draws nothing.
+    pub hand: bool,
     /// The crop frame while the crop tool is picked, and the tool to go back to from it.
     cropping: Option<Rect>,
     crop_from: Tool,
@@ -148,11 +153,13 @@ impl Session {
             doc: Doc::default(),
             history: History::default(),
             saved: Doc::default(),
+            copied: None,
             covered_something: false,
             tool: Tool::Arrow,
             style,
             styles: HashMap::new(),
             selected: None,
+            hand: false,
             cropping: None,
             crop_from: Tool::Arrow,
             grab: None,
@@ -213,6 +220,24 @@ impl Session {
 
     pub fn dirty(&self) -> bool {
         self.doc != self.saved || self.chosen_crop() != self.doc.crop
+    }
+
+    /// The marks a save or copy made now would draw.
+    pub fn result_doc(&self) -> Doc {
+        let mut doc = self.doc.clone();
+        doc.crop = self.chosen_crop();
+        doc
+    }
+
+    /// The user's copy of the picture with the marks `doc` is on the clipboard and stays there without this window;
+    /// `None` when the clipboard no longer holds it.
+    pub fn set_copied(&mut self, doc: Option<Doc>) {
+        self.copied = doc;
+    }
+
+    /// True when closing would lose marks: they are neither in the file nor on the clipboard.
+    pub fn lost_on_close(&self) -> bool {
+        self.dirty() && self.copied.as_ref() != Some(&self.result_doc())
     }
 
     pub fn can_undo(&self) -> bool {
@@ -326,7 +351,7 @@ impl Session {
         }
         self.drag_button = button;
         self.pointer = (x, y);
-        if button == Button::Middle {
+        if button == Button::Middle || (button == Button::Left && self.hand) {
             self.drag = Some(Drag::Pan { last: (x, y) });
             return;
         }
@@ -683,6 +708,30 @@ impl Session {
         let (w, h) = self.kept_size();
         self.viewport
             .zoom_at(x * self.dpr, y * self.dpr, factor, w, h);
+    }
+
+    /// Two fingers or the wheel move a picture that does not fit: `dx` and `dy` are how far the picture goes, in
+    /// logical pixels. A direction in which all of it shows stays where it is.
+    pub fn scroll(&mut self, dx: f32, dy: f32) {
+        let (w, h) = self.kept_size();
+        let scale = self.viewport.view(w, h).scale;
+        let across = w as f32 * scale > self.viewport.width;
+        let down = h as f32 * scale > self.viewport.height;
+        let dx = if across { dx * self.dpr } else { 0.0 };
+        let dy = if down { dy * self.dpr } else { 0.0 };
+        self.viewport.pan_by(dx, dy, w, h);
+    }
+
+    /// Selects the mark under the pointer, for its menu. False, and nothing changes, where there is none.
+    pub fn select_at(&mut self, x: f32, y: f32) -> bool {
+        self.finish_drag();
+        self.finish_text();
+        let p = self.at(x * self.dpr, y * self.dpr);
+        let under = hit::topmost(&self.doc, p, self.px(PICK_REACH), &self.font);
+        if under.is_some() {
+            self.selected = under;
+        }
+        under.is_some()
     }
 
     // ---- keys and commands ----

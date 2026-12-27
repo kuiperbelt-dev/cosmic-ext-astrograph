@@ -13,9 +13,10 @@ fn svg(body: &str) -> icon::Handle {
 
 const STROKE: &str = r##"fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round""##;
 
-pub fn tool(t: Tool) -> icon::Handle {
+/// `None` for the tool shown as a button with its name.
+pub fn tool(t: Tool) -> Option<icon::Handle> {
     let s = STROKE;
-    match t {
+    Some(match t {
         Tool::Select => svg(
             r##"<path fill="#000" d="M6 3 L6 19 L10.2 15.2 L13 21 L15.6 19.8 L12.9 14.2 L18.5 14 Z"/>"##,
         ),
@@ -37,36 +38,13 @@ pub fn tool(t: Tool) -> icon::Handle {
         Tool::Step => svg(&format!(
             r#"<circle {s} cx="12" cy="12" r="8.5"/><path {s} d="M10.2 9.8 L12.4 8.4 V15.8"/>"#
         )),
-        Tool::Redact => svg(r##"<rect fill="#000" x="3" y="7.5" width="18" height="9" rx="1"/>"##),
+        // No picture says "cover this up" by itself.
+        Tool::Redact => return None,
         Tool::Crop => svg(&format!(
             r#"<path {s} d="M7 2.5 V17 H21.5 M2.5 7 H17 V21.5"/>"#
         )),
         Tool::Grab => svg(&format!(
             r#"<rect {s} stroke-dasharray="3 2.5" x="3.5" y="5.5" width="17" height="13"/><path {s} d="M10 9 H14 M12 9 V15 M10 15 H14"/>"#
         )),
-    }
-}
-
-/// Lines of text inside corner brackets: Copy text.
-pub fn copy_text() -> icon::Handle {
-    let s = STROKE;
-    svg(&format!(
-        r#"<path {s} d="M3 8 V3 H8 M16 3 H21 V8 M21 16 V21 H16 M8 21 H3 V16"/><path {s} d="M7.5 9 H16.5 M7.5 12 H16.5 M7.5 15 H13"/>"#
-    ))
-}
-
-/// A floppy disk: Save.
-pub fn save() -> icon::Handle {
-    let s = STROKE;
-    svg(&format!(
-        r##"<path {s} d="M5 4 H16.5 L20 7.5 V19 a1 1 0 0 1 -1 1 H5 a1 1 0 0 1 -1 -1 V5 a1 1 0 0 1 1 -1 Z"/><path {s} d="M8 4 V9 H15 V4 M8 20 V14 H16 V20"/>"##
-    ))
-}
-
-/// A page with a pencil crossing it: Save as, a different shape from the floppy disk.
-pub fn save_as() -> icon::Handle {
-    let s = STROKE;
-    svg(&format!(
-        r##"<path {s} d="M13 4 H6 a1 1 0 0 0 -1 1 V19 a1 1 0 0 0 1 1 H12 M13 4 L18 9 V11 M13 4 V9 H18"/><path {s} d="M20.5 13 L22 14.5 L16.5 20 L14 20.5 L14.5 18 Z"/>"##
-    ))
+    })
 }

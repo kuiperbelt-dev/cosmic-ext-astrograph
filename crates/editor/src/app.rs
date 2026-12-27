@@ -20,10 +20,10 @@ use cosmic_ext_astrograph::editor::handover::{
 use cosmic_ext_astrograph::editor::io;
 use cosmic_ext_astrograph::editor::io::SaveError;
 use cosmic_ext_astrograph::editor::keys::{Cmd, Key, Mods, Tool};
-use cosmic_ext_astrograph::editor::marks::{Color, Rect, RedactStyle, Shape, Style};
+use cosmic_ext_astrograph::editor::marks::{Color, Doc, Rect, RedactStyle, Shape, Style};
 use cosmic_ext_astrograph::editor::notes::{close_body, save_note};
 use cosmic_ext_astrograph::editor::reading::{Finish, Reading};
-use cosmic_ext_astrograph::editor::session::{SaveDone, Session};
+use cosmic_ext_astrograph::editor::session::{Button, SaveDone, Session};
 use cosmic_ext_astrograph::editor::textedit::Motion;
 use cosmic_ext_astrograph::editor::thumbnails;
 use cosmic_ext_astrograph::ocr;
@@ -34,13 +34,13 @@ use crate::exit::{ExitGate, leave};
 use crate::help::{self, Drawer, Entry};
 use crate::holders::{cover_within_limit, hand_over_within_limit};
 use crate::panel;
-use crate::surface::{Input, Surface, redraw_summary};
+use crate::surface::{Input, LINE, Surface, redraw_summary};
 
 pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-astrograph.editor";
 /// Below this window width the style controls move into a popover.
 pub const NARROW: f32 = 700.0;
 /// Below this width the tools and the actions take a row each.
-pub const TWO_ROWS: f32 = 600.0;
+pub const TWO_ROWS: f32 = 660.0;
 /// The width the window's content keeps beside a drawer: with less, the drawer lies over it. It is the width of the
 /// full layout, so a drawer never moves the style controls into their popover.
 const BESIDE_DRAWER: f32 = NARROW;
@@ -70,6 +70,8 @@ pub enum Message {
         text: Option<String>,
     },
     Mods(Modifiers),
+    /// Space came up, or the window lost the keyboard.
+    HandOff,
     Tool(Tool),
     Color(Color),
     Thickness(f32),
@@ -81,14 +83,11 @@ pub enum Message {
     Undo,
     Redo,
     Copy,
-    /// Read the text in the whole picture and copy it.
-    CopyText,
     /// The read with this number finished: copied, or the sentence that says why not.
     TextRead(u32, Result<String, String>),
     /// The text read was handed to the clipboard.
     TextHanded(Result<Report, String>),
     Save,
-    SaveAsOpen,
     /// A picture was handed to the clipboard. `true` when the window stays open.
     Handed(Result<Report, String>, Kind),
     /// The clipboard was brought up to date with what is redacted now.
@@ -109,6 +108,9 @@ pub enum Message {
     /// The save chooser answered.
     SaveChosen(Result<Option<PathBuf>, String>),
     ToggleStyle,
+    CloseMarkMenu,
+    /// "Delete" in the menu of a mark.
+    DeleteMark,
     Surface(cosmic::surface::Action<Message>),
     /// A command chosen from a menu or a button.
     Run(Cmd),
@@ -187,6 +189,8 @@ pub struct App {
     opened: Option<u64>,
     /// Digests of copies this editor made while the picture had no redaction.
     copies: Vec<u64>,
+    /// The marks of the copy that is on its way to the clipboard.
+    copying: Option<Doc>,
     /// Digest of the picture this window last put on the clipboard, a save's included.
     placed: Option<u64>,
     /// The redactions the clipboard was last brought up to date with.
@@ -198,6 +202,8 @@ pub struct App {
     reads_started: u32,
     pub narrow: bool,
     pub style_open: bool,
+    /// Where the menu of the mark under the pointer is open, in the picture area.
+    pub mark_menu: Option<cosmic::iced::Point>,
     pub two_rows: bool,
     drawer: Option<Drawer>,
     pub about: About,
@@ -237,6 +243,10 @@ fn mods_of(m: Modifiers) -> Mods {
         shift: m.shift(),
         alt: m.alt(),
     }
+}
+
+fn is_space(key: &IcedKey) -> bool {
+    matches!(key, IcedKey::Character(c) if c.as_str() == " ")
 }
 
 /// The editor's view of a key press, or `None` for keys it ignores.
@@ -325,6 +335,10 @@ impl App {
                     .and_then(|r| r);
             Message::TextRead(number, result)
         })
+    }
+
+    pub fn drawer_open(&self) -> bool {
+        self.drawer.is_some()
     }
 
     /// Whether text is being read now.
@@ -470,6 +484,7 @@ impl App {
             return Task::none();
         };
         let job = s.render_job();
+        self.copying = Some(s.result_doc());
         self.gate.hand_started();
         let kind = Kind {
             stays: true,
@@ -621,13 +636,21 @@ impl App {
             self.placed = report.digest.or(self.placed);
             remember_copy(&mut self.copies, report.digest, kind.record);
         }
+        if kind.record {
+            // Only the service's clipboard outlives the window.
+            let held = matches!(&result, Ok(r) if r.placed == Placed::Service);
+            let copy = self.copying.take().filter(|_| held);
+            if let Some(s) = &mut self.session {
+                s.set_copied(copy);
+            }
+        }
         if !stays {
             if closing(&result, kind.risky) == Closing::Quit {
                 return self.quit();
             }
             self.gate.call_off();
             self.banner(
-                "The unredacted picture may still be on the clipboard. Copy something else, then close.",
+                "The picture without the cover may still be on the clipboard. Copy something else, then close.",
             );
             return Task::none();
         }
@@ -666,6 +689,10 @@ impl App {
             .copied()
             .collect();
         let stays = !self.gate.asked();
+        if let Some(s) = &mut self.session {
+            // The covered picture takes the place of whatever was copied.
+            s.set_copied(None);
+        }
         self.covering = true;
         self.gate.hand_started();
         cosmic::task::future(async move {
@@ -700,7 +727,7 @@ impl App {
             }
         };
         if unsafe_now {
-            self.banner("The unredacted picture may still be on the clipboard.");
+            self.banner("The picture without the cover may still be on the clipboard.");
         }
     }
 
@@ -874,12 +901,22 @@ impl App {
             }
             return Task::none();
         }
+        if self.mark_menu.take().is_some() && escape {
+            return Task::none();
+        }
         if escape && self.style_open {
             self.style_open = false;
             return Task::none();
         }
         if escape && self.drawer.is_some() {
             self.drawer = None;
+            return Task::none();
+        }
+        if is_space(&key)
+            && let Some(s) = &mut self.session
+            && !s.editing_text()
+        {
+            s.hand = true;
             return Task::none();
         }
         let k = key_of(&key, &text);
@@ -962,6 +999,7 @@ impl Application for App {
             saving_to: None,
             copies: Vec::new(),
             placed: None,
+            copying: None,
             covered: Vec::new(),
             covering: false,
             reading: None,
@@ -969,6 +1007,7 @@ impl Application for App {
             opened: std::fs::read(&flags.file).ok().map(|b| io::digest(&b)),
             narrow: false,
             style_open: false,
+            mark_menu: None,
             two_rows: false,
             drawer: None,
             about: help::about(),
@@ -1030,6 +1069,10 @@ impl Application for App {
                 })
             }
             IcedEvent::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Message::Mods(m)),
+            IcedEvent::Keyboard(keyboard::Event::KeyReleased { key, .. }) if is_space(&key) => {
+                Some(Message::HandOff)
+            }
+            IcedEvent::Window(window::Event::Unfocused) => Some(Message::HandOff),
             // The desktop's own way to close a window (Super+Q).
             IcedEvent::Window(window::Event::CloseRequested) => Some(Message::CloseRequested),
             _ => None,
@@ -1056,10 +1099,19 @@ impl Application for App {
                                     .map(|f| cosmic::Action::App(Message::WindowScale(f)));
                             }
                         }
-                        Input::Press(p, b) => s.press(p.x, p.y, b),
+                        Input::Press(p, Button::Right) => {
+                            self.mark_menu = s.select_at(p.x, p.y).then_some(p);
+                        }
+                        Input::Press(p, b) => {
+                            self.mark_menu = None;
+                            s.press(p.x, p.y, b);
+                        }
                         Input::Move(p) => s.motion(p.x, p.y, m),
                         Input::Release(p, b) => s.release_button(p.x, p.y, m, b),
-                        Input::Wheel(p, lines) => s.wheel(p.x, p.y, lines),
+                        // Ctrl zooms; alone, the picture moves, and Shift turns a wheel sideways.
+                        Input::Wheel(p, by) if m.ctrl => s.wheel(p.x, p.y, by.y / LINE),
+                        Input::Wheel(_, by) if m.shift && by.x == 0.0 => s.scroll(by.y, 0.0),
+                        Input::Wheel(_, by) => s.scroll(by.x, by.y),
                     }
                     if let Some(area) = s.take_text_request() {
                         task = self.text_task(Some(area));
@@ -1082,6 +1134,11 @@ impl Application for App {
                 task = self.on_key(key, modifiers, text)
             }
             Message::Mods(m) => self.mods = mods_of(m),
+            Message::HandOff => {
+                if let Some(s) = &mut self.session {
+                    s.hand = false;
+                }
+            }
             Message::Tool(t) => {
                 if let Some(s) = &mut self.session {
                     s.set_tool(t);
@@ -1123,14 +1180,12 @@ impl Application for App {
                 }
             }
             Message::Copy => task = self.cmd(Cmd::Copy),
-            Message::CopyText => task = self.cmd(Cmd::CopyText),
             Message::TextRead(number, result) => task = self.text_read(number, result),
             Message::TextHanded(result) => {
                 self.gate.hand_done();
                 task = self.text_handed(result);
             }
             Message::Save => task = self.cmd(Cmd::Save),
-            Message::SaveAsOpen => task = self.cmd(Cmd::SaveAs),
             Message::SaveChosen(result) => task = self.save_chosen(result),
             Message::CloseToast(id) => self.toasts.remove(id),
             Message::Saved(Finished(slot)) => {
@@ -1163,7 +1218,7 @@ impl Application for App {
                     s.finish_drag();
                     s.finish_text();
                 }
-                if self.session.as_ref().is_some_and(|s| s.dirty()) {
+                if self.session.as_ref().is_some_and(|s| s.lost_on_close()) {
                     task = self.ask_to_close();
                 } else {
                     task = self.quit();
@@ -1199,6 +1254,13 @@ impl Application for App {
             Message::DialogCancel => self.dialog = None,
             Message::DismissBanner => self.banner = None,
             Message::ToggleStyle => self.style_open = !self.style_open,
+            Message::CloseMarkMenu => self.mark_menu = None,
+            Message::DeleteMark => {
+                self.mark_menu = None;
+                if let Some(s) = &mut self.session {
+                    s.delete_selected();
+                }
+            }
         }
         // Before the exit: a redaction changed while the last one was being placed still goes out.
         let cover = self.cover_task();
@@ -1238,6 +1300,7 @@ fn handled_while_saving(message: &Message) -> bool {
         message,
         Message::Saved(_)
             | Message::Mods(_)
+            | Message::HandOff
             | Message::WindowScale(_)
             | Message::Handed(..)
             | Message::Covered(..)
@@ -1276,7 +1339,19 @@ pub fn surface(app: &App) -> Element<'_, Message> {
     .filter_method(cosmic::iced::widget::image::FilterMethod::Nearest)
     .width(cosmic::iced::Length::Fill)
     .height(cosmic::iced::Length::Fill);
-    Surface::new(image, Message::Input).into()
+    let hand = app.session.as_ref().is_some_and(|s| s.hand);
+    let picture = Surface::new(image, Message::Input, hand);
+    let Some(at) = app.mark_menu else {
+        return picture.into();
+    };
+    let menu = widget::container(widget::button::standard("Delete").on_press(Message::DeleteMark))
+        .padding(4)
+        .class(cosmic::theme::Container::Dialog(false));
+    widget::popover(picture)
+        .position(widget::popover::Position::Point(at))
+        .popup(menu)
+        .on_close(Message::CloseMarkMenu)
+        .into()
 }
 
 #[cfg(test)]

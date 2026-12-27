@@ -47,6 +47,15 @@ impl Screen {
         self.pixels
     }
 
+    /// The size in this screen's pixels of all of `rect`, also the part off the screen.
+    pub fn whole_pixels(&self, rect: &Rect) -> (u32, u32) {
+        let edge = |v: f64| (v * self.scale).round();
+        (
+            (edge(rect.right()) - edge(rect.x)).max(1.0) as u32,
+            (edge(rect.bottom()) - edge(rect.y)).max(1.0) as u32,
+        )
+    }
+
     /// The pixels `rect` covers in this screen's picture.
     pub fn pixels(&self, rect: &Rect) -> crate::geometry::PixelRect {
         let (w, h) = self.pixel_size();
@@ -313,15 +322,15 @@ impl Selection {
             Mode::Window => self.highlighted().copied(),
             Mode::Region => None,
         };
+        // The size of the file to be: a region is cut from its screen, a window is saved whole.
         let size_px = match (region, &window) {
-            (Some((s, r)), _) => Some((s, r)),
-            (None, Some(w)) => Some((w.screen, w.rect)),
+            (Some((s, r)), _) => self.screens.get(s).map(|screen| {
+                let p = screen.pixels(&r);
+                (p.w, p.h)
+            }),
+            (None, Some(w)) => self.screens.get(w.screen).map(|s| s.whole_pixels(&w.rect)),
             _ => None,
-        }
-        .and_then(|(s, r)| {
-            let p = self.screens.get(s)?.pixels(&r);
-            Some((p.w, p.h))
-        });
+        };
         View {
             mode: self.mode,
             pointer_screen: self.screen,
@@ -926,6 +935,20 @@ mod tests {
         s.handle(Event::Motion(p(900.0, 20.0)));
         assert_eq!(s.view().window, None);
         assert_eq!(s.view().size_px, None);
+    }
+
+    #[test]
+    fn a_window_partly_off_the_screen_is_sized_as_it_is_saved() {
+        let mut setup = setup();
+        setup.windows = vec![Window {
+            id: 7,
+            screen: 0,
+            rect: r(-70.0, 100.0, 1100.0, 720.0),
+        }];
+        setup.pointer = (0, p(20.0, 200.0));
+        let mut s = Selection::new(setup);
+        s.handle(Event::KeyDown(Key::Space));
+        assert_eq!(s.view().size_px, Some((1100, 720)));
     }
 
     #[test]

@@ -4,7 +4,8 @@
 //!
 //! COSMIC's notification popup draws no buttons: a click on the card runs its first action. So the card's first
 //! action is `default`, which opens a selection where the line with its real Set up and Not now buttons asks.
-//! Only the buttons of daemons that draw them (`set-up`, `not-now`) and the user's own dismissal answer.
+//! Only the buttons of daemons that draw them (`set-up`, `not-now`) answer. A card closed any other way, by the
+//! user too, is "not now": it is asked again at a later start, at most `MAX_ASKS` times.
 
 use crate::keys;
 use crate::settings::{self, Settings};
@@ -18,14 +19,14 @@ use std::time::Duration;
 pub const NO_OFFER: &str = "ASTROGRAPH_NO_KEYS_OFFER";
 
 const SUMMARY: &str = "Use Super+Shift+S and Print Screen for screenshots?";
+/// Names the other keys Set up takes, and what to do where the daemon draws no buttons.
+const BODY: &str = "Also with Shift or Alt and Print Screen. Click to choose.";
 const DEFAULT: &str = "default";
 const SET_UP: &str = "set-up";
 const NOT_NOW: &str = "not-now";
 /// The login session's notification daemon can start after the service.
 const TRIES: u32 = 6;
 const EVERY: Duration = Duration::from_secs(10);
-/// `NotificationClosed` reason for a card the user dismissed.
-const DISMISSED_BY_USER: u32 = 2;
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -266,7 +267,7 @@ impl Offer {
                     0u32,
                     "camera-photo-symbolic",
                     SUMMARY,
-                    "",
+                    BODY,
                     vec![DEFAULT, "", SET_UP, "Set up", NOT_NOW, "Not now"],
                     hints,
                     -1i32,
@@ -292,12 +293,7 @@ impl Offer {
                     };
                     break;
                 }
-                Event::Closed(nid, reason) if nid == id => {
-                    if reason == DISMISSED_BY_USER {
-                        answer = Answer::NotNow;
-                    }
-                    break;
-                }
+                Event::Closed(nid) if nid == id => break,
                 _ => {}
             }
         }
@@ -344,7 +340,7 @@ fn close(bus: &Address, id: u32, owner: &str) -> Result<(), String> {
 
 enum Event {
     Action(u32, String),
-    Closed(u32, u32),
+    Closed(u32),
     /// The daemon that holds the card is gone or replaced.
     Gone,
 }
@@ -376,7 +372,7 @@ fn forward_signals(
                 Some("NotificationClosed") => msg
                     .body()
                     .deserialize::<(u32, u32)>()
-                    .map(|(id, r)| Event::Closed(id, r)),
+                    .map(|(id, _reason)| Event::Closed(id)),
                 _ => continue,
             };
             if let Ok(event) = event
