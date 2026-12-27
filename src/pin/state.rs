@@ -106,6 +106,64 @@ impl Pin {
     }
 }
 
+/// The side of the close button in the pin's top right corner, and its distance from the edges.
+const CLOSE: f64 = 32.0;
+const CLOSE_PAD: f64 = 6.0;
+
+/// The close button of a pin at `pin`: in its top right corner, smaller on a pin too small for it.
+pub fn close_rect(pin: Rect) -> Rect {
+    let side = CLOSE.min(pin.w).min(pin.h);
+    let pad = CLOSE_PAD
+        .min((pin.w - side) / 2.0)
+        .min((pin.h - side) / 2.0);
+    Rect::new(pin.right() - side - pad, pin.y + pad, side, side)
+}
+
+/// An entry of a pin's right-click menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Copy,
+    MarkUp,
+    Close,
+}
+
+pub const ENTRIES: [(Entry, &str); 3] = [
+    (Entry::Copy, "Copy"),
+    (Entry::MarkUp, "Mark up"),
+    (Entry::Close, "Close"),
+];
+pub const MENU_W: f64 = 144.0;
+pub const MENU_ROW: f64 = 32.0;
+pub const MENU_PAD: f64 = 4.0;
+
+/// Where the menu opened at `at` lies: below and right of the pointer, moved as far as the screen needs.
+pub fn menu_rect(at: Point, screen: (f64, f64)) -> Rect {
+    let h = ENTRIES.len() as f64 * MENU_ROW + 2.0 * MENU_PAD;
+    // The pointer starts inside the menu, so leaving it is a move the person made.
+    let x = (at.x - MENU_PAD).min(screen.0 - MENU_W).max(0.0);
+    let y = (at.y - MENU_PAD).min(screen.1 - h).max(0.0);
+    Rect::new(x.round(), y.round(), MENU_W, h)
+}
+
+/// The row of the entry numbered `i` in a menu at `menu`.
+pub fn row_rect(menu: Rect, i: usize) -> Rect {
+    Rect::new(
+        menu.x + MENU_PAD,
+        menu.y + MENU_PAD + i as f64 * MENU_ROW,
+        menu.w - 2.0 * MENU_PAD,
+        MENU_ROW,
+    )
+}
+
+/// The entry under `p`.
+pub fn entry_at(menu: Rect, p: Point) -> Option<Entry> {
+    ENTRIES
+        .iter()
+        .enumerate()
+        .find(|(i, _)| row_rect(menu, *i).contains(p))
+        .map(|(_, (e, _))| *e)
+}
+
 /// Finds double clicks among presses.
 #[derive(Default)]
 pub struct DoubleClick {
@@ -193,6 +251,27 @@ mod tests {
         assert_eq!((p.pos.x, p.pos.y), (-160.0, -60.0));
         p.drag(Point::new(0.0, 0.0), Point::new(9000.0, 9000.0));
         assert_eq!((p.pos.x, p.pos.y), (1880.0, 1040.0));
+    }
+
+    #[test]
+    fn the_close_button_sits_in_the_top_right_corner_and_stays_on_a_tiny_pin() {
+        let r = close_rect(Rect::new(100.0, 50.0, 200.0, 100.0));
+        assert_eq!((r.x, r.y, r.w, r.h), (262.0, 56.0, 32.0, 32.0));
+        let tiny = close_rect(Rect::new(0.0, 0.0, 48.0, 12.0));
+        assert_eq!((tiny.x, tiny.y, tiny.w, tiny.h), (36.0, 0.0, 12.0, 12.0));
+    }
+
+    #[test]
+    fn the_menu_opens_under_the_pointer_and_stays_on_the_screen() {
+        // Three rows of 32 and 4 above and below: 104 high.
+        let m = menu_rect(Point::new(500.0, 300.0), SCREEN);
+        assert_eq!((m.x, m.y, m.w, m.h), (496.0, 296.0, 144.0, 104.0));
+        let corner = menu_rect(Point::new(1919.0, 1079.0), SCREEN);
+        assert_eq!((corner.x, corner.y), (1776.0, 976.0));
+        assert_eq!(entry_at(m, Point::new(550.0, 310.0)), Some(Entry::Copy));
+        assert_eq!(entry_at(m, Point::new(550.0, 340.0)), Some(Entry::MarkUp));
+        assert_eq!(entry_at(m, Point::new(550.0, 370.0)), Some(Entry::Close));
+        assert_eq!(entry_at(m, Point::new(550.0, 298.0)), None);
     }
 
     #[test]

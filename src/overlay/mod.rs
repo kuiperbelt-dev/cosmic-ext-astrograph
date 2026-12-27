@@ -871,7 +871,7 @@ impl Overlay {
                         selection.handle(Event::Modifiers(m));
                     }
                     Input::KeyboardLeave => repeat = None,
-                    Input::Scroll { .. } | Input::KeyboardEnter { .. } => {}
+                    Input::Scroll { .. } | Input::Menu | Input::KeyboardEnter { .. } => {}
                 }
                 changed = true;
                 if selection.outcome().is_some() || choose_folder {

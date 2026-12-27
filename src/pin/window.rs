@@ -5,12 +5,17 @@
 //! Moving the pin changes the subsurface position and the input region; the layer surface never moves, so the
 //! pointer positions it reports are screen positions and a drag has no feedback loop.
 
-use super::state::{DoubleClick, Pin};
-use crate::geometry::Point;
+use super::state::{
+    DoubleClick, ENTRIES, Entry, MENU_W, Pin, close_rect, entry_at, menu_rect, row_rect,
+};
+use crate::geometry::{Point, Rect};
+use crate::overlay::bar_paint::{Painter, SMALL_PX, on_color};
 use crate::overlay::buffers::{self, Ring};
 use crate::overlay::canvas::{Canvas, FRect};
 use crate::overlay::state::State;
-use crate::overlay::theme::Theme;
+use crate::overlay::text::Text;
+use crate::overlay::theme::{PANEL_ALPHA, Theme};
+use crate::thumb::Source;
 use crate::thumb::image::{Image, resize};
 use std::time::{Duration, Instant};
 use wayland_client::backend::ObjectId;
@@ -23,6 +28,35 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer,
     zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
+
+struct MenuSurface {
+    surface: WlSurface,
+    sub: WlSubsurface,
+    viewport: WpViewport,
+    ring: Ring,
+}
+
+impl MenuSurface {
+    fn destroy(self) {
+        self.viewport.destroy();
+        self.sub.destroy();
+        self.surface.destroy();
+        self.ring.destroy();
+    }
+}
+
+/// What a press of the primary button on a pin meant.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Pressed {
+    /// The close button, or the menu's Close.
+    Close,
+    Copy,
+    MarkUp,
+    /// A click that only closed the menu, or did nothing.
+    Nothing,
+    /// On the picture: it can be dragged.
+    Picture,
+}
 
 /// How the pin holds the keyboard.
 #[derive(Clone, Copy)]
@@ -53,6 +87,13 @@ pub struct PinWindow {
     /// Made once the screen's size is known; two buffers of the largest the picture can become.
     ring: Option<Ring>,
     source: Image,
+    /// The file or bytes the picture came from, for the menu.
+    pub what: Source,
+    /// The pointer is on the pin or its menu.
+    hover: Option<Point>,
+    /// The right-click menu, and its own surface once it has been shown.
+    menu: Option<Rect>,
+    menu_surface: Option<MenuSurface>,
     /// `None` until the compositor has said how big the screen is.
     pub pin: Option<Pin>,
     /// The picture at the size last drawn, so a move does not resize again.
@@ -88,6 +129,7 @@ impl PinWindow {
         output: Option<&WlOutput>,
         scale: f64,
         source: Image,
+        what: Source,
     ) -> Result<PinWindow, String> {
         let missing = |what: &str| format!("the compositor lacks {what}");
         let compositor = state
@@ -146,6 +188,10 @@ impl PinWindow {
             child_viewport,
             ring: None,
             source,
+            what,
+            hover: None,
+            menu: None,
+            menu_surface: None,
             pin: None,
             cache: None,
             dirty: true,
@@ -228,6 +274,68 @@ impl PinWindow {
         matches!(self.keyboard, Keyboard::Asked(_))
     }
 
+    /// The pointer is at `p` on the pin or its menu, or has left with `None`, which also closes the menu.
+    pub fn point(&mut self, p: Option<Point>) {
+        if p.is_none() {
+            self.menu = None;
+        }
+        // Only what is lit up matters for drawing: the button, or the entry under the pointer.
+        let lit = |w: &PinWindow, p: Option<Point>| {
+            let close = w
+                .pin
+                .as_ref()
+                .zip(p)
+                .is_some_and(|(pin, p)| close_rect(pin.rect()).contains(p));
+            let entry = w.menu.zip(p).and_then(|(m, p)| entry_at(m, p));
+            (p.is_some(), close, entry)
+        };
+        if lit(self, self.hover) != lit(self, p) || p.is_none() {
+            self.dirty = true;
+        }
+        self.hover = p;
+    }
+
+    /// Opens the right-click menu at `p`.
+    pub fn open_menu(&mut self, p: Point) {
+        let (w, h) = self.screen_size;
+        if self.pin.as_ref().is_some_and(|pin| pin.contains(p)) {
+            self.menu = Some(menu_rect(p, (f64::from(w), f64::from(h))));
+            self.hover = Some(p);
+            self.dirty = true;
+        }
+    }
+
+    /// Closes the menu. Whether one was open.
+    pub fn close_menu(&mut self) -> bool {
+        let open = self.menu.take().is_some();
+        self.dirty |= open;
+        open
+    }
+
+    /// What a press at `p` means. A menu that is open takes it first.
+    pub fn press(&mut self, p: Point) -> Pressed {
+        let markable = self.what.file().is_some();
+        if let Some(menu) = self.menu {
+            let entry = entry_at(menu, p);
+            // An entry that cannot be used leaves the menu as it is.
+            if entry == Some(Entry::MarkUp) && !markable {
+                return Pressed::Nothing;
+            }
+            self.close_menu();
+            return match entry {
+                Some(Entry::Copy) => Pressed::Copy,
+                Some(Entry::MarkUp) => Pressed::MarkUp,
+                Some(Entry::Close) => Pressed::Close,
+                None => Pressed::Nothing,
+            };
+        }
+        match &self.pin {
+            Some(pin) if close_rect(pin.rect()).contains(p) => Pressed::Close,
+            Some(pin) if pin.contains(p) => Pressed::Picture,
+            _ => Pressed::Nothing,
+        }
+    }
+
     /// Takes the pin off the screen and returns its picture, to show again elsewhere.
     pub fn into_source(self, state: &mut State) -> Image {
         let source = self.source.clone();
@@ -241,7 +349,20 @@ impl PinWindow {
 
     /// Draws the picture at its current size and position, if anything changed. Returns false when it could not
     /// because the compositor still holds the buffers; call again soon.
-    pub fn draw(&mut self, state: &State, qh: &QueueHandle<State>, theme: &Theme) -> bool {
+    pub fn draw(
+        &mut self,
+        state: &State,
+        qh: &QueueHandle<State>,
+        theme: &Theme,
+        text: &Text,
+    ) -> bool {
+        if !self.dirty {
+            return true;
+        }
+        if !self.draw_menu(state, qh, theme, text) {
+            return false;
+        }
+        let (hover, menu, scale) = (self.hover, self.menu, self.scale);
         let (Some(pin), Some(ring)) = (self.pin.clone(), self.ring.as_mut()) else {
             return true;
         };
@@ -269,6 +390,34 @@ impl PinWindow {
                 line,
                 [theme.text[0], theme.text[1], theme.text[2], 70],
             );
+            if let Some(p) = hover {
+                let close = close_rect(pin.rect());
+                let s = scale as f32;
+                let button = FRect::new(
+                    (close.x - pin.pos.x) as f32 * s,
+                    (close.y - pin.pos.y) as f32 * s,
+                    close.w as f32 * s,
+                    close.h as f32 * s,
+                );
+                let lit = close.contains(p) && menu.is_none();
+                let [r, g, b] = if lit { theme.accent } else { theme.panel };
+                let ink = if lit {
+                    on_color(theme.accent)
+                } else {
+                    theme.text
+                };
+                let mut canvas = Canvas::new(px, dw, dh);
+                canvas.fill_rrect(button, button.w, [r, g, b, PANEL_ALPHA]);
+                let painter = Painter { theme, text, scale };
+                painter.put_text(
+                    &mut canvas,
+                    "\u{d7}",
+                    button,
+                    None,
+                    SMALL_PX * 1.5,
+                    [ink[0], ink[1], ink[2], 255],
+                );
+            }
         }
         if !self.attached {
             self.parent.attach(Some(&self.clear), 0, 0);
@@ -285,6 +434,9 @@ impl PinWindow {
         if let Some(compositor) = &state.compositor {
             let region = compositor.create_region(qh, ());
             region.add(x, y, pin.w as i32, pin.h as i32);
+            if let Some(m) = menu {
+                region.add(m.x as i32, m.y as i32, m.w as i32, m.h as i32);
+            }
             self.parent.set_input_region(Some(&region));
             region.destroy();
         }
@@ -293,8 +445,117 @@ impl PinWindow {
         true
     }
 
+    /// Draws the menu on its own surface, or takes it off. False when its buffers are still held.
+    fn draw_menu(
+        &mut self,
+        state: &State,
+        qh: &QueueHandle<State>,
+        theme: &Theme,
+        text: &Text,
+    ) -> bool {
+        let Some(menu) = self.menu else {
+            if let Some(m) = self.menu_surface.take() {
+                m.destroy();
+            }
+            return true;
+        };
+        let scale = self.scale;
+        let s = scale as f32;
+        let (w, h) = (
+            (menu.w * scale).round() as i32,
+            (menu.h * scale).round() as i32,
+        );
+        if self.menu_surface.is_none() {
+            let (Some(compositor), Some(subcompositor), Some(viewporter), Some(shm)) = (
+                &state.compositor,
+                &state.subcompositor,
+                &state.viewporter,
+                &state.shm,
+            ) else {
+                return true;
+            };
+            let Ok(ring) = Ring::new(shm, qh, (w * h * 4) as usize, 2) else {
+                return true;
+            };
+            let surface = compositor.create_surface(qh, ());
+            let none = compositor.create_region(qh, ());
+            surface.set_input_region(Some(&none));
+            none.destroy();
+            let sub = subcompositor.get_subsurface(&surface, &self.parent, qh, ());
+            let viewport = viewporter.get_viewport(&surface, qh, ());
+            self.menu_surface = Some(MenuSurface {
+                surface,
+                sub,
+                viewport,
+                ring,
+            });
+        }
+        let markable = self.what.file().is_some();
+        let hover = self.hover;
+        let Some(m) = &mut self.menu_surface else {
+            return true;
+        };
+        let Some(slot) = m.ring.acquire(qh, w, h) else {
+            return false;
+        };
+        {
+            let mut canvas = Canvas::new(m.ring.pixels(slot, w, h), w as usize, h as usize);
+            canvas.clear();
+            let painter = Painter { theme, text, scale };
+            let all = FRect::new(0.0, 0.0, w as f32, h as f32);
+            let radius = (theme.radius + 2.0) * s;
+            let line = scale.round().max(1.0) as f32;
+            let [r, g, b] = theme.panel;
+            canvas.fill_rrect(all, radius, [r, g, b, PANEL_ALPHA]);
+            canvas.stroke_rrect(
+                all,
+                radius,
+                line,
+                [theme.text[0], theme.text[1], theme.text[2], 60],
+            );
+            for (i, (entry, label)) in ENTRIES.iter().enumerate() {
+                let row = row_rect(Rect::new(0.0, 0.0, MENU_W, menu.h), i);
+                let fr = FRect::new(
+                    row.x as f32 * s,
+                    row.y as f32 * s,
+                    row.w as f32 * s,
+                    row.h as f32 * s,
+                );
+                let usable = *entry != Entry::MarkUp || markable;
+                let lit = usable && hover.and_then(|p| entry_at(menu, p)) == Some(*entry);
+                let [tr, tg, tb] = if lit {
+                    canvas.fill_rrect(fr, theme.radius * s, {
+                        let [r, g, b] = theme.accent;
+                        [r, g, b, 255]
+                    });
+                    on_color(theme.accent)
+                } else {
+                    theme.text
+                };
+                let alpha = if usable { 255 } else { 90 };
+                painter.put_text(
+                    &mut canvas,
+                    label,
+                    fr,
+                    Some(fr.x + 12.0 * s),
+                    SMALL_PX,
+                    [tr, tg, tb, alpha],
+                );
+            }
+        }
+        m.viewport.set_destination(menu.w as i32, menu.h as i32);
+        m.surface.attach(Some(m.ring.take_buffer(slot)), 0, 0);
+        m.surface.damage_buffer(0, 0, w, h);
+        m.surface.commit();
+        m.sub.set_position(menu.x as i32, menu.y as i32);
+        true
+    }
+
     /// Takes the pin off the screen and frees everything it held.
-    pub fn close(self, state: &mut State) {
+    pub fn close(mut self, state: &mut State) {
+        if let Some(m) = self.menu_surface.take() {
+            m.destroy();
+        }
         state.layers.remove(&self.id);
         state.surfaces.retain(|s| *s != self.parent.id());
         self.child_viewport.destroy();

@@ -11,6 +11,7 @@
   final, and says so.
 - A picture that is only copied gets a thumbnail too. It says **Copied, not saved** and has a **Save** button.
 - While **Clipboard only** is chosen, the Options button says so.
+- A pinned picture has a close button under the pointer, and a right-click menu with Copy, Mark up and Close.
 
 ## 0.2.3 (2026-12-26)
 

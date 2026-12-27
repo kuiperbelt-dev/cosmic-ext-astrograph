@@ -34,7 +34,7 @@ use crate::overlay::icons::Icons;
 use crate::overlay::state::{Input, State};
 use crate::overlay::text::Text;
 use crate::overlay::theme::Theme;
-use crate::pin::window::PinWindow;
+use crate::pin::window::{PinWindow, Pressed};
 use crate::select::Key;
 use crate::service::deliver;
 use crate::settings::Settings;
@@ -521,19 +521,37 @@ impl Shell {
                     self.focus = self.focus_of(&surface);
                     self.set_cursor(Kind::Arrow);
                     self.pointer = Point::new(x, y);
+                    if let Some(Focus::Pin(id)) = self.focus
+                        && let Some(w) = self.pins.iter_mut().find(|w| w.id == id)
+                    {
+                        w.point(Some(self.pointer));
+                    }
                     if let Some(Focus::Thumbs(name)) = &self.focus
                         && let Some(s) = self.screens.iter_mut().find(|s| &s.name == name)
                     {
                         s.stack.pointer_enter(self.pointer);
                     }
                 }
-                Input::Leave => {
-                    if let Some(Focus::Thumbs(name)) = self.focus.take()
-                        && let Some(s) = self.screens.iter_mut().find(|s| s.name == name)
-                    {
-                        s.stack.pointer_leave(now);
+                Input::Leave => match self.focus.take() {
+                    Some(Focus::Thumbs(name)) => {
+                        if let Some(s) = self.screens.iter_mut().find(|s| s.name == name) {
+                            s.stack.pointer_leave(now);
+                        }
                     }
-                    self.focus = None;
+                    Some(Focus::Pin(id)) => {
+                        if let Some(w) = self.pins.iter_mut().find(|w| w.id == id) {
+                            w.point(None);
+                        }
+                    }
+                    None => {}
+                },
+                Input::Menu => {
+                    if let Some(Focus::Pin(id)) = self.focus
+                        && let Some(w) = self.pins.iter_mut().find(|w| w.id == id)
+                    {
+                        w.open_menu(self.pointer);
+                        w.take_keyboard();
+                    }
                 }
                 Input::Motion { x, y, time } => self.motion(now, u64::from(time), Point::new(x, y)),
                 Input::Button {
@@ -596,11 +614,12 @@ impl Shell {
                 self.apply(&name, effects);
             }
             Some(Focus::Pin(id)) => {
-                if let Some(pin) = self.pins.iter_mut().find(|w| w.id == id)
-                    && let (Some(grab), Some(model)) = (pin.grab, pin.pin.as_mut())
-                {
-                    model.drag(grab, p);
-                    pin.dirty = true;
+                if let Some(pin) = self.pins.iter_mut().find(|w| w.id == id) {
+                    pin.point(Some(p));
+                    if let (Some(grab), Some(model)) = (pin.grab, pin.pin.as_mut()) {
+                        model.drag(grab, p);
+                        pin.dirty = true;
+                    }
                 }
             }
             None => {}
@@ -631,10 +650,15 @@ impl Shell {
                     return;
                 }
                 let w = &mut self.pins[i];
-                let Some(model) = w.pin.as_ref() else { return };
-                if !model.contains(p) {
-                    return;
+                match w.press(p) {
+                    Pressed::Picture => {}
+                    Pressed::Nothing => return,
+                    Pressed::Close => return self.close_pin(id),
+                    Pressed::Copy => return self.copy_pin(id),
+                    Pressed::MarkUp => return self.mark_up_pin(id),
                 }
+                let w = &mut self.pins[i];
+                let Some(model) = w.pin.as_ref() else { return };
                 let grab = Point::new(p.x - model.pos.x, p.y - model.pos.y);
                 if w.double.press(now, p) {
                     self.close_pin(id);
@@ -674,7 +698,69 @@ impl Shell {
             })
             .map(|p| p.id);
         if let Some(id) = target {
-            self.close_pin(id);
+            // The menu goes first.
+            if !self.pins.iter_mut().any(|w| w.id == id && w.close_menu()) {
+                self.close_pin(id);
+            }
+        }
+    }
+
+    /// Puts a pinned picture on the clipboard. The clipboard answers only once the compositor has it, so not on
+    /// this thread.
+    fn copy_pin(&mut self, id: usize) {
+        let Some(what) = self
+            .pins
+            .iter()
+            .find(|w| w.id == id)
+            .map(|w| w.what.clone())
+        else {
+            return;
+        };
+        let clipboard = self.config.clipboard.clone();
+        let notifier = self.config.notifier.clone();
+        let spawned = std::thread::Builder::new()
+            .name("pin-copy".into())
+            .spawn(move || {
+                let copied = what
+                    .bytes()
+                    .map_err(|e| format!("{:?}", e.kind()))
+                    .and_then(|b| clipboard.set_png(b));
+                match copied {
+                    Ok(()) => log("copied"),
+                    Err(e) => {
+                        log(&format!("copy failed: {e}"));
+                        let (summary, body) = Action::Copy.failure();
+                        notifier.failure(summary, body);
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            log(&format!("cannot start a worker: {:?}", e.kind()));
+        }
+    }
+
+    /// Opens a pinned picture in the editor. The pin goes: it lies over every window, the editor's too.
+    fn mark_up_pin(&mut self, id: usize) {
+        let Some(file) = self
+            .pins
+            .iter()
+            .find(|w| w.id == id)
+            .and_then(|w| w.what.file().map(std::path::Path::to_owned))
+        else {
+            return;
+        };
+        match actions::open_in_editor(&file) {
+            Ok(()) => {
+                log("editor started");
+                self.close_pin(id);
+            }
+            Err(e) => {
+                log(&format!("the editor did not start: {:?}", e.kind()));
+                self.notify_failure(
+                    "Could not open the editor",
+                    "The editor did not start. Reinstall the cosmic-ext-astrograph package.",
+                );
+            }
         }
     }
 
@@ -688,7 +774,7 @@ impl Shell {
         if self.focus == Some(Focus::Pin(id)) {
             self.focus = None;
         }
-        let (scale, reopened) = (pin.scale(), pin.reopened + 1);
+        let (scale, reopened, what) = (pin.scale(), pin.reopened + 1, pin.what.clone());
         let source = pin.into_source(&mut self.state);
         let Some((output, name)) = self
             .state
@@ -713,6 +799,7 @@ impl Shell {
             Some(&output),
             scale,
             source,
+            what,
         ) {
             Ok(mut w) => {
                 w.reopened = reopened;
@@ -900,6 +987,7 @@ impl Shell {
             output.as_ref(),
             scale,
             image,
+            source.clone(),
         ) {
             Ok(w) => {
                 self.pins.push(w);
@@ -1256,7 +1344,7 @@ impl Shell {
             let granted = self.keyboard.as_ref() == Some(&self.pins[k].surface_id());
             self.pins[k].settle_keyboard(granted);
             self.pins[k].configured(&self.state, &self.qh);
-            if !self.pins[k].draw(&self.state, &self.qh, &self.theme) {
+            if !self.pins[k].draw(&self.state, &self.qh, &self.theme, &self.text) {
                 self.retry = true;
             }
         }

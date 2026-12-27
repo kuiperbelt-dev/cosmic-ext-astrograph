@@ -39,6 +39,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 /// Linux input code of the primary button.
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
 
 /// A screen as the compositor announced it.
 pub struct Output {
@@ -68,6 +69,8 @@ pub enum Input {
         serial: u32,
         time: u32,
     },
+    /// The secondary button went down.
+    Menu,
     /// The wheel or a two-finger scroll, vertical, positive downward.
     Scroll {
         dy: f64,
@@ -316,6 +319,11 @@ impl Dispatch<WlPointer, ()> for State {
                     time,
                 });
             }
+            wl_pointer::Event::Button {
+                button: BTN_RIGHT,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => state.inbox.push(Input::Menu),
             wl_pointer::Event::Axis {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 value,
