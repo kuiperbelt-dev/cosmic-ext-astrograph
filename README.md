@@ -1,103 +1,95 @@
+<img src="https://kuiperbelt.dev/img/app-astrograph.svg" alt="" width="96" align="right">
+
 # Astrograph
 
-Astrograph takes screenshots on the COSMIC desktop and marks them up. You select a region, a window or a
-screen; it saves a PNG, copies it to the clipboard and shows a thumbnail you can click to draw on.
+A better screenshot tool that feels familiar. Grab the whole desktop, one window or just a piece of it, draw an arrow on it, black out the private stuff and show somebody exactly what you mean.
 
-![A map selected as a region of the frozen screen, with the toolbar below it](docs/images/region.png)
+[Manual](docs/MANUAL.md) · [kuiperbelt.dev/astrograph](https://kuiperbelt.dev/astrograph/) · [What's new](CHANGELOG.md)
 
-The [manual](docs/MANUAL.md) explains each task.
+![The markup window: a map with numbered steps, a text with an arrow, a highlighted line and two hidden ones](docs/images/editor.png)
 
-## What it does
-
-- Takes a region, a window, one screen or all screens together, with an optional 5 or 10 second timer.
-- Freezes the screen while you select, so open menus stay in the picture.
-- Saves to Pictures/Screenshots, the Desktop, another folder or the clipboard only.
-- Shows a thumbnail to copy, drag into another app, pin above other windows or delete.
-- Marks up a picture: arrows, lines, boxes, pen, highlighter, text, numbered steps, redaction, crop.
-- Copies the text in a picture, read on your machine with Tesseract.
-
-It does not record the screen.
+The picture is saved and copied, and a thumbnail shows up in the corner. Click it to draw on the picture, drag it into another app, or pin it above your other windows. It can also copy the text out of a picture.
 
 ## Install
 
-Download `cosmic-ext-astrograph_0.2.3_amd64.deb` from the
-[releases page](https://github.com/prestonbrown/cosmic-ext-astrograph/releases) and install it:
+Add my package source once, and you get updates with the rest of your system:
 
 ```sh
-sudo apt install ./cosmic-ext-astrograph_0.2.3_amd64.deb
+curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+sudo apt install ./kuiperbelt-archive.deb
+sudo apt update
+sudo apt install cosmic-ext-astrograph
 ```
 
-The release page also has `SHA256SUMS`. The service starts with your next COSMIC session. To use it now, run
-`cosmic-ext-astrograph region`. For Copy text, install `tesseract-ocr` (the package recommends it).
+After that all my apps are in COSMIC Store too.
 
-To remove it, give the keys back first:
+If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/releases), open a terminal in the folder it's in, and run:
 
 ```sh
-cosmic-ext-astrograph keys remove
-cosmic-ext-astrograph quit
-sudo apt remove cosmic-ext-astrograph
+sudo apt install ./cosmic-ext-astrograph_*_amd64.deb
 ```
 
-## Keys
+It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD processors. Astrograph needs COSMIC. Copying text from a picture needs `tesseract-ocr`, which `apt` normally installs along with it.
 
-On first run Astrograph offers to set up the keys, and a switch under **Options** turns them on or off. From a
-terminal, `cosmic-ext-astrograph keys install` and `keys remove` do the same; remove puts back what was there.
+## First steps
+
+Open Astrograph from the app library. It asks whether Super+Shift+S and Print Screen should open it from now on; press **Set up**. You can change that later under **Options**.
 
 | Key | Does |
 |---|---|
-| Super + Shift + S, or Print Screen | Open the selection |
-| Shift + Print Screen | Take all screens at once |
-| Alt + Print Screen | Take the focused window at once |
+| Super+Shift+S, or Print Screen | Drag over a part of the screen |
+| Space | Switch to picking a window, and back |
+| Enter | Take the whole screen |
+| Ctrl, while letting go | Copy only, save no file |
+| Shift+Print Screen | All screens at once |
+| Alt+Print Screen | The window you're using |
 
-While selecting, press `?` or F1 for the list of keys. In the markup window, press Ctrl+? or F1.
-Both lists are in the [manual](docs/MANUAL.md#keyboard-reference).
-
-## Where data is stored
-
-| Where | What |
-|---|---|
-| `~/Pictures/Screenshots/` | Saved pictures (your Pictures folder) |
-| `~/.config/cosmic-ext-astrograph/settings.ron` | Options, the last region, whether the key offer was answered |
-| `~/.local/state/cosmic-ext-astrograph/` | The service log and the record `keys remove` reads |
-| `$XDG_RUNTIME_DIR/cosmic-ext-astrograph.sock` | The service's socket |
-
-The log holds timings and errors. It does not hold window titles, picture contents or recognized text.
-`keys install` also edits COSMIC's shortcut files in `~/.config/cosmic/`.
-
-## What it connects to
-
-Nothing on the network. It talks to the Wayland compositor, to its own service over the socket above, and to
-the session D-Bus for notifications and the desktop's file and folder chooser.
+Press `?` while selecting, or Ctrl+? in the markup window, for the other keys. The timer, the folder for your pictures and the shutter sound are under **Options**.
 
 ## Known limits
 
-- COSMIC only. There is no Flatpak, because cosmic-comp does not let sandboxed apps capture the screen.
-- A region stays on one screen.
-- No screen recording and no HDR capture.
-- Picking **Other folder** closes the selection; press the key again afterward.
-- A clipboard history keeps every picture that goes to the clipboard, including one you redact later.
-- Without the service running, a picture copied in the markup window lasts only while the window is open.
+- It doesn't record the screen.
+- A region stays on one screen. No HDR.
+- If you hide something in a picture you already copied, the copy still has the first version. Copy it again.
+- There's no Flatpak. COSMIC doesn't let sandboxed apps capture the screen.
+- English only.
 
-## Building
+## Privacy and files
 
-You need a Rust toolchain that supports edition 2024, `just`, `pkg-config`, `libxkbcommon-dev` and
-`libwayland-dev`.
+Astrograph doesn't collect anything and makes no network connections. Text is read from pictures on your own computer.
+
+| Where | What |
+|---|---|
+| `~/Pictures/Screenshots/` | Your pictures, unless you choose another folder |
+| `~/.config/cosmic-ext-astrograph/settings.ron` | Settings |
+| `~/.local/state/cosmic-ext-astrograph/` | A log with times and errors, and what your keys did before |
+
+To remove Astrograph, run `cosmic-ext-astrograph keys remove` first, so the keys do again what they did before. Then `sudo apt remove cosmic-ext-astrograph`.
+
+## Build it yourself
+
+You need a current stable [Rust](https://rustup.rs) and these packages:
 
 ```sh
-git clone https://github.com/prestonbrown/cosmic-ext-astrograph
+sudo apt install build-essential just pkg-config libxkbcommon-dev libwayland-dev
+git clone https://github.com/kuiperbelt-dev/cosmic-ext-astrograph
 cd cosmic-ext-astrograph
-just package                       # builds ../cosmic-ext-astrograph_<version>_amd64.deb
+just build-release
+sudo just install
 ```
 
-`just build-release` builds both programs in `target/release/`, and `just install` copies the files under
-`/usr`. `just test` runs the unit tests. The `tools/*-check.sh` scripts run end-to-end tests in a nested
-compositor or a virtual desktop. `tools/readme-shots.sh OUTDIR` retakes the pictures.
+`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
 
-The design is in [docs/DESIGN.md](docs/DESIGN.md).
+## Feedback and contributing
+
+My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/issues). Tell me if you like something, too.
+
+If you like to tinker, it's all here. Take Astrograph apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-GPL-3.0-or-later. Licenses of the Rust crates it is built from are in `THIRD-PARTY-LICENSES.md`.
+[GPL-3.0-or-later](LICENSE). [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
 
-COSMIC is a trademark of System76, Inc. Astrograph is an independent project and is not affiliated with or
-endorsed by System76.
+COSMIC is a trademark of System76, Inc. Astrograph is an independent project and is not affiliated with or endorsed by System76.
+
+This project was written with substantial help from AI coding tools, and reviewed and tested by a human.
