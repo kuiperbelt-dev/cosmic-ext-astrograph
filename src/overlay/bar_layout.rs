@@ -669,9 +669,14 @@ impl Layout {
 
     /// Whether `p` is on any visible part of the toolbar, buttons or not.
     pub fn covers(&self, p: Point) -> bool {
-        contains(&self.bar, p)
-            || self.panel.as_ref().is_some_and(|r| contains(r, p))
-            || self.offer.as_ref().is_some_and(|r| contains(r, p))
+        self.boxes().any(|r| contains(&r, p))
+    }
+
+    /// The visible parts of the toolbar.
+    pub fn boxes(&self) -> impl Iterator<Item = IRect> {
+        [Some(self.bar), self.panel, self.offer]
+            .into_iter()
+            .flatten()
     }
 
     #[cfg(test)]

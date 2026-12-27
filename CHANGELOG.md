@@ -26,6 +26,7 @@
 - A thumbnail stays after **Copy** and **Copy text**, and says what was copied.
 - **Show in Files** on the thumbnail and in the editor's **File** menu.
 - The capture toolbar has a close button. Until your first picture, **Drag to select** follows the pointer.
+- The line and the magnifier at the pointer no longer go under the capture toolbar.
 - Closing the markup window after **Copy** no longer asks to save.
 - In the markup window the **Redact** tool is now a button that says **Hide**, and **Save** is a button with its
   name. **Save as** and **Copy text** of the whole picture are in the menus.
