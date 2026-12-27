@@ -145,10 +145,8 @@ impl Painter<'_> {
         }
 
         // The open list is drawn after the rows and words it covers.
-        let (listed, rows): (Vec<&(Item, IRect)>, Vec<&(Item, IRect)>) = layout
-            .items
-            .iter()
-            .partition(|(item, _)| matches!(item, Item::CtrlTo(_)));
+        let in_list = |item: &Item| matches!(item, Item::CtrlTo(_));
+        let rows = layout.items.iter().filter(|(item, _)| !in_list(item));
         for (item, r) in rows {
             let fr = self.rect(*r, origin);
             let selected = match item {
@@ -304,7 +302,7 @@ impl Painter<'_> {
             let r = self.rect(list, origin);
             c.fill_rrect(r, radius, alpha(t.panel, 255));
             c.stroke_rrect(r, radius, self.scale.round().max(1.0) as f32, outline);
-            for (item, r) in listed {
+            for (item, r) in &layout.items {
                 let Item::CtrlTo(d) = item else { continue };
                 let fr = self.rect(*r, origin);
                 if tb.pressed() == Some(*item) {
