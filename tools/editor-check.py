@@ -304,6 +304,7 @@ def scenario_marks():
         r.send("chord ctrl+z", settle=0.2)  # the deletion is undone
         # Redactions: solid, then blocks (the Blocks button is in the style panel).
         r.send("key b"); r.drag((200, 300), (500, 400), pic)
+        r.send("key esc", settle=0.2)  # Blocks is for the next one, not the one just drawn
         bx = r.w - 134
         r.send(f"move {bx} 227", "down", "up", settle=0.2)
         r.drag((900, 100), (1100, 250), pic)
