@@ -26,6 +26,7 @@
 - Closing the notification about the Print Screen keys no longer stops the question for good, and the notification
   names all the keys it sets up.
 - The size shown for a window that is partly off the screen is the size that is saved.
+- The Options panel is no longer see-through.
 
 ## 0.2.3 (2026-12-26)
 
