@@ -1,5 +1,11 @@
 # Astrograph changelog
 
+## 0.2.4 (not released yet)
+
+- In the markup window, **Keyboard shortcuts** and **About** open beside the picture when the window is wide enough.
+- **Quit** (Ctrl+Q) ends the File menu. Ctrl+W still closes the window.
+- The color dots follow the desktop's Square style.
+
 ## 0.2.3 (2026-12-26)
 
 - Double-clicking an entry in a menu no longer closes the app.

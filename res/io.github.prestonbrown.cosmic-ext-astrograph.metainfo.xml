@@ -75,6 +75,15 @@
   </provides>
 
   <releases>
+    <release version="0.2.4" date="2026-12-27">
+      <description>
+        <ul>
+          <li>In the markup window, Keyboard shortcuts and About open beside the picture when the window is wide enough</li>
+          <li>Quit (Ctrl+Q) ends the File menu, and Ctrl+W still closes the window</li>
+          <li>The color dots follow the desktop's Square style</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-26">
       <description>
         <ul>

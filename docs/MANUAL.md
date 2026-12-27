@@ -172,11 +172,11 @@ With the keyboard on the toolbar, Tab, Shift+Tab and the arrows move, and Enter 
 |---|---|
 | Ctrl+O | Open another picture |
 | Ctrl+S, Ctrl+Shift+S | Save, Save as |
-| Ctrl+W, Ctrl+Q | Close |
+| Ctrl+Q, Ctrl+W | Quit, close the window |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo |
 | Ctrl+C, Ctrl+Shift+C | Copy the picture, copy its text |
 | Delete, Esc | Delete the selected mark, deselect |
-| Ctrl+0, Ctrl++, Ctrl+- | Fit, zoom in, zoom out |
+| Ctrl+0, Ctrl++, Ctrl+− | Fit, zoom in, zoom out |
 | Ctrl+?, F1 | List of keys |
 | Tab, Shift+Tab, Enter | Move between buttons, press one |
 | S A L R E | Select, arrow, line, rectangle, ellipse |
