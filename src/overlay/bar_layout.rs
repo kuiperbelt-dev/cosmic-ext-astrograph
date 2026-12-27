@@ -241,7 +241,7 @@ pub fn save_label(dest: Dest, folder_name: Option<&str>) -> String {
 /// The name of the row that says where Ctrl sends a picture.
 pub const CTRL_LABEL: &str = "With Ctrl";
 /// The mark after its value that says a list opens.
-pub const CTRL_ARROW: &str = "\u{25be}";
+pub const CTRL_ARROW: &str = "\u{203a}";
 
 /// The value on the "With Ctrl" row.
 pub fn ctrl_value(dest: Dest, folder_name: Option<&str>) -> String {
