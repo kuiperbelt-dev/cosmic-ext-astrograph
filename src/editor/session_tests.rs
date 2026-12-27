@@ -278,36 +278,65 @@ fn clicking_existing_text_with_the_text_tool_edits_it() {
     assert!(matches!(&s.doc.marks[0].shape, Shape::Text { text, .. } if text == "ba"));
 }
 
+fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
+    Rect { x0, y0, x1, y1 }
+}
+
 #[test]
-fn crop_is_dragged_clamped_to_the_picture_and_undone() {
+fn a_crop_frame_is_dragged_and_adjusted_and_changes_nothing_until_it_is_applied() {
     let mut s = session();
+    s.set_tool(Tool::Rect);
     s.set_tool(Tool::Crop);
+    assert_eq!(s.crop_frame(), Some(rect(0.0, 0.0, 200.0, 100.0)));
     drag(&mut s, (-20.0, 10.0), (120.0, 140.0), NONE);
-    assert_eq!(
-        s.doc.crop,
-        Some(Rect {
-            x0: 0.0,
-            y0: 10.0,
-            x1: 120.0,
-            y1: 100.0
-        })
-    );
-    // A stray click keeps the crop that was there.
+    assert_eq!(s.crop_frame(), Some(rect(0.0, 10.0, 120.0, 100.0)));
+    assert_eq!(s.doc.crop, None);
+    assert!(s.dirty(), "closing now would ask");
+    // The right edge's handle moves that edge alone.
+    drag(&mut s, (120.0, 55.0), (80.0, 70.0), NONE);
+    assert_eq!(s.crop_frame(), Some(rect(0.0, 10.0, 80.0, 100.0)));
+    // A stray click keeps the frame.
     s.press(50.0, 50.0, Button::Left);
     s.release(51.0, 51.0, NONE);
-    assert_eq!(
-        s.doc.crop,
-        Some(Rect {
-            x0: 0.0,
-            y0: 10.0,
-            x1: 120.0,
-            y1: 100.0
-        })
-    );
+    assert_eq!(s.crop_frame(), Some(rect(0.0, 10.0, 80.0, 100.0)));
+    s.key(NONE, Key::Enter);
+    assert_eq!(s.doc.crop, Some(rect(0.0, 10.0, 80.0, 100.0)));
+    assert_eq!((s.tool, s.crop_frame()), (Tool::Rect, None));
+    let out = s.export();
+    assert_eq!((out.width, out.height), (80, 90));
+    s.undo();
+    assert_eq!(s.doc.crop, None);
+}
+
+#[test]
+fn escape_leaves_the_picture_as_it_was_and_a_copy_takes_the_frame_shown() {
+    let mut s = session();
+    s.set_tool(Tool::Crop);
+    drag(&mut s, (200.0, 100.0), (50.0, 40.0), NONE);
+    let out = s.export();
+    assert_eq!((out.width, out.height), (50, 40));
     s.key(NONE, Key::Escape);
     assert_eq!(s.doc.crop, None);
-    s.undo();
-    assert!(s.doc.crop.is_some());
+    assert_eq!(s.tool, Tool::Arrow);
+    assert!(!s.dirty() && !s.can_undo());
+}
+
+#[test]
+fn an_applied_crop_fills_the_window_with_the_part_it_keeps() {
+    let mut s = session();
+    s.set_tool(Tool::Crop);
+    drag(&mut s, (0.0, 50.0), (100.0, 50.0), NONE);
+    s.apply_crop();
+    // The kept 100 x 100 half sits in the middle of the 200 x 100 window: window x 50 is picture x 100.
+    s.set_tool(Tool::Rect);
+    drag(&mut s, (60.0, 10.0), (90.0, 40.0), NONE);
+    assert_eq!(
+        s.doc.marks[0].shape,
+        Shape::Rect {
+            a: p(110.0, 10.0),
+            b: p(140.0, 40.0)
+        }
+    );
 }
 
 #[test]
@@ -447,7 +476,7 @@ fn save_keeps_marks_and_undo_when_nothing_was_ever_covered() {
     let dir = tempfile::tempdir().unwrap();
     let (mut s, path) = on_a_file(dir.path());
     s.set_tool(Tool::Crop);
-    drag(&mut s, (0.0, 0.0), (10.0, 8.0), NONE);
+    drag(&mut s, (20.0, 10.0), (10.0, 8.0), NONE);
     s.save(None).unwrap();
     assert!(!s.dirty() && s.can_undo());
     assert_eq!(io::open(&path).unwrap().width, 10);
@@ -474,7 +503,7 @@ fn save_is_final_once_something_was_covered_even_if_it_was_undone() {
     s.undo();
     // A new mark drops the redo that held the redaction; the picture still had one.
     s.set_tool(Tool::Crop);
-    drag(&mut s, (0.0, 0.0), (10.0, 8.0), NONE);
+    drag(&mut s, (20.0, 10.0), (10.0, 8.0), NONE);
     s.save(None).unwrap();
     assert!(!s.can_undo() && !s.can_redo() && s.doc.crop.is_none());
     assert_eq!((s.picture().width, s.picture().height), (10, 8));
@@ -485,7 +514,7 @@ fn covering_after_a_kept_save_bakes_everything_in_and_forgets_the_rest() {
     let dir = tempfile::tempdir().unwrap();
     let (mut s, path) = on_a_file(dir.path());
     s.set_tool(Tool::Crop);
-    drag(&mut s, (0.0, 0.0), (10.0, 8.0), NONE);
+    drag(&mut s, (20.0, 10.0), (10.0, 8.0), NONE);
     s.save(None).unwrap();
     s.set_tool(Tool::Redact);
     s.style.color = [1, 2, 3];

@@ -117,7 +117,8 @@ window of its own.
 - **Select** (S) moves, resizes and deletes marks.
 - **Text** (T): click and type. Esc finishes. Double-click text to edit it again.
 - **Step** (N): each click adds the next number. Deleting one renumbers the rest.
-- **Crop** (C): drag the area to keep.
+- **Crop** (C): pull the handles or drag the area to keep, then press **Crop** or Enter. **Cancel** or Esc leaves the
+  picture as it was.
 - Scroll to zoom. Drag with the middle button to move around.
 - The **View** menu has the zoom commands, the list of keys, and About with the version and links.
 

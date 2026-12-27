@@ -75,6 +75,8 @@ pub enum Message {
     Thickness(f32),
     TextSize(f32),
     Redact(RedactStyle),
+    ApplyCrop,
+    CancelCrop,
     Undo,
     Redo,
     Copy,
@@ -1088,6 +1090,16 @@ impl Application for App {
             Message::Thickness(v) => self.restyle(|s| s.thickness = v),
             Message::TextSize(v) => self.restyle(|s| s.text_size = v),
             Message::Redact(r) => self.restyle(|s| s.redact = r),
+            Message::ApplyCrop => {
+                if let Some(s) = &mut self.session {
+                    s.apply_crop();
+                }
+            }
+            Message::CancelCrop => {
+                if let Some(s) = &mut self.session {
+                    s.cancel_crop();
+                }
+            }
             Message::Undo => {
                 if let Some(s) = &mut self.session {
                     s.undo();

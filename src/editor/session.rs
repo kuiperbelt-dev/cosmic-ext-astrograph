@@ -17,6 +17,7 @@ use super::render::{self, View};
 use super::textedit::TextEdit;
 use super::view::{Display, Viewport};
 use crate::overlay::text::Text;
+use cropping::CropHandle;
 
 /// Pointer reach for picking a mark and for its handles, in window pixels.
 const PICK_REACH: f32 = 6.0;
@@ -56,9 +57,15 @@ enum Drag {
         grab: Pt,
         before: Doc,
     },
+    /// A new frame dragged out; `was` is the one before, kept if the drag is too small.
     Crop {
         start: Pt,
-        before: Doc,
+        was: Rect,
+    },
+    CropHandle {
+        handle: CropHandle,
+        /// From where the handle was grabbed to the handle itself.
+        grab: Pt,
     },
     /// Dragging out the area whose text is read.
     Grab {
@@ -100,6 +107,9 @@ pub struct Session {
     /// What each tool used last, restored when it is picked again.
     styles: HashMap<Tool, Style>,
     pub selected: Option<u32>,
+    /// The crop frame while the crop tool is picked, and the tool to go back to from it.
+    cropping: Option<Rect>,
+    crop_from: Tool,
     /// The area of the copy-text tool, in picture pixels, while it is dragged out and after.
     pub grab: Option<Rect>,
     /// The area to read, finished by a drag and not yet taken.
@@ -143,6 +153,8 @@ impl Session {
             style,
             styles: HashMap::new(),
             selected: None,
+            cropping: None,
+            crop_from: Tool::Arrow,
             grab: None,
             text_request: None,
             drag: None,
@@ -182,7 +194,12 @@ impl Session {
     }
 
     fn view(&self) -> View {
-        self.viewport.view(self.pic.width, self.pic.height)
+        let k = self.kept();
+        let (w, h) = self.kept_size();
+        let mut view = self.viewport.view(w, h);
+        view.ox += k.x0 * view.scale;
+        view.oy += k.y0 * view.scale;
+        view
     }
 
     fn at(&self, x: f32, y: f32) -> Pt {
@@ -195,7 +212,7 @@ impl Session {
     }
 
     pub fn dirty(&self) -> bool {
-        self.doc != self.saved
+        self.doc != self.saved || self.chosen_crop() != self.doc.crop
     }
 
     pub fn can_undo(&self) -> bool {
@@ -220,8 +237,19 @@ impl Session {
     pub fn set_tool(&mut self, tool: Tool) {
         self.finish_drag();
         self.finish_text();
+        if tool == self.tool {
+            return;
+        }
+        let was = self.kept();
+        if self.tool == Tool::Crop {
+            let chosen = self.chosen_crop();
+            self.set_crop(chosen);
+        } else if tool == Tool::Crop {
+            self.crop_from = self.tool;
+        }
         self.styles.insert(self.tool, self.style);
         self.tool = tool;
+        self.reset_crop_frame();
         self.style = self
             .styles
             .get(&tool)
@@ -233,6 +261,7 @@ impl Session {
         if tool != Tool::Grab {
             self.grab = None;
         }
+        self.refit(was);
     }
 
     /// The area a finished drag of the copy-text tool wants read, once.
@@ -379,8 +408,25 @@ impl Session {
             }
             Tool::Text => self.press_text(p, before),
             Tool::Crop => {
-                self.doc.crop = Some(Rect::from_corners(p, p));
-                self.drag = Some(Drag::Crop { start: p, before });
+                let Some(frame) = self.crop_frame() else {
+                    return;
+                };
+                self.drag = Some(match cropping::handle_at(frame, p, self.px(HANDLE_REACH)) {
+                    Some(handle) => {
+                        let at = cropping::handles(frame)
+                            .into_iter()
+                            .find(|(h, _)| *h == handle)
+                            .map_or(p, |(_, at)| at);
+                        Drag::CropHandle {
+                            handle,
+                            grab: Pt::new(at.x - p.x, at.y - p.y),
+                        }
+                    }
+                    None => Drag::Crop {
+                        start: p,
+                        was: frame,
+                    },
+                });
             }
             Tool::Grab => {
                 self.grab = Some(Rect::from_corners(p, p));
@@ -481,6 +527,7 @@ impl Session {
         let p = self.at(x, y);
         let pen_step = self.px(PEN_STEP);
         let (w, h) = (self.pic.width as f32, self.pic.height as f32);
+        let kept = self.kept_size();
         match &mut self.drag {
             None => {}
             Some(Drag::TextSelect) => {
@@ -491,8 +538,7 @@ impl Session {
             Some(Drag::Pan { last }) => {
                 let (dx, dy) = (x - last.0, y - last.1);
                 *last = (x, y);
-                self.viewport
-                    .pan_by(dx, dy, self.pic.width, self.pic.height);
+                self.viewport.pan_by(dx, dy, kept.0, kept.1);
             }
             Some(Drag::Draw { id, start, .. }) => {
                 let (id, start) = (*id, *start);
@@ -556,10 +602,16 @@ impl Session {
                     p
                 };
                 q = Pt::new(q.x.clamp(0.0, w), q.y.clamp(0.0, h));
-                self.doc.crop = Some(Rect::from_corners(
+                self.cropping = Some(Rect::from_corners(
                     Pt::new(start.x.clamp(0.0, w), start.y.clamp(0.0, h)),
                     q,
                 ));
+            }
+            Some(Drag::CropHandle { handle, grab }) => {
+                let to = Pt::new(p.x + grab.x, p.y + grab.y);
+                if let Some(frame) = self.cropping {
+                    self.cropping = Some(cropping::drag_handle(frame, *handle, to, w, h));
+                }
             }
         }
     }
@@ -606,30 +658,31 @@ impl Session {
                     self.grab = None;
                 }
             }
-            Some(Drag::Crop { before, .. }) => {
-                let tiny = self
-                    .doc
-                    .crop
-                    .is_none_or(|c| c.width() < min || c.height() < min);
-                if tiny {
-                    self.doc.crop = before.crop;
-                } else if self.doc != before {
-                    self.history.record(before);
+            Some(Drag::Crop { was, .. }) => {
+                if self.too_small(min) {
+                    self.cropping = Some(was);
+                }
+            }
+            Some(Drag::CropHandle { .. }) => {
+                // A frame squeezed to nothing would keep nothing.
+                if self.too_small(min) {
+                    self.reset_crop_frame();
                 }
             }
         }
     }
 
+    fn too_small(&self, min: f32) -> bool {
+        self.cropping
+            .is_none_or(|c| c.width() < min || c.height() < min)
+    }
+
     /// Wheel: zooms around the pointer. `lines` is positive when scrolling up (zoom in).
     pub fn wheel(&mut self, x: f32, y: f32, lines: f32) {
         let factor = 1.15f32.powf(lines.clamp(-10.0, 10.0));
-        self.viewport.zoom_at(
-            x * self.dpr,
-            y * self.dpr,
-            factor,
-            self.pic.width,
-            self.pic.height,
-        );
+        let (w, h) = self.kept_size();
+        self.viewport
+            .zoom_at(x * self.dpr, y * self.dpr, factor, w, h);
     }
 
     // ---- keys and commands ----
@@ -652,11 +705,10 @@ impl Session {
             Cmd::DeleteSelected => self.delete_selected(),
             Cmd::Deselect => {
                 self.selected = None;
-                if self.tool == Tool::Crop {
-                    self.set_crop(None);
-                }
+                self.cancel_crop();
                 self.grab = None;
             }
+            Cmd::ApplyCrop => self.apply_crop(),
             Cmd::Type(s) => self.edit_text(|t, e| e.insert(t, &s)),
             Cmd::Newline => self.edit_text(|t, e| e.insert(t, "\n")),
             Cmd::EraseChar => self.edit_text(|t, e| e.backspace(t)),
@@ -666,9 +718,10 @@ impl Session {
             Cmd::Paste => return Some(cmd),
             Cmd::FinishText => self.finish_text(),
             Cmd::CancelText => self.cancel_text(),
-            Cmd::ZoomFit => self
-                .viewport
-                .fit(self.picture().width, self.picture().height),
+            Cmd::ZoomFit => {
+                let (w, h) = self.kept_size();
+                self.viewport.fit(w, h);
+            }
             Cmd::ZoomIn => self.zoom(3.0),
             Cmd::ZoomOut => self.zoom(-3.0),
             Cmd::Copy
@@ -691,16 +744,22 @@ impl Session {
     pub fn undo(&mut self) {
         self.finish_drag();
         self.finish_text();
+        let was = self.kept();
         if self.history.undo(&mut self.doc) {
             self.drop_stale_selection();
+            self.reset_crop_frame();
+            self.refit(was);
         }
     }
 
     pub fn redo(&mut self) {
         self.finish_drag();
         self.finish_text();
+        let was = self.kept();
         if self.history.redo(&mut self.doc) {
             self.drop_stale_selection();
+            self.reset_crop_frame();
+            self.refit(was);
         }
     }
 
@@ -723,8 +782,11 @@ impl Session {
     pub fn set_crop(&mut self, crop: Option<Rect>) {
         self.finish_drag();
         if self.doc.crop != crop {
+            let was = self.kept();
             self.history.record(self.doc.clone());
             self.doc.crop = crop;
+            self.reset_crop_frame();
+            self.refit(was);
         }
     }
 
@@ -796,8 +858,13 @@ impl Session {
             .base(&self.pic, view, w, h, self.background)
             .to_vec();
         let mut layer = render::render_layer(&self.doc, view, w, h, &self.font);
-        if let Some(keep) = self.doc.crop {
-            chrome::crop(&mut layer, keep, (self.pic.width, self.pic.height), view);
+        let size = (self.pic.width, self.pic.height);
+        if let Some(frame) = self.crop_frame() {
+            chrome::crop(&mut layer, frame, size, view, [0, 0, 0, 140]);
+            chrome::crop_handles(&mut layer, frame, view, self.accent);
+        } else if self.doc.crop.is_some() {
+            let [r, g, b] = self.background;
+            chrome::crop(&mut layer, self.kept(), size, view, [r, g, b, 255]);
         }
         if let Some(area) = self.grab {
             chrome::grab(&mut layer, area, view, self.accent);
@@ -818,6 +885,8 @@ impl Session {
     }
 }
 
+#[path = "cropping.rs"]
+pub(crate) mod cropping;
 #[path = "session_saving.rs"]
 mod saving;
 pub use saving::{RenderJob, SaveDone, SaveJob, SaveOutcome, Saved};

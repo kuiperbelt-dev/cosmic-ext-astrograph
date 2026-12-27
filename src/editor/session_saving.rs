@@ -216,9 +216,12 @@ impl Session {
 
     /// The marks and picture as they are now, for drawing the result somewhere else.
     pub fn render_job(&self) -> RenderJob {
+        let mut doc = self.doc.clone();
+        // A frame that is still being chosen is part of what is saved and copied.
+        doc.crop = self.chosen_crop();
         RenderJob {
             pic: Arc::clone(&self.pic),
-            doc: self.doc.clone(),
+            doc,
             font: self.font.clone(),
         }
     }
@@ -265,6 +268,7 @@ impl Session {
     ) -> Result<SaveJob, SaveError> {
         self.finish_drag();
         self.finish_text();
+        self.apply_crop();
         let (target, format, write) = match to {
             Some(p) => {
                 let format = io::format_for_name(&p).ok_or(SaveError::BadName)?;
@@ -311,6 +315,7 @@ impl Session {
             self.saved = Doc::default();
             self.history = History::default();
             self.selected = None;
+            self.reset_crop_frame();
             self.display.reset();
             self.viewport.fit(self.pic.width, self.pic.height);
         } else {

@@ -14,6 +14,8 @@
 - A pinned picture has a close button under the pointer, and a right-click menu with Copy, Mark up and Close.
 - The Options button names a chosen timer. A click on the countdown cancels it.
 - A new mark stays selected, so color, thickness and **Delete** act on it.
+- **Crop** has handles, and **Crop** and **Cancel** buttons (Enter and Esc). The picture then shows only what is kept, and
+  **Undo** brings the rest back.
 
 ## 0.2.3 (2026-12-26)
 

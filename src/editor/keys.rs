@@ -110,7 +110,9 @@ pub enum Cmd {
     Save,
     SaveAs,
     DeleteSelected,
-    /// Drop the selection, or the crop being drawn.
+    /// Keep what the crop frame holds.
+    ApplyCrop,
+    /// Drop the selection, or the crop being chosen.
     Deselect,
     /// Text goes into the mark being edited.
     Type(String),
@@ -145,6 +147,7 @@ pub enum Press {
     Letters(&'static [char]),
     Delete,
     Escape,
+    Enter,
     F1,
 }
 
@@ -171,6 +174,7 @@ impl Shortcut {
             }
             (Press::Delete, Key::Delete | Key::Backspace) => true,
             (Press::Escape, Key::Escape) => true,
+            (Press::Enter, Key::Enter) => true,
             (Press::F1, Key::F1) => true,
             _ => false,
         };
@@ -267,6 +271,7 @@ pub static SHORTCUTS: &[Shortcut] = &[
         Press::Delete,
         Cmd::DeleteSelected,
     ),
+    bare("Edit", "Crop", "Enter", Press::Enter, Cmd::ApplyCrop),
     bare("Edit", "Deselect", "Esc", Press::Escape, Cmd::Deselect),
     ctrl(
         "View",
@@ -510,7 +515,8 @@ mod tests {
     #[test]
     fn every_listed_key_does_what_the_list_says() {
         let shift = |m: Mods| Mods { shift: true, ..m };
-        let cases: [(Mods, Key, Cmd); 18] = [
+        let cases: [(Mods, Key, Cmd); 19] = [
+            (NONE, Key::Enter, Cmd::ApplyCrop),
             (CTRL, ch('o'), Cmd::Open),
             (CTRL, ch('s'), Cmd::Save),
             (shift(CTRL), ch('s'), Cmd::SaveAs),

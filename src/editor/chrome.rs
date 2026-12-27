@@ -59,33 +59,12 @@ pub fn selection(
     }
     // A drawing tool draws where it is pressed, so it shows no handles to pull.
     for (_, at) in handles(mark, m).into_iter().filter(|_| with_handles) {
-        let p = view.to_layer(at);
-        if let Some(r) = ltrb(p.x - HANDLE, p.y - HANDLE, p.x + HANDLE, p.y + HANDLE) {
-            let path = PathBuilder::from_rect(r);
-            layer.fill_path(
-                &path,
-                &paint([255, 255, 255], 255),
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
-            let stroke = Stroke {
-                width: 1.5,
-                ..Stroke::default()
-            };
-            layer.stroke_path(
-                &path,
-                &paint(accent, 255),
-                &stroke,
-                Transform::identity(),
-                None,
-            );
-        }
+        handle_box(layer, view.to_layer(at), accent);
     }
 }
 
 /// Dims the picture outside `keep` and outlines `keep`. `pic` is the picture's size.
-pub fn crop(layer: &mut Pixmap, keep: Rect, pic: (u32, u32), view: View) {
+pub fn crop(layer: &mut Pixmap, keep: Rect, pic: (u32, u32), view: View, outside: [u8; 4]) {
     let whole = Rect {
         x0: 0.0,
         y0: 0.0,
@@ -98,12 +77,21 @@ pub fn crop(layer: &mut Pixmap, keep: Rect, pic: (u32, u32), view: View) {
         x1: keep.x1.round(),
         y1: keep.y1.round(),
     };
-    let dim = paint([0, 0, 0], 140);
+    let mut dim = paint([outside[0], outside[1], outside[2]], outside[3]);
+    // Hard edges: a smoothed one lets a line of the picture through where two bands or the picture's edge meet.
+    dim.anti_alias = false;
+    let whole = whole.grow(2.0 / view.scale);
+    // Opaque bands overlap, or rounding leaves a row between them. A see-through one would darken twice.
+    let lap = if outside[3] == 255 {
+        1.0 / view.scale
+    } else {
+        0.0
+    };
     let bands = [
         (whole.x0, whole.y0, whole.x1, keep.y0),
         (whole.x0, keep.y1, whole.x1, whole.y1),
-        (whole.x0, keep.y0, keep.x0, keep.y1),
-        (keep.x1, keep.y0, whole.x1, keep.y1),
+        (whole.x0, keep.y0 - lap, keep.x0, keep.y1 + lap),
+        (keep.x1, keep.y0 - lap, whole.x1, keep.y1 + lap),
     ];
     for (l, t, r, b) in bands {
         if r - l <= 0.0 || b - t <= 0.0 {
@@ -117,6 +105,10 @@ pub fn crop(layer: &mut Pixmap, keep: Rect, pic: (u32, u32), view: View) {
             layer.fill_rect(rect, &dim, Transform::identity(), None);
         }
     }
+    // What an applied crop leaves out is simply not there, so it gets no outline.
+    if outside[3] == 255 {
+        return;
+    }
     let (p, q) = (
         view.to_layer(super::marks::Pt::new(keep.x0, keep.y0)),
         view.to_layer(super::marks::Pt::new(keep.x1, keep.y1)),
@@ -129,6 +121,37 @@ pub fn crop(layer: &mut Pixmap, keep: Rect, pic: (u32, u32), view: View) {
         layer.stroke_path(
             &PathBuilder::from_rect(rect),
             &paint([255, 255, 255], 255),
+            &stroke,
+            Transform::identity(),
+            None,
+        );
+    }
+}
+
+/// A square on each corner and edge of the crop frame.
+pub fn crop_handles(layer: &mut Pixmap, frame: Rect, view: View, accent: [u8; 3]) {
+    for (_, at) in super::session::cropping::handles(frame) {
+        handle_box(layer, view.to_layer(at), accent);
+    }
+}
+
+fn handle_box(layer: &mut Pixmap, p: super::marks::Pt, accent: [u8; 3]) {
+    if let Some(r) = ltrb(p.x - HANDLE, p.y - HANDLE, p.x + HANDLE, p.y + HANDLE) {
+        let path = PathBuilder::from_rect(r);
+        layer.fill_path(
+            &path,
+            &paint([255, 255, 255], 255),
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
+        let stroke = Stroke {
+            width: 1.5,
+            ..Stroke::default()
+        };
+        layer.stroke_path(
+            &path,
+            &paint(accent, 255),
             &stroke,
             Transform::identity(),
             None,

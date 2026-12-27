@@ -164,7 +164,14 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
                 .push(pick("Blocks", RedactStyle::Blocks)),
         );
     }
-    if !(rel.color || rel.thickness || rel.text_size || rel.redact) {
+    if s.tool == Tool::Crop {
+        col = col.push(
+            widget::row::with_capacity(2)
+                .spacing(6)
+                .push(widget::button::suggested("Crop").on_press(Message::ApplyCrop))
+                .push(widget::button::standard("Cancel").on_press(Message::CancelCrop)),
+        );
+    } else if !(rel.color || rel.thickness || rel.text_size || rel.redact) {
         col = col.push(widget::text::caption("No style to set"));
     }
     col.into()
