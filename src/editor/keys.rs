@@ -308,6 +308,8 @@ pub const OTHER_KEYS: &[(&str, &str, &str)] = &[
     ("While typing", "Select all, paste", "Ctrl+A, Ctrl+V"),
     ("Controls", "Move between buttons", "Tab, Shift+Tab"),
     ("Controls", "Press the focused button", "Enter"),
+    ("Zoomed in", "Move the picture", "Space and drag, scroll"),
+    ("Zoomed in", "Zoom", "Ctrl and scroll"),
 ];
 
 /// The commands for one key press, in the order to run them.

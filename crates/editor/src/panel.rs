@@ -6,7 +6,7 @@ use cosmic::widget::{self, popover};
 use cosmic::{Element, theme};
 
 use cosmic_ext_astrograph::editor::keys::{Cmd, Tool};
-use cosmic_ext_astrograph::editor::marks::{RedactStyle, Shape};
+use cosmic_ext_astrograph::editor::marks::{RedactStyle, Shape, YELLOW};
 use cosmic_ext_astrograph::editor::session::Session;
 
 use crate::app::{App, CLOSE_CANCEL, CLOSE_DISCARD, CLOSE_SAVE, Message, OPEN_ANOTHER};
@@ -15,7 +15,8 @@ use crate::icons;
 const SWATCHES: [[u8; 3]; 8] = [
     [0xe5, 0x39, 0x35],
     [0xfb, 0x8c, 0x00],
-    [0xfd, 0xd8, 0x35],
+    // The color the highlighter starts with.
+    YELLOW,
     [0x43, 0xa0, 0x47],
     [0x1e, 0x88, 0xe5],
     [0x8e, 0x24, 0xaa],

@@ -121,7 +121,8 @@ window of its own.
 - **Step** (N): each click adds the next number. Deleting one renumbers the rest.
 - **Crop** (C): pull the handles or drag the area to keep, then press **Crop** or Enter. **Cancel** or Esc leaves the
   picture as it was.
-- Scroll to zoom. Drag with the middle button to move around.
+- Ctrl and scroll to zoom. To move around a zoomed picture, scroll with two fingers or the wheel (Shift and the wheel
+  go sideways), or hold Space and drag.
 - The **View** menu has the zoom commands, the list of keys, and About with the version and links.
 
 **Save** (Ctrl+S) writes the marks into the file and copies the result. A WebP or GIF file, or an animated or

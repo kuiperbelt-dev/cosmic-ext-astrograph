@@ -34,7 +34,7 @@ use crate::exit::{ExitGate, leave};
 use crate::help::{self, Drawer, Entry};
 use crate::holders::{cover_within_limit, hand_over_within_limit};
 use crate::panel;
-use crate::surface::{Input, Surface, redraw_summary};
+use crate::surface::{Input, LINE, Surface, redraw_summary};
 
 pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-astrograph.editor";
 /// Below this window width the style controls move into a popover.
@@ -70,6 +70,8 @@ pub enum Message {
         text: Option<String>,
     },
     Mods(Modifiers),
+    /// Space came up, or the window lost the keyboard.
+    HandOff,
     Tool(Tool),
     Color(Color),
     Thickness(f32),
@@ -236,6 +238,10 @@ fn mods_of(m: Modifiers) -> Mods {
         shift: m.shift(),
         alt: m.alt(),
     }
+}
+
+fn is_space(key: &IcedKey) -> bool {
+    matches!(key, IcedKey::Character(c) if c.as_str() == " ")
 }
 
 /// The editor's view of a key press, or `None` for keys it ignores.
@@ -894,6 +900,13 @@ impl App {
             self.drawer = None;
             return Task::none();
         }
+        if is_space(&key)
+            && let Some(s) = &mut self.session
+            && !s.editing_text()
+        {
+            s.hand = true;
+            return Task::none();
+        }
         let k = key_of(&key, &text);
         let Some(session) = &mut self.session else {
             // With no picture open, only the keys that need none work.
@@ -1043,6 +1056,10 @@ impl Application for App {
                 })
             }
             IcedEvent::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Message::Mods(m)),
+            IcedEvent::Keyboard(keyboard::Event::KeyReleased { key, .. }) if is_space(&key) => {
+                Some(Message::HandOff)
+            }
+            IcedEvent::Window(window::Event::Unfocused) => Some(Message::HandOff),
             // The desktop's own way to close a window (Super+Q).
             IcedEvent::Window(window::Event::CloseRequested) => Some(Message::CloseRequested),
             _ => None,
@@ -1072,7 +1089,10 @@ impl Application for App {
                         Input::Press(p, b) => s.press(p.x, p.y, b),
                         Input::Move(p) => s.motion(p.x, p.y, m),
                         Input::Release(p, b) => s.release_button(p.x, p.y, m, b),
-                        Input::Wheel(p, lines) => s.wheel(p.x, p.y, lines),
+                        // Ctrl zooms; alone, the picture moves, and Shift turns a wheel sideways.
+                        Input::Wheel(p, by) if m.ctrl => s.wheel(p.x, p.y, by.y / LINE),
+                        Input::Wheel(_, by) if m.shift && by.x == 0.0 => s.scroll(by.y, 0.0),
+                        Input::Wheel(_, by) => s.scroll(by.x, by.y),
                     }
                     if let Some(area) = s.take_text_request() {
                         task = self.text_task(Some(area));
@@ -1095,6 +1115,11 @@ impl Application for App {
                 task = self.on_key(key, modifiers, text)
             }
             Message::Mods(m) => self.mods = mods_of(m),
+            Message::HandOff => {
+                if let Some(s) = &mut self.session {
+                    s.hand = false;
+                }
+            }
             Message::Tool(t) => {
                 if let Some(s) = &mut self.session {
                     s.set_tool(t);
@@ -1249,6 +1274,7 @@ fn handled_while_saving(message: &Message) -> bool {
         message,
         Message::Saved(_)
             | Message::Mods(_)
+            | Message::HandOff
             | Message::WindowScale(_)
             | Message::Handed(..)
             | Message::Covered(..)
@@ -1287,7 +1313,8 @@ pub fn surface(app: &App) -> Element<'_, Message> {
     .filter_method(cosmic::iced::widget::image::FilterMethod::Nearest)
     .width(cosmic::iced::Length::Fill)
     .height(cosmic::iced::Length::Fill);
-    Surface::new(image, Message::Input).into()
+    let hand = app.session.as_ref().is_some_and(|s| s.hand);
+    Surface::new(image, Message::Input, hand).into()
 }
 
 #[cfg(test)]

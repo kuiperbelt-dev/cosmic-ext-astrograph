@@ -827,3 +827,32 @@ fn closing_loses_nothing_once_the_marks_are_copied() {
     s.set_copied(None);
     assert!(s.lost_on_close());
 }
+
+#[test]
+fn space_and_drag_moves_the_picture_and_draws_nothing() {
+    let mut s = session();
+    s.wheel(100.0, 50.0, 10.0);
+    let before = s.view().to_picture(Pt::new(100.0, 50.0));
+    s.hand = true;
+    drag(&mut s, (100.0, 50.0), (140.0, 70.0), NONE);
+    assert!(s.doc.marks.is_empty());
+    let after = s.view().to_picture(Pt::new(140.0, 70.0));
+    assert!((after.x - before.x).abs() < 0.5 && (after.y - before.y).abs() < 0.5);
+    s.hand = false;
+    drag(&mut s, (20.0, 20.0), (80.0, 60.0), NONE);
+    assert_eq!(s.doc.marks.len(), 1);
+}
+
+#[test]
+fn scrolling_moves_only_a_picture_that_does_not_fit() {
+    let mut s = session();
+    let middle = Pt::new(100.0, 50.0);
+    let fitted = s.view().to_picture(middle);
+    s.scroll(30.0, 30.0);
+    assert_eq!(s.view().to_picture(middle), fitted);
+    s.wheel(100.0, 50.0, 10.0);
+    let zoomed = s.view().to_picture(middle);
+    s.scroll(-30.0, -20.0);
+    let moved = s.view().to_picture(middle);
+    assert!(moved.x > zoomed.x && moved.y > zoomed.y, "{zoomed:?} {moved:?}");
+}

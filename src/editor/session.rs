@@ -109,6 +109,8 @@ pub struct Session {
     /// What each tool used last, restored when it is picked again.
     styles: HashMap<Tool, Style>,
     pub selected: Option<u32>,
+    /// Space is held: a left drag moves the picture and draws nothing.
+    pub hand: bool,
     /// The crop frame while the crop tool is picked, and the tool to go back to from it.
     cropping: Option<Rect>,
     crop_from: Tool,
@@ -156,6 +158,7 @@ impl Session {
             style,
             styles: HashMap::new(),
             selected: None,
+            hand: false,
             cropping: None,
             crop_from: Tool::Arrow,
             grab: None,
@@ -347,7 +350,7 @@ impl Session {
         }
         self.drag_button = button;
         self.pointer = (x, y);
-        if button == Button::Middle {
+        if button == Button::Middle || (button == Button::Left && self.hand) {
             self.drag = Some(Drag::Pan { last: (x, y) });
             return;
         }
@@ -704,6 +707,18 @@ impl Session {
         let (w, h) = self.kept_size();
         self.viewport
             .zoom_at(x * self.dpr, y * self.dpr, factor, w, h);
+    }
+
+    /// Two fingers or the wheel move a picture that does not fit: `dx` and `dy` are how far the picture goes, in
+    /// logical pixels. A direction in which all of it shows stays where it is.
+    pub fn scroll(&mut self, dx: f32, dy: f32) {
+        let (w, h) = self.kept_size();
+        let scale = self.viewport.view(w, h).scale;
+        let across = w as f32 * scale > self.viewport.width;
+        let down = h as f32 * scale > self.viewport.height;
+        let dx = if across { dx * self.dpr } else { 0.0 };
+        let dy = if down { dy * self.dpr } else { 0.0 };
+        self.viewport.pan_by(dx, dy, w, h);
     }
 
     // ---- keys and commands ----

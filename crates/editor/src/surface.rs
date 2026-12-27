@@ -16,9 +16,13 @@ pub enum Input {
     Press(Point, Button),
     Move(Point),
     Release(Point, Button),
-    Wheel(Point, f32),
+    /// Where the pointer is, and how far the wheel or two fingers went, in logical pixels: positive is right
+    /// and up the page.
+    Wheel(Point, Vector),
 }
 
+/// The length of one notch of a wheel, in logical pixels.
+pub const LINE: f32 = 40.0;
 /// When the last pointer event reached the area, until the next draw takes it: the start of one
 /// event-to-redraw measurement.
 static PENDING: Mutex<Option<Instant>> = Mutex::new(None);
@@ -28,16 +32,20 @@ pub static REDRAW_MS: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 pub struct Surface<'a, Message> {
     content: Element<'a, Message, cosmic::Theme, cosmic::Renderer>,
     on_input: Box<dyn Fn(Input) -> Message + 'a>,
+    /// Space is held: the pointer is a hand.
+    hand: bool,
 }
 
 impl<'a, Message> Surface<'a, Message> {
     pub fn new(
         content: impl Into<Element<'a, Message, cosmic::Theme, cosmic::Renderer>>,
         on_input: impl Fn(Input) -> Message + 'a,
+        hand: bool,
     ) -> Self {
         Surface {
             content: content.into(),
             on_input: Box::new(on_input),
+            hand,
         }
     }
 }
@@ -154,12 +162,12 @@ impl<Message: Clone> Widget<Message, cosmic::Theme, cosmic::Renderer> for Surfac
                 send(shell, Input::Move(rel(*position)));
             }
             mouse::Event::WheelScrolled { delta } if inside => {
-                let lines = match delta {
-                    mouse::ScrollDelta::Lines { y, .. } => *y,
-                    mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
+                let by = match delta {
+                    mouse::ScrollDelta::Lines { x, y } => Vector::new(*x, *y) * LINE,
+                    mouse::ScrollDelta::Pixels { x, y } => Vector::new(*x, *y),
                 };
                 if let Some(p) = state.at.or(cursor.position()) {
-                    send(shell, Input::Wheel(rel(p), lines));
+                    send(shell, Input::Wheel(rel(p), by));
                 }
             }
             _ => {}
@@ -174,7 +182,9 @@ impl<Message: Clone> Widget<Message, cosmic::Theme, cosmic::Renderer> for Surfac
         _viewport: &Rectangle,
         _renderer: &cosmic::Renderer,
     ) -> mouse::Interaction {
-        if cursor.is_over(layout.bounds()) {
+        if cursor.is_over(layout.bounds()) && self.hand {
+            mouse::Interaction::Grab
+        } else if cursor.is_over(layout.bounds()) {
             mouse::Interaction::Crosshair
         } else {
             mouse::Interaction::None
