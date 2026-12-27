@@ -148,7 +148,7 @@ class Rig:
         data = os.path.join(WORK, "share")
         icons = os.path.join(data, "icons", "hicolor", "scalable", "apps")
         os.makedirs(icons, exist_ok=True)
-        shutil.copy(os.path.join(HERE, "..", "res", "io.github.prestonbrown.cosmic-ext-astrograph.svg"), icons)
+        shutil.copy(os.path.join(HERE, "..", "res", "dev.kuiperbelt.Astrograph.svg"), icons)
         dirs = f"{data}:{os.environ.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share'}"
         # vdesk shares the live XDG_RUNTIME_DIR: without its own socket path the editor would hand pictures to a
         # service running on the user's desktop. No service listens here, so copies stay in the virtual desktop.

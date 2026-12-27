@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Astrograph Markup
+Comment=Mark up a picture
+Exec=cosmic-ext-astrograph-editor %f
+Icon=dev.kuiperbelt.Astrograph
+Terminal=false
+Categories=Graphics;
+MimeType=image/png;image/jpeg;image/webp;image/gif;
+NoDisplay=true
+StartupNotify=true
+StartupWMClass=io.github.prestonbrown.cosmic-ext-astrograph.editor

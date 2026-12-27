@@ -1,0 +1,1 @@
+mv_conffile /etc/xdg/autostart/io.github.prestonbrown.cosmic-ext-astrograph.desktop /etc/xdg/autostart/dev.kuiperbelt.Astrograph.desktop 0.2.5~

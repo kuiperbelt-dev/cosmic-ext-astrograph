@@ -9,9 +9,9 @@ Build-Depends:
     pkg-config,
     rust-all,
 Standards-Version: 4.6.2
-Homepage: https://github.com/prestonbrown/cosmic-ext-astrograph
-Vcs-Browser: https://github.com/prestonbrown/cosmic-ext-astrograph
-Vcs-Git: https://github.com/prestonbrown/cosmic-ext-astrograph.git
+Homepage: https://github.com/kuiperbelt-dev/cosmic-ext-astrograph
+Vcs-Browser: https://github.com/kuiperbelt-dev/cosmic-ext-astrograph
+Vcs-Git: https://github.com/kuiperbelt-dev/cosmic-ext-astrograph.git
 Rules-Requires-Root: no
 
 Package: cosmic-ext-astrograph

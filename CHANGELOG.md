@@ -2,7 +2,8 @@
 
 ## 0.2.4 (not released yet)
 
-- A new icon: a camera between the corners of a selection.
+- A new icon: a camera between the corners of a selection, on brass.
+- A new ID, `dev.kuiperbelt.Astrograph`. Your settings, keys, login choice and default picture app carry over.
 - In the markup window, **Keyboard shortcuts** and **About** open beside the picture when the window is wide enough.
 - **Quit** (Ctrl+Q) ends the File menu. Ctrl+W still closes the window.
 - The color dots follow the desktop's Square style.

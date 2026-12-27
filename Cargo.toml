@@ -4,7 +4,7 @@ version = "0.2.4"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Screenshots for the COSMIC desktop"
-repository = "https://github.com/prestonbrown/cosmic-ext-astrograph"
+repository = "https://github.com/kuiperbelt-dev/cosmic-ext-astrograph"
 
 [workspace]
 members = [".", "crates/cosmic-shortcuts", "crates/editor"]
@@ -13,6 +13,7 @@ members = [".", "crates/cosmic-shortcuts", "crates/editor"]
 ab_glyph = "0.2"
 anyhow = "1"
 cosmic-shortcuts = { path = "crates/cosmic-shortcuts" }
+cosmic-ext-new-id = { path = "vendor/cosmic-ext-parts/new-id" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", default-features = false, features = ["client"] }
 libc = "0.2"
