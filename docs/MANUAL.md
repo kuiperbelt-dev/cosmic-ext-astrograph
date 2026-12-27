@@ -68,7 +68,7 @@ Screen takes the focused window.
 With `--mac`, Ctrl+Super+Shift+3, 4 and 5 too. If your keys were set up before there were Ctrl keys, the next
 selection asks once whether to add them.
 
-In a selection opened this way, holding Ctrl goes back to **Save to**.
+You can keep holding Ctrl while you drag. Let it go and press it again to go back to **Save to**.
 
 **With a timer.** Choose 5 s or 10 s under Options, then select. A countdown shows on the live screen and the
 picture is taken at zero. Click the countdown or press the shortcut again to stop it.

@@ -185,9 +185,57 @@ impl Keyboard {
     }
 }
 
+/// Leaves out the Ctrl that is still down from the shortcut that opened the selection: Ctrl+Print is often held until
+/// the drag is over. Ctrl counts once it has been up.
+#[derive(Debug, Default)]
+pub struct FreshCtrl {
+    was_up: bool,
+}
+
+impl FreshCtrl {
+    pub fn filter(&mut self, now: Modifiers) -> Modifiers {
+        self.was_up |= !now.ctrl;
+        Modifiers {
+            ctrl: now.ctrl && self.was_up,
+            ..now
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ctrl_from_the_shortcut_counts_only_after_it_was_let_go() {
+        let ctrl = |on, shift| Modifiers {
+            ctrl: on,
+            shift,
+            ..Modifiers::default()
+        };
+        let seen = |events: &[(bool, bool)]| {
+            let mut fresh = FreshCtrl::default();
+            events
+                .iter()
+                .map(|&(c, s)| fresh.filter(ctrl(c, s)))
+                .collect::<Vec<_>>()
+        };
+        // Held from the start, with Shift coming and going, then let go and pressed again.
+        assert_eq!(
+            seen(&[(true, true), (true, false), (false, false), (true, false)]),
+            [
+                ctrl(false, true),
+                ctrl(false, false),
+                ctrl(false, false),
+                ctrl(true, false)
+            ]
+        );
+        // Not held at the start.
+        assert_eq!(
+            seen(&[(false, false), (true, false)]),
+            [ctrl(false, false), ctrl(true, false)]
+        );
+    }
 
     #[test]
     fn z_toggles_the_magnifier_alone_or_with_shift_but_not_with_ctrl_or_alt() {

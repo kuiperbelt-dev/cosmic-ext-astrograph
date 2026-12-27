@@ -424,6 +424,28 @@ fn ctrl_held_on_release_copies_only_and_alt_draws_from_the_center() {
 
 #[test]
 #[ignore = "needs a nested cosmic-comp: tools/overlay-check.sh"]
+fn ctrl_still_down_from_the_shortcut_does_not_count_on_release() {
+    set_scale(&screen_name(), 1.0);
+    let _window = fullscreen_pattern(5);
+    let mut input = Input::start();
+    input.send("press ctrl");
+    let mut run = Run::start(overlay(false), region_request());
+    input.move_to(1.0, 500.0, 400.0);
+    run.wait_pointer(500.0, 400.0);
+    input.send("down");
+    input.move_to(1.0, 600.0, 450.0);
+    run.wait_pointer(600.0, 450.0);
+    input.send("up");
+    let (_, done) = run.finish();
+    input.send("release ctrl");
+    let Outcome::Region { ctrl, .. } = done.outcome else {
+        panic!("{:?}", done.outcome)
+    };
+    assert!(!ctrl);
+}
+
+#[test]
+#[ignore = "needs a nested cosmic-comp: tools/overlay-check.sh"]
 fn window_mode_picks_the_newest_window_and_tab_the_one_behind() {
     set_scale(&screen_name(), 1.0);
     // The overlay connects before the windows exist, as the long-lived service does: a connection made later

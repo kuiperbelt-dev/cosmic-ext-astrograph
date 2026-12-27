@@ -782,6 +782,7 @@ impl Overlay {
 
         let mut repeat: Option<Repeat> = None;
         let mut held = select::Modifiers::default();
+        let mut fresh_ctrl = keys::FreshCtrl::default();
         let mut cursor_serial: Option<u32> = None;
         let mut cursor_kind: Option<Kind> = None;
         loop {
@@ -902,7 +903,7 @@ impl Overlay {
                     }
                     Input::Modifiers(m) => {
                         held = m;
-                        selection.handle(Event::Modifiers(m));
+                        selection.handle(Event::Modifiers(fresh_ctrl.filter(m)));
                     }
                     Input::KeyboardLeave => repeat = None,
                     Input::Scroll { .. } | Input::Menu | Input::KeyboardEnter { .. } => {}
