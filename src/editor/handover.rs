@@ -15,6 +15,8 @@ pub trait Holders {
     fn service_hold_text(&self, text: &str) -> Result<(), String>;
     /// Serves `text` from this process until it exits or the clipboard changes.
     fn local_set_text(&self, text: &str) -> Result<(), String>;
+    /// Whether the clipboard holds exactly a picture with one of these digests.
+    fn holds(&self, digests: &[u64]) -> Result<bool, String>;
     /// Empties the clipboard if it holds exactly a picture with one of these digests. Whether it was emptied.
     fn clear_matching(&self, digests: &[u64]) -> Result<bool, String>;
 }
@@ -110,6 +112,29 @@ pub fn hand_over(holders: &dyn Holders, what: &Handover<'_>) -> Report {
     }
 }
 
+/// Puts the covered picture `png` where the clipboard still holds this picture as it was before, known by the
+/// digests `ours`. A clipboard that holds anything else is not touched. When the covered one cannot be placed, the
+/// old one is taken off.
+pub fn cover(holders: &dyn Holders, png: &[u8], window_stays: bool, ours: &[u64]) -> Report {
+    let untouched = |placed, failures| Report {
+        placed,
+        digest: None,
+        failures,
+    };
+    match holders.holds(ours) {
+        Ok(true) => hand_over(
+            holders,
+            &Handover {
+                png: Some(png),
+                window_stays,
+                replaced_unredacted: ours,
+            },
+        ),
+        Ok(false) => untouched(Placed::Nothing, Vec::new()),
+        Err(e) => untouched(Placed::Unsafe, vec![format!("reading: {e}")]),
+    }
+}
+
 /// Puts recognized text on the clipboard the same way: the service, else this process while the window stays.
 /// Text is never a redaction risk, so nothing is cleared when it cannot be placed.
 pub fn hand_over_text(holders: &dyn Holders, text: &str, window_stays: bool) -> Report {
@@ -189,6 +214,7 @@ mod tests {
         service: Option<&'static str>,
         local: Option<&'static str>,
         clear: Option<Result<bool, &'static str>>,
+        holds: Option<Result<bool, &'static str>>,
         calls: RefCell<Vec<String>>,
     }
 
@@ -210,6 +236,12 @@ mod tests {
         fn local_set_text(&self, text: &str) -> Result<(), String> {
             self.calls.borrow_mut().push(format!("local text {text}"));
             self.local.map_or(Ok(()), |e| Err(e.into()))
+        }
+        fn holds(&self, digests: &[u64]) -> Result<bool, String> {
+            self.calls.borrow_mut().push(format!("holds {digests:?}"));
+            self.holds
+                .unwrap_or(Ok(false))
+                .map_err(|e: &str| e.to_string())
         }
         fn clear_matching(&self, digests: &[u64]) -> Result<bool, String> {
             self.calls.borrow_mut().push(format!("clear {digests:?}"));
@@ -415,6 +447,56 @@ mod tests {
         assert_eq!(copies.len(), 16);
         assert_eq!(*copies.last().unwrap(), 129);
         assert!(!copies.contains(&4), "the oldest went first");
+    }
+
+    #[test]
+    fn a_covered_picture_replaces_the_open_one_on_the_clipboard() {
+        let s = Script {
+            holds: Some(Ok(true)),
+            ..Script::default()
+        };
+        let r = cover(&s, PNG, true, &[5, 6]);
+        assert_eq!(r.placed, Placed::Service);
+        assert_eq!(r.digest, Some(super::super::io::digest(PNG)));
+        assert_eq!(*s.calls.borrow(), ["holds [5, 6]", "service 3"]);
+    }
+
+    #[test]
+    fn covering_leaves_a_clipboard_with_something_else_alone() {
+        let s = Script {
+            holds: Some(Ok(false)),
+            ..Script::default()
+        };
+        let r = cover(&s, PNG, true, &[5]);
+        assert_eq!((r.placed, r.digest), (Placed::Nothing, None));
+        assert_eq!(*s.calls.borrow(), ["holds [5]"]);
+    }
+
+    #[test]
+    fn a_covered_picture_that_cannot_be_placed_takes_the_open_one_off() {
+        let s = Script {
+            holds: Some(Ok(true)),
+            service: Some("down"),
+            local: Some("no seat"),
+            clear: Some(Ok(true)),
+            ..Script::default()
+        };
+        assert_eq!(cover(&s, PNG, true, &[5]).placed, Placed::Cleared);
+        assert_eq!(
+            *s.calls.borrow(),
+            ["holds [5]", "service 3", "local 3", "clear [5]"]
+        );
+    }
+
+    #[test]
+    fn a_clipboard_that_cannot_be_read_counts_as_unsafe_and_is_not_written() {
+        let s = Script {
+            holds: Some(Err("no compositor")),
+            ..Script::default()
+        };
+        let r = cover(&s, PNG, true, &[5]);
+        assert_eq!(r.placed, Placed::Unsafe);
+        assert_eq!(*s.calls.borrow(), ["holds [5]"]);
     }
 
     fn report(placed: Placed) -> Result<Report, String> {

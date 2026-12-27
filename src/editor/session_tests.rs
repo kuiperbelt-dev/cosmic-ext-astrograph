@@ -647,3 +647,24 @@ fn a_fitted_picture_keeps_a_margin_to_the_window_edge() {
     assert_eq!(at(100, 50), vec![255, 255, 255]);
     assert_eq!(at(100, 10), s.background.to_vec());
 }
+
+#[test]
+fn redactions_are_reported_once_a_drag_ends_and_follow_move_and_undo() {
+    let mut s = session();
+    s.set_tool(Tool::Redact);
+    s.press(20.0, 20.0, Button::Left);
+    s.motion(60.0, 40.0, NONE);
+    assert_eq!(s.redactions(), None, "nothing is settled mid-drag");
+    s.release(60.0, 40.0, NONE);
+    let drawn = s.redactions().unwrap();
+    assert_eq!(drawn.len(), 1);
+    s.set_tool(Tool::Rect);
+    drag(&mut s, (100.0, 20.0), (140.0, 60.0), NONE);
+    assert_eq!(s.redactions().unwrap(), drawn, "other marks do not count");
+    s.set_tool(Tool::Select);
+    drag(&mut s, (40.0, 30.0), (80.0, 50.0), NONE);
+    let moved = s.redactions().unwrap();
+    assert_ne!(moved, drawn);
+    s.undo();
+    assert_eq!(s.redactions().unwrap(), drawn);
+}

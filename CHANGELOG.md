@@ -6,6 +6,7 @@
 - **Quit** (Ctrl+Q) ends the File menu. Ctrl+W still closes the window.
 - The color dots follow the desktop's Square style.
 - **About** has a link to send feedback.
+- Cover something with **Redact** and the clipboard's copy of the picture is covered too.
 
 ## 0.2.3 (2026-12-26)
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use cosmic_ext_astrograph::client;
 use cosmic_ext_astrograph::clipboard::{Clipboard, ClipboardSink, MIME, TEXT_MIMES};
 use cosmic_ext_astrograph::editor::handover::{
-    Handover, Holders, Report, hand_over, hand_over_text,
+    Handover, Holders, Report, cover, hand_over, hand_over_text,
 };
 use cosmic_ext_astrograph::editor::io;
 use cosmic_ext_astrograph::service::server::socket_path;
@@ -48,6 +48,10 @@ impl Holders for Real {
         Clipboard::default().set_text(Arc::new(text.as_bytes().to_vec()))
     }
 
+    fn holds(&self, digests: &[u64]) -> Result<bool, String> {
+        Clipboard::default().holds_if(MIME, |bytes| digests.contains(&io::digest(bytes)))
+    }
+
     fn clear_matching(&self, digests: &[u64]) -> Result<bool, String> {
         let ours = |bytes: &[u8]| digests.contains(&io::digest(bytes));
         let clipboard = Clipboard::default();
@@ -72,6 +76,11 @@ pub fn hand_over_within_limit(
             },
         )
     })
+}
+
+/// [`cover`] under the same limit.
+pub fn cover_within_limit(png: Vec<u8>, stays: bool, ours: Vec<u64>) -> Result<Report, String> {
+    within_limit(move || cover(&Real::default(), &png, stays, &ours))
 }
 
 /// [`hand_over_text`] under the same limit.

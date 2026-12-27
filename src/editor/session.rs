@@ -755,6 +755,18 @@ impl Session {
             .any(|m| matches!(m.shape, Shape::Redact { .. }))
     }
 
+    /// The redactions as they are now, or `None` while a drag is still moving things.
+    pub fn redactions(&self) -> Option<Vec<(Shape, Style)>> {
+        self.drag.is_none().then(|| {
+            self.doc
+                .marks
+                .iter()
+                .filter(|m| matches!(m.shape, Shape::Redact { .. }))
+                .map(|m| (m.shape.clone(), m.style))
+                .collect()
+        })
+    }
+
     // ---- drawing ----
 
     /// The window's pixels: the picture, the marks and the editing aids, as straight-alpha RGBA.

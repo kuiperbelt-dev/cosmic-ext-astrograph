@@ -20,7 +20,7 @@ use cosmic_ext_astrograph::editor::handover::{
 use cosmic_ext_astrograph::editor::io;
 use cosmic_ext_astrograph::editor::io::SaveError;
 use cosmic_ext_astrograph::editor::keys::{Cmd, Key, Mods, Tool};
-use cosmic_ext_astrograph::editor::marks::{Color, Rect, RedactStyle};
+use cosmic_ext_astrograph::editor::marks::{Color, Rect, RedactStyle, Shape, Style};
 use cosmic_ext_astrograph::editor::notes::{close_body, save_note};
 use cosmic_ext_astrograph::editor::reading::{Finish, Reading};
 use cosmic_ext_astrograph::editor::session::{SaveDone, Session};
@@ -32,7 +32,7 @@ use cosmic_ext_astrograph::portal;
 
 use crate::exit::{ExitGate, leave};
 use crate::help::{self, Drawer, Entry};
-use crate::holders::hand_over_within_limit;
+use crate::holders::{cover_within_limit, hand_over_within_limit};
 use crate::panel;
 use crate::surface::{Input, Surface, redraw_summary};
 
@@ -88,6 +88,8 @@ pub enum Message {
     SaveAsOpen,
     /// A picture was handed to the clipboard. `true` when the window stays open.
     Handed(Result<Report, String>, Kind),
+    /// The clipboard was brought up to date with what is redacted now.
+    Covered(Result<Report, String>),
     /// A save finished on its worker thread.
     Saved(Finished),
     Pasted(Option<String>),
@@ -182,6 +184,12 @@ pub struct App {
     opened: Option<u64>,
     /// Digests of copies this editor made while the picture had no redaction.
     copies: Vec<u64>,
+    /// Digest of the picture this window last put on the clipboard, a save's included.
+    placed: Option<u64>,
+    /// The redactions the clipboard was last brought up to date with.
+    covered: Vec<(Shape, Style)>,
+    /// That is running now. One at a time, so an older picture never lands after a newer one.
+    covering: bool,
     /// The running text read: its number, and the flag that cancels it.
     reading: Option<Reading>,
     reads_started: u32,
@@ -607,6 +615,7 @@ impl App {
             }
         };
         if placed && let Ok(report) = &result {
+            self.placed = report.digest.or(self.placed);
             remember_copy(&mut self.copies, report.digest, kind.record);
         }
         if !stays {
@@ -626,6 +635,70 @@ impl App {
             return self.toast("Copied", false);
         }
         Task::none()
+    }
+
+    /// Every picture is on the clipboard from the moment it is taken. When what is redacted changes and the
+    /// clipboard still holds this picture as it was, the picture as it is now takes its place. Removing the last
+    /// redaction changes nothing there: only Copy and Save put uncovered pixels on the clipboard.
+    fn cover_task(&mut self) -> Task<Message> {
+        if self.covering {
+            return Task::none();
+        }
+        let Some(s) = &self.session else {
+            return Task::none();
+        };
+        let Some(now) = s.redactions().filter(|now| *now != self.covered) else {
+            return Task::none();
+        };
+        self.covered = now;
+        if self.covered.is_empty() {
+            return Task::none();
+        }
+        let job = s.render_job();
+        let ours: Vec<u64> = self
+            .opened
+            .iter()
+            .chain(&self.placed)
+            .chain(&self.copies)
+            .copied()
+            .collect();
+        let stays = !self.gate.asked();
+        self.covering = true;
+        self.gate.hand_started();
+        cosmic::task::future(async move {
+            let result = tokio::task::spawn_blocking(move || {
+                let png = job.png().map_err(|e| e.to_string())?;
+                cover_within_limit(png, stays, ours)
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
+            Message::Covered(result)
+        })
+    }
+
+    fn covered(&mut self, result: Result<Report, String>) {
+        self.covering = false;
+        let unsafe_now = match &result {
+            Ok(report) => {
+                for f in &report.failures {
+                    say!("{} clipboard: {f}", stamp());
+                }
+                say!("{} clipboard, covering: {:?}", stamp(), report.placed);
+                if matches!(report.placed, Placed::Service | Placed::Local) {
+                    self.placed = report.digest.or(self.placed);
+                    remember_copy(&mut self.copies, report.digest, true);
+                }
+                report.placed == Placed::Unsafe
+            }
+            Err(e) => {
+                say!("{} clipboard hand-over failed: {e}", stamp());
+                true
+            }
+        };
+        if unsafe_now {
+            self.banner("The unredacted picture may still be on the clipboard.");
+        }
     }
 
     fn cmd(&mut self, cmd: Cmd) -> Task<Message> {
@@ -885,6 +958,9 @@ impl Application for App {
             saving_redaction: false,
             saving_to: None,
             copies: Vec::new(),
+            placed: None,
+            covered: Vec::new(),
+            covering: false,
             reading: None,
             reads_started: 0,
             opened: std::fs::read(&flags.file).ok().map(|b| io::digest(&b)),
@@ -1054,6 +1130,10 @@ impl Application for App {
                 self.gate.hand_done();
                 task = self.handed(result, kind);
             }
+            Message::Covered(result) => {
+                self.gate.hand_done();
+                self.covered(result);
+            }
             Message::CloseRequested => {
                 if let Some(s) = &mut self.session {
                     s.finish_drag();
@@ -1096,12 +1176,14 @@ impl Application for App {
             Message::DismissBanner => self.banner = None,
             Message::ToggleStyle => self.style_open = !self.style_open,
         }
+        // Before the exit: a redaction changed while the last one was being placed still goes out.
+        let cover = self.cover_task();
         if self.gate.ready() {
             self.end();
         }
         let stale = self.drop_stale_reading();
         self.refresh();
-        Task::batch([task, stale])
+        Task::batch([task, cover, stale])
     }
 
     fn dialog(&self) -> Option<Element<'_, Message>> {
@@ -1134,6 +1216,7 @@ fn handled_while_saving(message: &Message) -> bool {
             | Message::Mods(_)
             | Message::WindowScale(_)
             | Message::Handed(..)
+            | Message::Covered(..)
             | Message::TextRead(..)
             | Message::TextHanded(..)
             | Message::DismissBanner

@@ -250,6 +250,22 @@ impl Clipboard {
     /// Empties the clipboard if it holds content of type `mime` for which `is_ours` says yes (it is given the
     /// bytes). Returns whether it was emptied. Anything else the user copied is left alone.
     pub fn clear_if(&self, mime: &str, is_ours: impl Fn(&[u8]) -> bool) -> Result<bool, String> {
+        self.look(mime, is_ours, true)
+    }
+
+    /// Whether the clipboard holds content of type `mime` for which `is_ours` says yes. Changes nothing.
+    pub fn holds_if(&self, mime: &str, is_ours: impl Fn(&[u8]) -> bool) -> Result<bool, String> {
+        self.look(mime, is_ours, false)
+    }
+
+    /// Reads the clipboard's content of type `mime` and says whether `is_ours` takes it; with `empty` such content
+    /// is then taken off the clipboard.
+    fn look(
+        &self,
+        mime: &str,
+        is_ours: impl Fn(&[u8]) -> bool,
+        empty: bool,
+    ) -> Result<bool, String> {
         let conn = Connection::connect_to_env().map_err(|e| format!("no compositor: {e}"))?;
         let mut queue = conn.new_event_queue();
         let qh = queue.handle();
@@ -315,11 +331,13 @@ impl Clipboard {
             if !is_ours(&bytes) {
                 return Ok(false);
             }
-            match &device {
-                Device::Ext(d) => d.set_selection(None),
-                Device::Wlr(d) => d.set_selection(None),
+            if empty {
+                match &device {
+                    Device::Ext(d) => d.set_selection(None),
+                    Device::Wlr(d) => d.set_selection(None),
+                }
+                roundtrip(&mut queue, &mut state)?;
             }
-            roundtrip(&mut queue, &mut state)?;
             Ok(true)
         })();
         match &device {
