@@ -77,8 +77,9 @@ fn swatch(rgb: [u8; 3], current: [u8; 3]) -> Element<'static, Message> {
         let c = t.cosmic();
         cosmic::iced::widget::container::Style {
             background: Some(Background::Color(color)),
+            // Round, or as square as the desktop's buttons.
             border: Border {
-                radius: 11.0.into(),
+                radius: c.corner_radii.radius_xl.into(),
                 width: ring,
                 color: if ring > 1.0 {
                     IcedColor::from(c.accent_color())

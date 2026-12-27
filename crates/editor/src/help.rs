@@ -8,6 +8,7 @@ use cosmic::widget::menu::key_bind::Modifier;
 use cosmic::widget::menu::{self, ItemHeight, ItemWidth, KeyBind};
 use cosmic::widget::{self, about::About};
 use cosmic::{Application, Apply, Element};
+use cosmic_ext_parts::drawer::{self as panel, drawer as with};
 
 use cosmic_ext_astrograph::editor::keys::{Cmd, OTHER_KEYS, Press, SHORTCUTS, Tool};
 
@@ -105,7 +106,7 @@ pub fn menu_bar<'a>(app: &App) -> Element<'a, Message> {
         item("Save", Cmd::Save, open),
         item("Save as…", Cmd::SaveAs, open),
         menu::Item::Divider,
-        item("Close", Cmd::Close, true),
+        item("Quit", Cmd::Close, true),
     ];
     let edit = vec![
         item("Undo", Cmd::Undo, s.is_some_and(|s| s.can_undo())),
@@ -140,8 +141,22 @@ pub fn menu_bar<'a>(app: &App) -> Element<'a, Message> {
         )
 }
 
+/// The drawer that shows `which`.
+pub fn drawer(app: &App, which: Drawer) -> panel::Drawer<'_, Message> {
+    match which {
+        Drawer::Keys => {
+            with(keys_list(), "Close", Message::CloseDrawer).title("Keyboard shortcuts")
+        }
+        Drawer::About => with(
+            widget::about(&app.about, |url| Message::OpenUrl(url.to_owned())),
+            "Close",
+            Message::CloseDrawer,
+        ),
+    }
+}
+
 /// The list of keys, by group.
-pub fn keys_list<'a>() -> Element<'a, Message> {
+fn keys_list<'a>() -> Element<'a, Message> {
     // One row per label, its keys joined: a command with two keys is listed once.
     let mut groups: Vec<(&str, Vec<(String, String)>)> = Vec::new();
     let mut add = |group: &'static str, label: String, keys: String| {

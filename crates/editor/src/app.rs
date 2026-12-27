@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use cosmic::app::{Core, Task, context_drawer};
+use cosmic::app::{Core, Task};
 use cosmic::iced::core::keyboard::{Key as IcedKey, Modifiers, key::Named};
 use cosmic::iced::event::{self, Event as IcedEvent};
 use cosmic::iced::widget::image::Handle;
@@ -11,6 +11,8 @@ use cosmic::iced::{Limits, Size, Subscription, keyboard, window};
 use cosmic::widget::toaster::{Toast, ToastId, Toasts};
 use cosmic::widget::{self, about::About};
 use cosmic::{Application, Element};
+use cosmic_ext_parts::drawer;
+use cosmic_ext_parts::menus::Menus;
 
 use cosmic_ext_astrograph::editor::handover::{
     Closing, Placed, Report, closing, digests_to_clear, remember_copy,
@@ -31,7 +33,6 @@ use cosmic_ext_astrograph::portal;
 use crate::exit::{ExitGate, leave};
 use crate::help::{self, Drawer, Entry};
 use crate::holders::hand_over_within_limit;
-use crate::menus::Menus;
 use crate::panel;
 use crate::surface::{Input, Surface, redraw_summary};
 
@@ -40,6 +41,10 @@ pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-astrograph.editor";
 pub const NARROW: f32 = 700.0;
 /// Below this width the tools and the actions take a row each.
 pub const TWO_ROWS: f32 = 600.0;
+/// The width the window's content keeps beside a drawer: with less, the drawer lies over it. It is the width of the
+/// full layout, so a drawer never moves the style controls into their popover.
+const BESIDE_DRAWER: f32 = NARROW;
+const DEFAULT_WIDTH: f32 = 1200.0;
 /// How long the file chooser may stay open.
 const CHOOSER_LIMIT: std::time::Duration = std::time::Duration::from_secs(3600);
 /// What a read that the document outran says.
@@ -99,7 +104,7 @@ pub enum Message {
     /// The save chooser answered.
     SaveChosen(Result<Option<PathBuf>, String>),
     ToggleStyle,
-    Surface(cosmic::surface::Action),
+    Surface(cosmic::surface::Action<Message>),
     /// A command chosen from a menu or a button.
     Run(Cmd),
     Show(Drawer),
@@ -184,9 +189,10 @@ pub struct App {
     pub style_open: bool,
     pub two_rows: bool,
     drawer: Option<Drawer>,
-    about: About,
+    pub about: About,
+    window_w: f32,
     pub menu_keys: std::collections::HashMap<widget::menu::KeyBind, Entry>,
-    pub menus: Menus,
+    pub menus: Menus<Message>,
     /// A file chooser is open.
     choosing: bool,
     gate: ExitGate,
@@ -196,7 +202,7 @@ pub struct App {
 
 pub fn run(file: PathBuf) -> i32 {
     let settings = cosmic::app::Settings::default()
-        .size(Size::new(1200.0, 800.0))
+        .size(Size::new(DEFAULT_WIDTH, 800.0))
         .size_limits(Limits::NONE.min_width(360.0).min_height(320.0))
         .exit_on_close(false);
     match cosmic::app::run::<App>(settings, Flags { file }) {
@@ -658,13 +664,7 @@ impl App {
 
     /// Opens the drawer on `what`, or closes it when it already shows that.
     fn show(&mut self, what: Drawer) {
-        if self.drawer == Some(what) && self.core.window.show_context {
-            self.core.window.show_context = false;
-            self.drawer = None;
-        } else {
-            self.drawer = Some(what);
-            self.core.window.show_context = true;
-        }
+        self.drawer = (self.drawer != Some(what)).then_some(what);
     }
 
     /// Asks for another picture. It opens in a window of its own, so this one's marks are never at risk.
@@ -785,7 +785,8 @@ impl App {
             };
         }
         let escape = matches!(key, IcedKey::Named(Named::Escape));
-        if escape && self.menus.close() {
+        // A menu that takes Escape itself never gets here: captured keys are not passed on.
+        if escape && self.menus.escape(false) {
             return Task::none();
         }
         if self.dialog.is_some() {
@@ -801,8 +802,7 @@ impl App {
             self.style_open = false;
             return Task::none();
         }
-        if escape && self.core.window.show_context {
-            self.core.window.show_context = false;
+        if escape && self.drawer.is_some() {
             self.drawer = None;
             return Task::none();
         }
@@ -841,21 +841,6 @@ impl Application for App {
         vec![help::menu_bar(self)]
     }
 
-    fn context_drawer(&self) -> Option<context_drawer::ContextDrawer<'_, Message>> {
-        if !self.core.window.show_context {
-            return None;
-        }
-        Some(match self.drawer? {
-            Drawer::Keys => context_drawer::context_drawer(help::keys_list(), Message::CloseDrawer)
-                .title("Keyboard shortcuts"),
-            Drawer::About => context_drawer::about(
-                &self.about,
-                |url| Message::OpenUrl(url.to_owned()),
-                Message::CloseDrawer,
-            ),
-        })
-    }
-
     fn on_close_requested(&self, id: window::Id) -> Option<Message> {
         self.menus.closed(id);
         Some(Message::WindowClosing(id))
@@ -869,6 +854,8 @@ impl Application for App {
             .unwrap_or_default();
         core.set_header_title(name);
         core.set_keyboard_nav(false);
+        // The app has no navigation bar. libcosmic keeps 15 px at the left for one, even an empty one.
+        core.nav_bar_set_toggled(false);
         let (session, open_error) = match (io::open(&flags.file), Text::load(None)) {
             (Ok(pic), Ok(font)) => {
                 say!("{} opened {}x{}", stamp(), pic.width, pic.height);
@@ -906,6 +893,7 @@ impl Application for App {
             two_rows: false,
             drawer: None,
             about: help::about(),
+            window_w: DEFAULT_WIDTH,
             menu_keys: help::menu_keys(),
             menus,
             choosing: false,
@@ -932,7 +920,12 @@ impl Application for App {
         Task::none()
     }
 
-    fn on_window_resize(&mut self, _id: window::Id, width: f32, _height: f32) {
+    fn on_window_resize(&mut self, id: window::Id, width: f32, _height: f32) {
+        // A menu's popup has a size of its own.
+        if Some(id) != self.core.main_window_id() {
+            return;
+        }
+        self.window_w = width;
         self.narrow = width < NARROW;
         self.two_rows = width < TWO_ROWS;
     }
@@ -1085,7 +1078,6 @@ impl Application for App {
             Message::Run(cmd) => task = self.run_command(cmd),
             Message::Show(what) => self.show(what),
             Message::CloseDrawer => {
-                self.core.window.show_context = false;
                 self.drawer = None;
             }
             Message::OpenUrl(url) => {
@@ -1117,7 +1109,11 @@ impl Application for App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        panel::content(self)
+        drawer::with(
+            panel::content(self),
+            self.drawer.map(|d| help::drawer(self, d)),
+            drawer::place(self.window_w, BESIDE_DRAWER),
+        )
     }
 }
 
@@ -1179,6 +1175,23 @@ pub fn surface(app: &App) -> Element<'_, Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drawer_is_beside_the_picture_only_where_the_full_layout_still_fits() {
+        // 700 of content + 8 + 344 of drawer.
+        assert_eq!(
+            drawer::place(1100.0, BESIDE_DRAWER),
+            drawer::Place::Beside(392.0)
+        );
+        assert_eq!(
+            drawer::place(1052.0, BESIDE_DRAWER),
+            drawer::Place::Beside(344.0)
+        );
+        assert!(matches!(
+            drawer::place(1051.0, BESIDE_DRAWER),
+            drawer::Place::Over(_)
+        ));
+    }
 
     #[test]
     fn a_save_holds_back_edits_but_not_answers_that_come_once() {

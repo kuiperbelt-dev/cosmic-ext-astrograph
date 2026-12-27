@@ -10,6 +10,7 @@ repository = "https://github.com/prestonbrown/cosmic-ext-astrograph"
 # the service must not get them. Build it with `cargo build -p cosmic-ext-astrograph-editor`.
 [dependencies]
 cosmic-ext-astrograph = { path = "../.." }
+cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 # Software renderer only: the GPU renderer starts later and uses more memory.
 # single-instance: without it, libcosmic drops all text from input methods.

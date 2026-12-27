@@ -228,10 +228,10 @@ pub static SHORTCUTS: &[Shortcut] = &[
     ),
     ctrl(
         "File",
-        "Close",
-        "Ctrl+W, Ctrl+Q",
+        "Quit",
+        "Ctrl+Q, Ctrl+W",
         None,
-        &['w', 'q'],
+        &['q', 'w'],
         Cmd::Close,
     ),
     ctrl("Edit", "Undo", "Ctrl+Z", Some(false), &['z'], Cmd::Undo),
@@ -277,7 +277,7 @@ pub static SHORTCUTS: &[Shortcut] = &[
         Cmd::ZoomFit,
     ),
     ctrl("View", "Zoom in", "Ctrl++", None, &['=', '+'], Cmd::ZoomIn),
-    ctrl("View", "Zoom out", "Ctrl+-", None, &['-'], Cmd::ZoomOut),
+    ctrl("View", "Zoom out", "Ctrl+−", None, &['-'], Cmd::ZoomOut),
     ctrl(
         "View",
         "Keyboard shortcuts",
