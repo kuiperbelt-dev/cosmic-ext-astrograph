@@ -116,7 +116,7 @@ fn a_canceled_selection_brings_the_thumbnails_back_and_adds_none() {
 }
 
 #[test]
-fn a_copy_only_capture_has_no_file_and_so_no_thumbnail() {
+fn a_copy_only_capture_gets_a_card_for_the_clipboards_picture() {
     let sel = selector_with(vec![Ok(region(
         0,
         Rect::new(1.0, 1.0, 2.0, 2.0),
@@ -128,11 +128,14 @@ fn a_copy_only_capture_has_no_file_and_so_no_thumbnail() {
         ..Setup::default()
     });
     r.service.handle(Request::Region);
-    assert_eq!(wait_for(&r, "show"), vec!["hide", "select", "show"]);
+    assert_eq!(
+        wait_for(&r, "show"),
+        vec!["hide", "select", "add copied DP-1 1 6x4", "show"]
+    );
 }
 
 #[test]
-fn clipboard_only_saving_has_no_thumbnail() {
+fn clipboard_only_saving_gets_a_card_too() {
     let r = rig(Setup {
         settings: Some(Settings {
             save_to: SaveTo::Clipboard,
@@ -141,7 +144,10 @@ fn clipboard_only_saving_has_no_thumbnail() {
         ..Setup::default()
     });
     r.service.handle(Request::Screen(None));
-    assert_eq!(wait_for(&r, "show"), vec!["hide", "capture", "show"]);
+    assert_eq!(
+        wait_for(&r, "show"),
+        vec!["hide", "capture", "add copied DP-1 1 6x4", "show"]
+    );
 }
 
 #[test]

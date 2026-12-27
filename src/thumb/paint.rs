@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::image::Image;
-use super::layout::{PAD, TIP_PAD, picture_rect, tip_rect};
+use super::layout::{PAD, TIP_PAD, note_rect, picture_rect, tip_rect};
 use super::state::View;
 use crate::geometry::Rect;
 use crate::overlay::bar_paint::{Painter, SMALL_PX, on_color};
@@ -140,6 +140,14 @@ pub fn paint(
                 rgba(theme.text, 46),
             );
         }
+        if let Some(note) = v.note {
+            let width = text.advance(note, SMALL_PX * s) / s;
+            let strip = fr(note_rect(v.card, f64::from(width)));
+            let round = theme.radius.min(6.0) * s;
+            canvas.fill_rrect(strip, round, rgba(theme.panel, 250));
+            canvas.stroke_rrect(strip, round, line, rgba(theme.text, 60));
+            painter.put_text(canvas, note, strip, None, SMALL_PX, rgba(theme.text, 255));
+        }
         if v.hovered {
             canvas.stroke_rrect(card, radius, 2.0 * line, rgba(theme.accent, 255));
         } else {
@@ -227,6 +235,7 @@ mod tests {
             hovered: false,
             deleted: false,
             buttons: vec![],
+            note: None,
         };
         paint(
             &mut Canvas::new(&mut buf, w, h),
@@ -262,6 +271,7 @@ mod tests {
                 .enumerate()
                 .map(|(i, (b, r))| (*b, *r, i == over))
                 .collect(),
+            note: None,
         };
         let mut buf = buffer(w, h);
         paint(

@@ -15,6 +15,7 @@ pub enum Icon {
     CopyText,
     Pin,
     Delete,
+    Save,
 }
 
 /// The icon's SVG on a 24 x 24 grid; `COLOR` stands for the stroke color.
@@ -38,6 +39,9 @@ fn svg(icon: Icon) -> &'static str {
             r#"<path d="M3.5 8V5.5a2 2 0 0 1 2-2H8M16 3.5h2.5a2 2 0 0 1 2 2V8M20.5 16v2.5a2 2 0 0 1-2 2H16M8 20.5H5.5a2 2 0 0 1-2-2V16"/><path d="M8 9h8M8 12.25h8M8 15.5h5"/>"#
         }
         Icon::Pin => r#"<path d="M8.5 3.5h7M9.5 3.5v6L6.5 13v1.5h11V13l-3-3.5v-6M12 14.5v6"/>"#,
+        Icon::Save => {
+            r#"<path d="M5 3.5h11l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5z"/><path d="M8 3.5v5h7v-5M7.5 20.5v-6h9v6"/>"#
+        }
         Icon::Delete => {
             r#"<path d="M4 6.5h16M9 6.5v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1M6 6.5l.8 12a2 2 0 0 0 2 2h6.4a2 2 0 0 0 2-2l.8-12M10 10.5v6M14 10.5v6"/>"#
         }
@@ -121,6 +125,7 @@ mod tests {
             Icon::CopyText,
             Icon::Pin,
             Icon::Delete,
+            Icon::Save,
         ] {
             let pic = render(icon, [1, 2, 3], 20);
             assert!(pic.chunks(4).any(|p| p[3] > 200), "{icon:?}");

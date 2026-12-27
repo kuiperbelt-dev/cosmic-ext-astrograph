@@ -775,3 +775,28 @@ fn keys_pressed_over_the_list_of_keys_change_no_setting() {
         }
     }
 }
+
+#[test]
+fn clipboard_only_is_named_on_the_options_button_and_nothing_else_moves() {
+    let plain = bar_on((1000, 700), false);
+    let mut t = Toolbar::new(
+        Options {
+            save_to: SaveTo::Clipboard,
+            ..options()
+        },
+        Mode::Region,
+        false,
+        false,
+    );
+    t.relayout((1000, 700), &body, &small);
+    assert_eq!(t.layout().options_label, "Options \u{b7} Clipboard only");
+    for item in [Item::Screen, Item::Window, Item::Region] {
+        assert_eq!(t.layout().rect_of(item), plain.layout().rect_of(item));
+    }
+    // 24 characters of 8 -> 192, plus 52, is 244 wide, where "Options" was 108.
+    assert_eq!(
+        t.layout().rect_of(Item::Options),
+        Some(IRect::new(604, 604, 244, 40))
+    );
+    assert_eq!(t.layout().bar.right(), 856);
+}

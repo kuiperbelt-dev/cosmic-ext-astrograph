@@ -75,6 +75,8 @@ pub fn run() -> i32 {
             config_home: dirs.config_home.clone(),
             data_home: dirs.data_home(),
             notifier: notifier.clone(),
+            settings_path: Deps::default_settings_path(&dirs),
+            dirs: dirs.clone(),
         }
     }));
     crate::keys_offer::offer_in_background(Deps::default_settings_path(&dirs));

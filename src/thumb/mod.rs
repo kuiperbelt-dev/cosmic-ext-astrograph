@@ -23,10 +23,45 @@ use std::time::Instant;
 
 pub use shell::Config;
 
-/// A saved still that should get a thumbnail.
+/// Where a card's picture is.
+#[derive(Clone, PartialEq)]
+pub enum Source {
+    /// Saved in this file.
+    File(PathBuf),
+    /// Only on the clipboard: these PNG bytes are all there is of it.
+    Copied(Arc<Vec<u8>>),
+}
+
+impl std::fmt::Debug for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Source::File(_) => f.write_str("File"),
+            Source::Copied(png) => write!(f, "Copied({} bytes)", png.len()),
+        }
+    }
+}
+
+impl Source {
+    pub fn file(&self) -> Option<&std::path::Path> {
+        match self {
+            Source::File(p) => Some(p),
+            Source::Copied(_) => None,
+        }
+    }
+
+    /// The picture's file contents.
+    pub fn bytes(&self) -> std::io::Result<Arc<Vec<u8>>> {
+        match self {
+            Source::File(p) => std::fs::read(p).map(Arc::new),
+            Source::Copied(png) => Ok(png.clone()),
+        }
+    }
+}
+
+/// A still that should get a thumbnail.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewShot {
-    pub file: PathBuf,
+    pub source: Source,
     /// The screen it was taken on.
     pub screen: String,
     /// That screen's real pixels per logical pixel and its logical size.
@@ -38,7 +73,7 @@ pub struct NewShot {
 
 /// What the service asks of the thumbnails.
 pub trait Thumbnails: Send + Sync {
-    /// Shows a thumbnail for a file that is already saved. Returns at once.
+    /// Shows a thumbnail for a picture that is saved or copied. Returns at once.
     fn add(&self, shot: NewShot);
     /// Takes every thumbnail off the screen and returns once the compositor has done so, so the next capture does
     /// not contain them. Returns at once when there are none.
@@ -202,7 +237,7 @@ mod tests {
             bell: Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }),
         };
         let shot = NewShot {
-            file: "/x/a.png".into(),
+            source: Source::File("/x/a.png".into()),
             screen: "S".into(),
             scale: 1.0,
             picture_scale: 1.0,

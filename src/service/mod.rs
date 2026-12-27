@@ -28,7 +28,7 @@ use crate::save::Pixels;
 use crate::select::{Mode, Outcome};
 use crate::settings::{RememberedRegion, Settings, settings_path};
 use crate::sound::Shutter;
-use crate::thumb::{NewShot, Thumbnails};
+use crate::thumb::{NewShot, Source, Thumbnails};
 use deliver::{Delivered, Plan, capture_code, describe_capture, describe_io, io_advice};
 use protocol::{Reply, Request};
 use selector::{SelectError, Selected, Selector};
@@ -684,7 +684,7 @@ impl Worker {
     }
 
     /// Saves and copies as the settings say, and reports what went wrong. The picture is never dropped silently:
-    /// a failed save still copies it, and a failure of both is reported. A saved file gets a thumbnail on `on`,
+    /// a failed save still copies it, and a failure of both is reported. A saved or copied picture gets a thumbnail on `on`,
     /// the screen it was taken on, if the settings ask for one.
     fn finish(
         &mut self,
@@ -715,9 +715,14 @@ impl Worker {
             }
         };
         let size = png.len();
-        if let (Some(path), Some(screen), true) = (&file, on, settings.show_thumbnail) {
+        // A picture that is nowhere but on the clipboard gets its card too: it says so and offers to save it.
+        let source = match &file {
+            Some(path) => Some(Source::File(path.clone())),
+            None => (copied == Some(Ok(()))).then(|| Source::Copied(png.clone())),
+        };
+        if let (Some(source), Some(screen), true) = (source, on, settings.show_thumbnail) {
             self.deps.thumbs.add(NewShot {
-                file: path.clone(),
+                source,
                 screen: screen.name,
                 scale: screen.scale,
                 picture_scale: screen.picture_scale,

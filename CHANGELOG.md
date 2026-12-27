@@ -9,6 +9,8 @@
 - Cover something with **Redact** and the clipboard's copy of the picture is covered too.
 - After **Save**, marks can still be moved and undone until you close the window. A save with something covered is
   final, and says so.
+- A picture that is only copied gets a thumbnail too. It says **Copied, not saved** and has a **Save** button.
+- While **Clipboard only** is chosen, the Options button says so.
 
 ## 0.2.3 (2026-12-26)
 

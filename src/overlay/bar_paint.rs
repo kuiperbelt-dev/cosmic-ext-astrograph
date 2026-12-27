@@ -188,7 +188,11 @@ impl Painter<'_> {
                         c,
                         fr,
                         icon,
-                        bar_label(*item),
+                        if *item == Item::Options {
+                            &layout.options_label
+                        } else {
+                            bar_label(*item)
+                        },
                         ink,
                         ink_rgb,
                         layout.icons_only,

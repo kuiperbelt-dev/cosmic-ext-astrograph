@@ -152,6 +152,8 @@ pub struct Inputs<'a> {
     /// What the keys switch says instead of its name.
     pub keys_note: Option<&'a str>,
     pub folder_name: Option<&'a str>,
+    /// What the Options button says.
+    pub options_label: &'a str,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -168,6 +170,16 @@ pub struct Layout {
     /// The two timer-row groups and the like share a backing rectangle.
     pub timer_row: Option<IRect>,
     pub icons_only: bool,
+    pub options_label: String,
+}
+
+/// The Options button's label: a choice that changes what the next picture does is named beside it.
+pub fn options_label(clipboard_only: bool) -> String {
+    let mut label = "Options".to_owned();
+    if clipboard_only {
+        label.push_str(" \u{b7} Clipboard only");
+    }
+    label
 }
 
 pub fn up4(v: i32) -> i32 {
@@ -237,17 +249,21 @@ pub fn layout(
             up4(2 * m.x_pad + m.icon + m.gap + width(label))
         }
     };
-    let bar_w = |icons_only: bool| {
+    let bar_w = |icons_only: bool, options: &str| {
         let seg: i32 = [Item::Screen, Item::Window, Item::Region]
             .iter()
             .map(|i| button_w(bar_label(*i), icons_only))
             .sum();
-        m.pad + 2 * m.inner + seg + m.gap + button_w("Options", icons_only) + m.pad
+        m.pad + 2 * m.inner + seg + m.gap + button_w(options, icons_only) + m.pad
     };
-    let icons_only = bar_w(false) > max_w;
-    let total_w = bar_w(icons_only);
+    let icons_only = bar_w(false, input.options_label) > max_w;
+    let total_w = bar_w(icons_only, input.options_label);
+    let plain_w = bar_w(icons_only, "Options");
     let bar_h = m.bar_h();
-    let bar_x = ((sw - total_w) / 2).max(0) / 4 * 4;
+    // Centered as with the plain label: a longer one grows to the right, and nothing else moves.
+    let plain_x = ((sw - plain_w) / 2).max(0) / 4 * 4;
+    let bar_x = plain_x.min(((sw - total_w) / 4 * 4).max(0));
+    let plain_right = plain_x + plain_w;
     let bar_y = (sh - m.margin_bottom - bar_h).max(0) / 4 * 4;
     let bar = IRect::new(bar_x, bar_y, total_w, bar_h);
 
@@ -269,7 +285,7 @@ pub fn layout(
         items.push((item, IRect::new(x, segments.y + m.inner, w, m.item_h)));
         x += w;
     }
-    let options_w = button_w("Options", icons_only);
+    let options_w = button_w(input.options_label, icons_only);
     items.push((
         Item::Options,
         IRect::new(segments.right() + m.gap, segments.y, options_w, segments.h),
@@ -283,10 +299,10 @@ pub fn layout(
         _ => "",
     };
     let offer_w = up4((width(OFFER_QUESTION).max(width(answer)) + 2 * m.panel_pad)
-        .max(total_w)
+        .max(plain_w)
         .min(max_w));
     let offer_rect = IRect::new(
-        (bar.x + (bar.w - offer_w) / 2).clamp(0, (sw - offer_w).max(0)) / 4 * 4,
+        (plain_x + (plain_w - offer_w) / 2).clamp(0, (sw - offer_w).max(0)) / 4 * 4,
         (bar.y - m.stack_gap - offer_h).max(0),
         offer_w,
         offer_h,
@@ -394,7 +410,7 @@ pub fn layout(
         bar.y
     };
     let panel_rect = IRect::new(
-        (bar.right() - panel_w).clamp(0, (sw - panel_w).max(0)) / 4 * 4,
+        (plain_right - panel_w).clamp(0, (sw - panel_w).max(0)) / 4 * 4,
         (stack_top - m.stack_gap - panel_h).max(0),
         panel_w,
         panel_h,
@@ -465,7 +481,7 @@ pub fn layout(
         ));
     }
     let sheet_rect = IRect::new(
-        (bar.right() - sheet_w).clamp(0, (sw - sheet_w).max(0)) / 4 * 4,
+        (plain_right - sheet_w).clamp(0, (sw - sheet_w).max(0)) / 4 * 4,
         (stack_top - m.stack_gap - sheet_h).max(0),
         sheet_w,
         sheet_h,
@@ -538,6 +554,7 @@ pub fn layout(
             .then_some(timer_row)
             .flatten(),
         icons_only,
+        options_label: input.options_label.to_owned(),
     }
 }
 

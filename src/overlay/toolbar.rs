@@ -144,6 +144,7 @@ impl Toolbar {
                 labels: Vec::new(),
                 timer_row: None,
                 icons_only: false,
+                options_label: String::new(),
             },
             screen: (0, 0),
             folder_name: folder,
@@ -201,6 +202,7 @@ impl Toolbar {
         small: &dyn Fn(&str) -> i32,
     ) {
         self.screen = screen;
+        let options_label = bar_layout::options_label(self.options.save_to == SaveTo::Clipboard);
         self.layout = bar_layout::layout(
             &self.metrics,
             &Inputs {
@@ -211,6 +213,7 @@ impl Toolbar {
                 reserve_offer: self.reserve_offer,
                 keys_note: self.keys_note.as_deref(),
                 folder_name: self.folder_name.as_deref(),
+                options_label: &options_label,
             },
             width,
             small,

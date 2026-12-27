@@ -83,16 +83,19 @@ pub fn start(argv: &[OsString]) -> io::Result<()> {
     Ok(())
 }
 
-/// Reads the text in the picture `file` and puts it on `clipboard`. `path` is where the OCR program is searched
+/// Reads the text in the picture `source` and puts it on `clipboard`. `path` is where the OCR program is searched
 /// for. Nothing is put on the clipboard when no text is found.
 pub fn copy_text(
-    file: &Path,
+    source: &super::Source,
     path: Option<&std::ffi::OsStr>,
     cancel: &std::sync::atomic::AtomicBool,
     clipboard: &dyn crate::clipboard::ClipboardSink,
 ) -> Result<(), crate::ocr::Error> {
-    let pic =
-        crate::editor::io::open(file).map_err(|e| crate::ocr::Error::Failed(format!("{e:?}")))?;
+    let pic = match source {
+        super::Source::File(file) => crate::editor::io::open(file),
+        super::Source::Copied(png) => crate::editor::io::decode(png),
+    }
+    .map_err(|e| crate::ocr::Error::Failed(format!("{e:?}")))?;
     let text = crate::ocr::recognize_on(path, &pic, cancel)?;
     clipboard
         .set_text(std::sync::Arc::new(text.into_bytes()))
@@ -276,7 +279,13 @@ mod tests {
         let sink = Sink::default();
         let never = std::sync::atomic::AtomicBool::new(false);
         let path = std::env::var_os("PATH");
-        copy_text(&file, path.as_deref(), &never, &sink).unwrap();
+        copy_text(
+            &crate::thumb::Source::File(file.clone()),
+            path.as_deref(),
+            &never,
+            &sink,
+        )
+        .unwrap();
         assert_eq!(*sink.0.lock().unwrap(), ["Meeting at noon"]);
     }
 
@@ -286,7 +295,12 @@ mod tests {
         let file = picture_file(d.path(), &["Meeting at noon"]);
         let sink = Sink::default();
         let never = std::sync::atomic::AtomicBool::new(false);
-        let got = copy_text(&file, Some(d.path().as_os_str()), &never, &sink);
+        let got = copy_text(
+            &crate::thumb::Source::File(file.clone()),
+            Some(d.path().as_os_str()),
+            &never,
+            &sink,
+        );
         assert_eq!(got, Err(crate::ocr::Error::Missing));
         assert!(sink.0.lock().unwrap().is_empty());
     }
@@ -301,7 +315,12 @@ mod tests {
         let never = std::sync::atomic::AtomicBool::new(false);
         let path = std::env::var_os("PATH");
         assert_eq!(
-            copy_text(&file, path.as_deref(), &never, &sink),
+            copy_text(
+                &crate::thumb::Source::File(file.clone()),
+                path.as_deref(),
+                &never,
+                &sink
+            ),
             Err(crate::ocr::Error::NoText)
         );
         assert!(sink.0.lock().unwrap().is_empty());

@@ -100,12 +100,10 @@ pub(crate) struct FakeThumbs(pub(crate) Events);
 
 impl Thumbnails for FakeThumbs {
     fn add(&self, shot: NewShot) {
-        let name = shot
-            .file
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
+        let name = match shot.source.file() {
+            Some(f) => f.file_name().unwrap().to_string_lossy().into_owned(),
+            None => "copied".into(),
+        };
         self.0.lock().unwrap().push(format!(
             "add {name} {} {} {}x{}",
             shot.screen, shot.scale, shot.logical.0, shot.logical.1

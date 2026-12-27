@@ -78,6 +78,18 @@ pub fn tip_rect(card: Rect, button: Rect, text_w: f64) -> Rect {
     )
 }
 
+/// The box of a card's line, `text_w` wide, centered at the foot of the picture's part.
+pub fn note_rect(card: Rect, text_w: f64) -> Rect {
+    let room = picture_room(card);
+    let w = (text_w + 2.0 * TIP_PAD).ceil().min(room.w);
+    Rect::new(
+        (room.x + (room.w - w) / 2.0).round(),
+        room.bottom() - TIP_H - 4.0,
+        w,
+        TIP_H,
+    )
+}
+
 /// Where a picture `w` x `h` goes on `card`: as large as fits left of the buttons, centered there, and enlarged at
 /// most twice.
 pub fn picture_rect(card: Rect, w: f64, h: f64) -> Rect {

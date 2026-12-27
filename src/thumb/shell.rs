@@ -23,9 +23,10 @@ use super::layout::{CARD_H, CARD_W, picture_rect};
 use super::paint::{Picture, picture_radius};
 use super::screen::{Card, Screen};
 use super::state::Effect;
-use super::{Cmd, NewShot, Shared};
+use super::{Cmd, NewShot, Shared, Source};
 use crate::clipboard::ClipboardSink;
 use crate::geometry::Point;
+use crate::naming::Dirs;
 use crate::notify::Notifier;
 use crate::overlay::buffers::Ring;
 use crate::overlay::cursor::{Fallback, Kind};
@@ -35,6 +36,8 @@ use crate::overlay::text::Text;
 use crate::overlay::theme::Theme;
 use crate::pin::window::PinWindow;
 use crate::select::Key;
+use crate::service::deliver;
+use crate::settings::Settings;
 
 /// What the thread needs from the service.
 pub struct Config {
@@ -45,6 +48,9 @@ pub struct Config {
     pub data_home: PathBuf,
     /// Tells the user when a button's action failed.
     pub notifier: Arc<dyn Notifier>,
+    /// Where Save puts a picture that was only copied.
+    pub dirs: Dirs,
+    pub settings_path: PathBuf,
 }
 
 /// How many times in a row the compositor may close a screen's surface before the thumbnails there are given up.
@@ -69,6 +75,7 @@ enum Action {
     CopyText,
     Delete,
     Undo,
+    Save,
 }
 
 impl Action {
@@ -82,6 +89,10 @@ impl Action {
             Action::Copy => (
                 "Could not copy",
                 "The picture could not be copied. Open it and copy it from there.",
+            ),
+            Action::Save => (
+                "Could not save",
+                "The picture is still on the clipboard. Pick another folder under Options.",
             ),
             Action::Delete => (
                 "Could not delete",
@@ -100,7 +111,7 @@ struct Done {
     screen: String,
     card: u32,
     action: Action,
-    /// Where a deleted picture went.
+    /// Where a deleted or saved picture went.
     result: Result<Option<PathBuf>, String>,
 }
 
@@ -409,7 +420,9 @@ impl Shell {
 
     fn add(&mut self, shot: NewShot) {
         let begun = Instant::now();
-        let decoded = std::fs::read(&shot.file)
+        let decoded = shot
+            .source
+            .bytes()
             .map_err(|e| format!("read: {:?}", e.kind()))
             .and_then(|b| decode_png(&b));
         let image = match decoded {
@@ -420,7 +433,22 @@ impl Shell {
                 return;
             }
         };
-        let stamp = crate::editor::io::FileStamp::of(&shot.file);
+        let stamp = shot
+            .source
+            .file()
+            .and_then(crate::editor::io::FileStamp::of);
+        let unsaved = shot.source.file().is_none();
+        // A card of an earlier picture coming back beside one that has no file would pass for it.
+        if unsaved {
+            for s in &mut self.screens {
+                for id in s.stack.clear() {
+                    s.cards.remove(&id);
+                    self.shared
+                        .cards
+                        .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+                }
+            }
+        }
         let scale = shot.scale.max(1.0);
         let picture_scale = shot.picture_scale.max(1.0);
         let logical = (
@@ -453,6 +481,7 @@ impl Shell {
         screen.scale = scale;
         screen.logical = shot.logical;
         let (id, evicted) = screen.stack.add(now);
+        screen.stack.set_unsaved(id, unsaved);
         for old in evicted {
             screen.cards.remove(&old);
             self.shared
@@ -462,7 +491,7 @@ impl Shell {
         screen.cards.insert(
             id,
             Card {
-                file: shot.file,
+                source: shot.source,
                 picture: Picture { logical, pixels },
                 picture_scale,
                 stamp,
@@ -707,13 +736,16 @@ impl Shell {
 
     fn apply(&mut self, screen: &str, effects: Vec<Effect>) {
         for effect in effects {
-            let file_of = |shell: &Shell, id: u32| {
+            let source_of = |shell: &Shell, id: u32| {
                 shell
                     .screens
                     .iter()
                     .find(|s| s.name == screen)
                     .and_then(|s| s.cards.get(&id))
-                    .map(|c| c.file.clone())
+                    .map(|c| c.source.clone())
+            };
+            let file_of = |shell: &Shell, id: u32| {
+                source_of(shell, id).and_then(|s| s.file().map(std::path::Path::to_owned))
             };
             let now = self.now();
             match effect {
@@ -735,26 +767,25 @@ impl Shell {
                     }
                 }
                 Effect::Copy(id) => {
-                    if let Some(file) = file_of(self, id) {
+                    if let Some(source) = source_of(self, id) {
                         let clipboard = self.config.clipboard.clone();
                         // The clipboard answers only once the compositor has the picture; not on this thread.
                         self.work(screen, id, Action::Copy, move |_| {
-                            let bytes =
-                                std::fs::read(&file).map_err(|e| format!("{:?}", e.kind()))?;
+                            let bytes = source.bytes().map_err(|e| format!("{:?}", e.kind()))?;
                             clipboard
-                                .set_png(Arc::new(bytes))
+                                .set_png(bytes)
                                 .map(|()| None)
                                 .map_err(|e| e.to_string())
                         });
                     }
                 }
                 Effect::CopyText(id) => {
-                    if let Some(file) = file_of(self, id) {
+                    if let Some(source) = source_of(self, id) {
                         let clipboard = self.config.clipboard.clone();
                         // Tesseract takes seconds on a large picture; not on this thread.
                         self.work(screen, id, Action::CopyText, move |cancel| {
                             let path = std::env::var_os("PATH");
-                            actions::copy_text(&file, path.as_deref(), &cancel, &*clipboard)
+                            actions::copy_text(&source, path.as_deref(), &cancel, &*clipboard)
                                 .map(|()| None)
                                 .map_err(|e| e.to_string())
                         });
@@ -781,14 +812,30 @@ impl Shell {
                         });
                     }
                 }
+                Effect::Save(id) => {
+                    if let Some(source) = source_of(self, id) {
+                        let dirs = self.config.dirs.clone();
+                        let settings_path = self.config.settings_path.clone();
+                        // A full or slow disk; not on this thread.
+                        self.work(screen, id, Action::Save, move |_| {
+                            let settings = Settings::load(&settings_path).settings;
+                            let when = chrono::Local::now().naive_local();
+                            source
+                                .bytes()
+                                .and_then(|png| deliver::keep(&png, &settings, &dirs, &when))
+                                .map(Some)
+                                .map_err(|e| format!("{:?}", e.kind()))
+                        });
+                    }
+                }
                 Effect::Undo(id) => {
                     let card = self
                         .screens
                         .iter()
                         .find(|s| s.name == screen)
                         .and_then(|s| s.cards.get(&id));
-                    if let Some((file, Some(trashed))) =
-                        card.map(|c| (c.file.clone(), c.trashed.clone()))
+                    if let Some((Source::File(file), Some(trashed))) =
+                        card.map(|c| (c.source.clone(), c.trashed.clone()))
                     {
                         if let Some(s) = self.screens.iter_mut().find(|s| s.name == screen) {
                             s.stack.set_dragging(id, true);
@@ -801,14 +848,14 @@ impl Shell {
                     }
                 }
                 Effect::Pin(id) => {
-                    if let Some(file) = file_of(self, id) {
+                    if let Some(source) = source_of(self, id) {
                         let (scale, name) = self
                             .screens
                             .iter()
                             .find(|s| s.name == screen)
                             .and_then(|s| Some((s.cards.get(&id)?.picture_scale, s.name.clone())))
                             .unwrap_or((1.0, screen.to_owned()));
-                        if self.pin(&file, &name, scale) {
+                        if self.pin(&source, &name, scale) {
                             self.dismiss(screen, id, now);
                         } else {
                             self.notify_failure(
@@ -830,8 +877,9 @@ impl Shell {
     }
 
     /// Opens a pin of `file`. Returns whether it worked.
-    fn pin(&mut self, file: &std::path::Path, screen: &str, scale: f64) -> bool {
-        let image = match std::fs::read(file)
+    fn pin(&mut self, source: &Source, screen: &str, scale: f64) -> bool {
+        let image = match source
+            .bytes()
             .map_err(|e| format!("read: {:?}", e.kind()))
             .and_then(|b| decode_png(&b))
         {
@@ -920,6 +968,7 @@ impl Shell {
                         Action::CopyText => "text copied",
                         Action::Delete => "moved to the trash",
                         Action::Undo => "restored from the trash",
+                        Action::Save => "saved",
                     });
                     let now = self.now();
                     self.done(&done.screen, done.card, done.action, trashed, now);
@@ -935,6 +984,7 @@ impl Shell {
                             Action::CopyText => "copy text",
                             Action::Delete => "trash",
                             Action::Undo => "restore",
+                            Action::Save => "save",
                         }
                     ));
                     let (summary, body) = done.action.failure();
@@ -967,11 +1017,21 @@ impl Shell {
                 card.trashed = trashed;
                 s.stack.deleted(id, now);
             }
+            Action::Save => {
+                if let Some(file) = trashed {
+                    card.stamp = crate::editor::io::FileStamp::of(&file);
+                    card.source = Source::File(file);
+                    s.stack.saved(id, now);
+                }
+            }
             Action::Undo => {
                 card.deleting = false;
                 card.trashed = None;
                 // A copy back from another volume is a new file.
-                card.stamp = crate::editor::io::FileStamp::of(&card.file);
+                card.stamp = card
+                    .source
+                    .file()
+                    .and_then(crate::editor::io::FileStamp::of);
                 s.stack.restored(id, now);
             }
         }
@@ -994,7 +1054,7 @@ impl Shell {
                 s.stack.set_dragging(id, false);
                 s.stack.dismiss(id, now);
             }
-            Action::Copy | Action::CopyText => {}
+            Action::Copy | Action::CopyText | Action::Save => {}
         }
     }
 
@@ -1003,6 +1063,9 @@ impl Shell {
             return;
         };
         let (Some(card), Some(origin)) = (s.cards.get(&id), s.surface()) else {
+            return;
+        };
+        let Some(file) = card.source.file() else {
             return;
         };
         let (Some(device), Some(manager), Some(shm), Some(compositor)) = (
@@ -1023,7 +1086,7 @@ impl Shell {
         let Ok(mut ring) = Ring::new(shm, &self.qh, icon_image.w * icon_image.h * 4, 1) else {
             return;
         };
-        let payload = Payload::new(card.file.clone());
+        let payload = Payload::new(file.to_owned());
         let source = manager.create_data_source(&self.qh, payload.clone());
         source.offer(drag::URI_LIST.into());
         source.offer(drag::PNG.into());
@@ -1063,7 +1126,13 @@ impl Shell {
             let stale: Vec<u32> = s
                 .cards
                 .iter()
-                .filter(|(_, c)| !c.stale && !c.deleting && actions::replaced(&c.file, c.stamp))
+                .filter(|(_, c)| {
+                    !c.stale
+                        && !c.deleting
+                        && c.source
+                            .file()
+                            .is_some_and(|f| actions::replaced(f, c.stamp))
+                })
                 .map(|(id, _)| *id)
                 .collect();
             for id in stale {

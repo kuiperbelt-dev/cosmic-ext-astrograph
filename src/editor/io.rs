@@ -71,14 +71,19 @@ pub fn open(path: &Path) -> Result<Picture, OpenError> {
         io::ErrorKind::NotFound => OpenError::Missing,
         _ => OpenError::Unreadable(plain(&e)),
     })?;
-    let guessed = image::guess_format(&bytes).map_err(|_| OpenError::NotAPicture)?;
+    decode(&bytes)
+}
+
+/// Decodes a picture file's contents.
+pub fn decode(bytes: &[u8]) -> Result<Picture, OpenError> {
+    let guessed = image::guess_format(bytes).map_err(|_| OpenError::NotAPicture)?;
     let format = match guessed {
         // A PNG that cannot be written back faithfully (animated, 16-bit) is kept like WebP and GIF.
-        image::ImageFormat::Png if png_is_plain(&bytes) => Format::Png,
+        image::ImageFormat::Png if png_is_plain(bytes) => Format::Png,
         image::ImageFormat::Jpeg => Format::Jpeg,
         _ => Format::Other,
     };
-    let (decoded, profile) = decode_upright(&bytes).ok_or(OpenError::NotAPicture)?;
+    let (decoded, profile) = decode_upright(bytes).ok_or(OpenError::NotAPicture)?;
     let (width, height) = (decoded.width(), decoded.height());
     let (channels, data) = if decoded.color().has_alpha() {
         (4, decoded.into_rgba8().into_raw())
@@ -86,7 +91,7 @@ pub fn open(path: &Path) -> Result<Picture, OpenError> {
         (3, decoded.into_rgb8().into_raw())
     };
     let color_chunks = match guessed {
-        image::ImageFormat::Png => png_color_chunks(&bytes),
+        image::ImageFormat::Png => png_color_chunks(bytes),
         image::ImageFormat::Jpeg => profile.unwrap_or_default(),
         _ => Vec::new(),
     };

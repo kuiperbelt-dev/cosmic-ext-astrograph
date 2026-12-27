@@ -31,6 +31,19 @@ pub fn plan(settings: &Settings, dirs: &Dirs, copy_only: bool) -> Plan {
     Plan { folder, copy }
 }
 
+/// Gives a picture that was only copied its file: in the folder the settings name, else in Screenshots.
+pub fn keep(
+    png: &[u8],
+    settings: &Settings,
+    dirs: &Dirs,
+    time: &NaiveDateTime,
+) -> io::Result<PathBuf> {
+    let folder = dirs
+        .folder_for(&settings.save_to)
+        .unwrap_or_else(|| dirs.screenshots());
+    save::save_encoded(png, &folder, time)
+}
+
 /// The result of encoding, saving and copying.
 #[derive(Debug)]
 pub struct Delivered {
@@ -224,6 +237,23 @@ mod tests {
                 copy: true
             }
         );
+    }
+
+    #[test]
+    fn keeping_a_copied_picture_uses_the_chosen_folder_and_else_screenshots() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = Dirs {
+            home: tmp.path().into(),
+            config_home: tmp.path().join("cfg"),
+        };
+        let chosen = tmp.path().join("chosen");
+        let folder = settings(SaveTo::Folder(chosen.clone()), true);
+        let file = keep(b"png", &folder, &dirs, &time()).unwrap();
+        assert_eq!(file.parent(), Some(chosen.as_path()));
+        let only = settings(SaveTo::Clipboard, true);
+        let file = keep(b"png", &only, &dirs, &time()).unwrap();
+        assert_eq!(file.parent(), Some(dirs.screenshots().as_path()));
+        assert_eq!(fs::read(file).unwrap(), b"png");
     }
 
     #[test]

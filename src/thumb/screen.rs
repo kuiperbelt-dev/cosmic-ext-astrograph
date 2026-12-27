@@ -22,7 +22,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 
 pub struct Card {
-    pub file: PathBuf,
+    pub source: super::Source,
     pub picture: Picture,
     /// The file's pixels per logical pixel.
     pub picture_scale: f64,
