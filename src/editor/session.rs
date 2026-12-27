@@ -35,6 +35,7 @@ const PEN_STEP: f32 = 1.5;
 pub enum Button {
     Left,
     Middle,
+    Right,
     Other,
 }
 
@@ -719,6 +720,18 @@ impl Session {
         let dx = if across { dx * self.dpr } else { 0.0 };
         let dy = if down { dy * self.dpr } else { 0.0 };
         self.viewport.pan_by(dx, dy, w, h);
+    }
+
+    /// Selects the mark under the pointer, for its menu. False, and nothing changes, where there is none.
+    pub fn select_at(&mut self, x: f32, y: f32) -> bool {
+        self.finish_drag();
+        self.finish_text();
+        let p = self.at(x * self.dpr, y * self.dpr);
+        let under = hit::topmost(&self.doc, p, self.px(PICK_REACH), &self.font);
+        if under.is_some() {
+            self.selected = under;
+        }
+        under.is_some()
     }
 
     // ---- keys and commands ----

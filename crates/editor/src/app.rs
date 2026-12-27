@@ -23,7 +23,7 @@ use cosmic_ext_astrograph::editor::keys::{Cmd, Key, Mods, Tool};
 use cosmic_ext_astrograph::editor::marks::{Color, Doc, Rect, RedactStyle, Shape, Style};
 use cosmic_ext_astrograph::editor::notes::{close_body, save_note};
 use cosmic_ext_astrograph::editor::reading::{Finish, Reading};
-use cosmic_ext_astrograph::editor::session::{SaveDone, Session};
+use cosmic_ext_astrograph::editor::session::{Button, SaveDone, Session};
 use cosmic_ext_astrograph::editor::textedit::Motion;
 use cosmic_ext_astrograph::editor::thumbnails;
 use cosmic_ext_astrograph::ocr;
@@ -40,7 +40,7 @@ pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-astrograph.editor";
 /// Below this window width the style controls move into a popover.
 pub const NARROW: f32 = 700.0;
 /// Below this width the tools and the actions take a row each.
-pub const TWO_ROWS: f32 = 600.0;
+pub const TWO_ROWS: f32 = 660.0;
 /// The width the window's content keeps beside a drawer: with less, the drawer lies over it. It is the width of the
 /// full layout, so a drawer never moves the style controls into their popover.
 const BESIDE_DRAWER: f32 = NARROW;
@@ -108,6 +108,9 @@ pub enum Message {
     /// The save chooser answered.
     SaveChosen(Result<Option<PathBuf>, String>),
     ToggleStyle,
+    CloseMarkMenu,
+    /// "Delete" in the menu of a mark.
+    DeleteMark,
     Surface(cosmic::surface::Action<Message>),
     /// A command chosen from a menu or a button.
     Run(Cmd),
@@ -199,6 +202,8 @@ pub struct App {
     reads_started: u32,
     pub narrow: bool,
     pub style_open: bool,
+    /// Where the menu of the mark under the pointer is open, in the picture area.
+    pub mark_menu: Option<cosmic::iced::Point>,
     pub two_rows: bool,
     drawer: Option<Drawer>,
     pub about: About,
@@ -330,6 +335,10 @@ impl App {
                     .and_then(|r| r);
             Message::TextRead(number, result)
         })
+    }
+
+    pub fn drawer_open(&self) -> bool {
+        self.drawer.is_some()
     }
 
     /// Whether text is being read now.
@@ -892,6 +901,9 @@ impl App {
             }
             return Task::none();
         }
+        if self.mark_menu.take().is_some() && escape {
+            return Task::none();
+        }
         if escape && self.style_open {
             self.style_open = false;
             return Task::none();
@@ -995,6 +1007,7 @@ impl Application for App {
             opened: std::fs::read(&flags.file).ok().map(|b| io::digest(&b)),
             narrow: false,
             style_open: false,
+            mark_menu: None,
             two_rows: false,
             drawer: None,
             about: help::about(),
@@ -1086,7 +1099,13 @@ impl Application for App {
                                     .map(|f| cosmic::Action::App(Message::WindowScale(f)));
                             }
                         }
-                        Input::Press(p, b) => s.press(p.x, p.y, b),
+                        Input::Press(p, Button::Right) => {
+                            self.mark_menu = s.select_at(p.x, p.y).then_some(p);
+                        }
+                        Input::Press(p, b) => {
+                            self.mark_menu = None;
+                            s.press(p.x, p.y, b);
+                        }
                         Input::Move(p) => s.motion(p.x, p.y, m),
                         Input::Release(p, b) => s.release_button(p.x, p.y, m, b),
                         // Ctrl zooms; alone, the picture moves, and Shift turns a wheel sideways.
@@ -1235,6 +1254,13 @@ impl Application for App {
             Message::DialogCancel => self.dialog = None,
             Message::DismissBanner => self.banner = None,
             Message::ToggleStyle => self.style_open = !self.style_open,
+            Message::CloseMarkMenu => self.mark_menu = None,
+            Message::DeleteMark => {
+                self.mark_menu = None;
+                if let Some(s) = &mut self.session {
+                    s.delete_selected();
+                }
+            }
         }
         // Before the exit: a redaction changed while the last one was being placed still goes out.
         let cover = self.cover_task();
@@ -1314,7 +1340,18 @@ pub fn surface(app: &App) -> Element<'_, Message> {
     .width(cosmic::iced::Length::Fill)
     .height(cosmic::iced::Length::Fill);
     let hand = app.session.as_ref().is_some_and(|s| s.hand);
-    Surface::new(image, Message::Input, hand).into()
+    let picture = Surface::new(image, Message::Input, hand);
+    let Some(at) = app.mark_menu else {
+        return picture.into();
+    };
+    let menu = widget::container(widget::button::standard("Delete").on_press(Message::DeleteMark))
+        .padding(4)
+        .class(cosmic::theme::Container::Dialog(false));
+    widget::popover(picture)
+        .position(widget::popover::Position::Point(at))
+        .popup(menu)
+        .on_close(Message::CloseMarkMenu)
+        .into()
 }
 
 #[cfg(test)]

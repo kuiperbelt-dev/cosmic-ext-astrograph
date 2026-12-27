@@ -472,7 +472,7 @@ def scenario_narrow():
                 rig.send("key s"); rig.click((250, 300), pic)
                 rig.shot(f"editor-{tag}-{shade}.png")
                 if size[0] < 700:
-                    rig.send(f"move {size[0] - 150} 60", "down", "up", settle=0.4)
+                    rig.send(f"move {size[0] - 202} 108", "down", "up", settle=0.4)
                     rig.shot(f"editor-{tag}-{shade}-style.png")
                 rig.send("chord ctrl+z", "chord ctrl+z", settle=0.2)
                 rig.close_editor()

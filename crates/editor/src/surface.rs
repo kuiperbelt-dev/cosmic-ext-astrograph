@@ -64,6 +64,7 @@ fn button_of(b: mouse::Button) -> Button {
     match b {
         mouse::Button::Left => Button::Left,
         mouse::Button::Middle => Button::Middle,
+        mouse::Button::Right => Button::Right,
         _ => Button::Other,
     }
 }

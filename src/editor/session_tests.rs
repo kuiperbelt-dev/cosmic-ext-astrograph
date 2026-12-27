@@ -859,3 +859,14 @@ fn scrolling_moves_only_a_picture_that_does_not_fit() {
         "{zoomed:?} {moved:?}"
     );
 }
+
+#[test]
+fn a_mark_is_selected_for_its_menu_only_where_it_is() {
+    let mut s = session();
+    drag(&mut s, (20.0, 20.0), (80.0, 60.0), NONE);
+    s.selected = None;
+    assert!(!s.select_at(180.0, 90.0));
+    assert_eq!(s.selected, None);
+    assert!(s.select_at(50.0, 40.0));
+    assert!(s.selected.is_some());
+}

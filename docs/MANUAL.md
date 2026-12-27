@@ -114,7 +114,7 @@ window of its own.
 
 ![The markup window: a map with numbered steps, a text with an arrow, a highlighted line and two redactions](images/editor.png)
 
-- Pick a tool in the toolbar or press its letter, then drag on the picture.
+- Pick a tool in the toolbar or press its letter, then drag on the picture. Right-click a mark to delete it.
 - Color, thickness and text size are on the right. In a narrow window they are under **Style**.
 - **Select** (S) moves, resizes and deletes marks.
 - **Text** (T): click and type. Esc finishes. Double-click text to edit it again.

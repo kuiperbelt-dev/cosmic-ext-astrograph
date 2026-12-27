@@ -98,6 +98,11 @@ fn swatch(rgb: [u8; 3], current: [u8; 3]) -> Element<'static, Message> {
         .into()
 }
 
+fn has_style(s: &Session) -> bool {
+    let rel = relevant(s);
+    rel.color || rel.thickness || rel.text_size || rel.redact || s.tool == Tool::Crop
+}
+
 /// The style controls for what the current tool draws.
 fn style_controls(s: &Session) -> Element<'_, Message> {
     let rel = relevant(s);
@@ -120,34 +125,24 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
         col = col.push(widget::text::caption("Color")).push(swatches);
     }
     if rel.thickness {
-        col = col
-            .push(widget::text::caption(format!(
-                "Thickness  {:.0}",
-                s.style.thickness
-            )))
-            .push(
-                widget::slider(
-                    1.0..=(24.0 * s.unit()).round(),
-                    s.style.thickness,
-                    Message::Thickness,
-                )
-                .step(1.0),
-            );
+        col = col.push(widget::text::caption("Thickness")).push(
+            widget::slider(
+                1.0..=(24.0 * s.unit()).round(),
+                s.style.thickness,
+                Message::Thickness,
+            )
+            .step(1.0),
+        );
     }
     if rel.text_size {
-        col = col
-            .push(widget::text::caption(format!(
-                "Text size  {:.0}",
-                s.style.text_size
-            )))
-            .push(
-                widget::slider(
-                    10.0..=(120.0 * s.unit()).round(),
-                    s.style.text_size,
-                    Message::TextSize,
-                )
-                .step(1.0),
-            );
+        col = col.push(widget::text::caption("Text size")).push(
+            widget::slider(
+                10.0..=(120.0 * s.unit()).round(),
+                s.style.text_size,
+                Message::TextSize,
+            )
+            .step(1.0),
+        );
     }
     if rel.redact {
         let pick = |label: &'static str, r: RedactStyle| {
@@ -172,14 +167,13 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
                 .push(widget::button::suggested("Crop").on_press(Message::ApplyCrop))
                 .push(widget::button::standard("Cancel").on_press(Message::CancelCrop)),
         );
-    } else if !(rel.color || rel.thickness || rel.text_size || rel.redact) {
-        col = col.push(widget::text::caption("No style to set"));
     }
     col.into()
 }
 
 fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
-    let pad = if app.narrow { 3 } else { 6 };
+    // With the icon's 16 px, a target of 32.
+    let pad = 8;
     let mut row = widget::row::with_capacity(20)
         .spacing(if app.narrow { 0 } else { 4 })
         .align_y(Alignment::Center)
@@ -275,7 +269,7 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
         ));
     match tools {
         Some(tools) => widget::column::with_capacity(2)
-            .push(tools)
+            .push(tools.wrap())
             .push(row)
             .into(),
         None => row.into(),
@@ -323,10 +317,16 @@ pub fn content(app: &App) -> Element<'_, Message> {
         col = col.push(b);
     }
     let mut body = widget::row::with_capacity(8).push(crate::app::surface(app));
-    if !app.narrow {
+    // A drawer takes the panel's place. With nothing to set the room is kept, so the picture stays put.
+    if !app.narrow && !app.drawer_open() {
+        let class = if has_style(s) {
+            theme::Container::Secondary
+        } else {
+            theme::Container::Transparent
+        };
         body = body.push(
             widget::container(style_controls(s))
-                .class(theme::Container::Secondary)
+                .class(class)
                 .height(Length::Fill),
         );
     }

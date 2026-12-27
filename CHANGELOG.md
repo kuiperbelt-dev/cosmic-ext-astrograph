@@ -27,6 +27,8 @@
   names all the keys it sets up.
 - The size shown for a window that is partly off the screen is the size that is saved.
 - The Options panel is no longer see-through.
+- In the markup window a right-click on a mark offers **Delete**, the tool buttons are easier to hit in a small window,
+  the style panel makes way for the list of keys, and the highlighter shows its color.
 
 ## 0.2.3 (2026-12-26)
 
