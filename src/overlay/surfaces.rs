@@ -306,8 +306,11 @@ impl Screen {
         let scale = capture.scale;
         let loupe_geometry = Geometry::new(scale);
         let label_slot = {
-            let s = text.label_size(WIDEST_LABEL, scale);
-            (s.real.0 * s.real.1 * 4) as usize
+            let bytes = |t: &str| {
+                let s = text.label_size(t, scale);
+                (s.real.0 * s.real.1 * 4) as usize
+            };
+            bytes(WIDEST_LABEL).max(bytes(super::plan::HINT))
         };
         let parent = pending.surface.clone();
         let dim = subs::<4>(state, qh, &parent)?;

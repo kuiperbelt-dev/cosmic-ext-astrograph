@@ -96,6 +96,8 @@ pub struct Settings {
     pub show_magnifier: bool,
     /// A shutter sound when a picture is taken.
     pub shutter_sound: bool,
+    /// A picture has been taken: the selection no longer says how.
+    pub picture_taken: bool,
 }
 
 impl Default for Settings {
@@ -111,6 +113,7 @@ impl Default for Settings {
             keys_offer_answered: false,
             show_magnifier: false,
             shutter_sound: true,
+            picture_taken: false,
         }
     }
 }
@@ -209,6 +212,7 @@ impl Settings {
         read!(keys_offer_answered);
         read!(show_magnifier);
         read!(shutter_sound);
+        read!(picture_taken);
         (s, problems)
     }
 
@@ -388,6 +392,7 @@ mod tests {
             show_thumbnail: false,
             copy_to_clipboard: false,
             keys_offer_answered: true,
+            picture_taken: true,
             show_magnifier: true,
             shutter_sound: false,
         }

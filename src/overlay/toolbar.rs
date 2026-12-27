@@ -28,6 +28,8 @@ pub enum Effect {
     Mode(Mode),
     /// Take the whole screen under the pointer.
     TakeScreen,
+    /// End the selection without a picture.
+    Cancel,
     /// An option changed; save it.
     Changed(Options),
     /// End the selection and let the user pick a folder.
@@ -329,6 +331,7 @@ impl Toolbar {
         let keyboard = self.focus.is_some();
         match item {
             Item::Screen => vec![Effect::TakeScreen],
+            Item::Cancel => vec![Effect::Cancel],
             Item::Window => {
                 self.mode = Mode::Window;
                 vec![Effect::Mode(Mode::Window)]

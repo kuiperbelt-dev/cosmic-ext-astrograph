@@ -715,6 +715,12 @@ impl Worker {
             }
         };
         let size = png.len();
+        if !settings.picture_taken
+            && let Err(e) =
+                crate::settings::update(&self.deps.settings_path, |s| s.picture_taken = true)
+        {
+            crate::log!("the first picture was not noted: {:?}", e.kind());
+        }
         // A picture that is nowhere but on the clipboard gets its card too: it says so and offers to save it.
         let source = match &file {
             Some(path) => Some(Source::File(path.clone())),

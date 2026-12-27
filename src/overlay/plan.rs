@@ -28,7 +28,12 @@ pub struct Show {
     pub magnifier: bool,
     /// False while the pointer is over another surface (a toolbar, say).
     pub pointer_inside: bool,
+    /// Say how to select, for someone who has not taken a picture yet.
+    pub hint: bool,
 }
+
+/// What the line at the pointer says to someone who has not taken a picture yet.
+pub const HINT: &str = "Drag to select";
 
 /// The plan for screen `screen`. `logical` is the screen's size in logical pixels, `pixels` the size of its
 /// picture in real pixels.
@@ -62,9 +67,11 @@ pub fn plan(
                 )
             },
         );
-    let text = (here && shown.is_some())
+    let size = (here && shown.is_some())
         .then(|| view.size_px.map(|(w, h)| label_text(w, h)))
         .flatten();
+    let nothing_yet = here && shown.is_none() && !view.dragging && view.mode == Mode::Region;
+    let text = size.or_else(|| (show.hint && nothing_yet).then(|| HINT.to_owned()));
     let label_logical = text.as_deref().map(&label_size);
     let placed = layout::place(
         view.pointer,
@@ -116,12 +123,36 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
         assert_eq!(p.frame.dim[0], Some(IRect::new(0, 0, 1000, 600)));
         assert_eq!(p.loupe, Some((IRect::new(318, 218, 120, 120), (300, 200))));
         assert_eq!(p.label, None);
+    }
+
+    #[test]
+    fn the_hint_stands_at_the_pointer_until_there_is_a_selection() {
+        let show = |hint| Show {
+            magnifier: false,
+            pointer_inside: true,
+            hint,
+        };
+        let at = Point::new(300.0, 200.0);
+        let said = |v: &View, hint| {
+            plan(v, 0, (1000, 600), 1.0, (1000, 600), show(hint), FIXED)
+                .label
+                .map(|l| l.1)
+        };
+        let idle = view(Mode::Region, at, None, None);
+        assert_eq!(said(&idle, true).as_deref(), Some("Drag to select"));
+        assert_eq!(said(&idle, false), None);
+        assert_eq!(said(&view(Mode::Window, at, None, None), true), None);
+        assert_eq!(
+            said(&dragging_view(), true).as_deref(),
+            Some("200 \u{d7} 100")
+        );
     }
 
     fn dragging_view() -> View {
@@ -144,6 +175,7 @@ mod tests {
             Show {
                 magnifier: false,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -162,6 +194,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -181,6 +214,7 @@ mod tests {
             Show {
                 magnifier: false,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -205,6 +239,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -229,6 +264,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -243,6 +279,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -271,6 +308,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -300,6 +338,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -314,6 +353,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: true,
+                hint: false,
             },
             FIXED,
         );
@@ -338,6 +378,7 @@ mod tests {
             Show {
                 magnifier: true,
                 pointer_inside: false,
+                hint: false,
             },
             FIXED,
         );

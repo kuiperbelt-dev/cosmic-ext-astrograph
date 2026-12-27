@@ -50,19 +50,21 @@ fn click(t: &mut Toolbar, item: Item) -> Vec<Effect> {
 #[test]
 fn the_bar_is_centered_above_the_bottom_margin_with_hand_worked_sizes() {
     // Button width: 12 + 20 + 8 + text + 12, up to a multiple of four: "Screen" 48 -> 100, "Options" 56 -> 108.
-    // Bar: 8 + (4 + 300 + 4) + 8 + 108 + 8 = 440, centered on 1000 -> x 280; 56 high, 48 above the bottom.
+    // The close button is its icon alone, 44 wide.
+    // Bar: 8 + (4 + 300 + 4) + 8 + 108 + 4 + 44 + 8 = 488, centered on 1000 -> x 256; 56 high, 48 above the bottom.
     // Buttons start 8 + 4 in from the bar's edge.
     let t = bar_on((1000, 700), false);
     let l = t.layout();
-    assert_eq!(l.bar, IRect::new(280, 596, 440, 56));
-    assert_eq!(l.segments, IRect::new(288, 604, 308, 40));
-    assert_eq!(l.rect_of(Item::Screen), Some(IRect::new(292, 608, 100, 32)));
-    assert_eq!(l.rect_of(Item::Window), Some(IRect::new(392, 608, 100, 32)));
-    assert_eq!(l.rect_of(Item::Region), Some(IRect::new(492, 608, 100, 32)));
+    assert_eq!(l.bar, IRect::new(256, 596, 488, 56));
+    assert_eq!(l.segments, IRect::new(264, 604, 308, 40));
+    assert_eq!(l.rect_of(Item::Screen), Some(IRect::new(268, 608, 100, 32)));
+    assert_eq!(l.rect_of(Item::Window), Some(IRect::new(368, 608, 100, 32)));
+    assert_eq!(l.rect_of(Item::Region), Some(IRect::new(468, 608, 100, 32)));
     assert_eq!(
         l.rect_of(Item::Options),
-        Some(IRect::new(604, 604, 108, 40))
+        Some(IRect::new(580, 604, 108, 40))
     );
+    assert_eq!(l.rect_of(Item::Cancel), Some(IRect::new(692, 604, 44, 40)));
     assert!(!l.icons_only);
 }
 
@@ -70,32 +72,33 @@ fn the_bar_is_centered_above_the_bottom_margin_with_hand_worked_sizes() {
 fn a_point_finds_the_button_under_it_and_the_gaps_belong_to_no_button() {
     let t = bar_on((1000, 700), false);
     let l = t.layout();
-    assert_eq!(l.item_at(p(300.0, 620.0)), Some(Item::Screen));
-    assert_eq!(l.item_at(p(391.9, 620.0)), Some(Item::Screen));
-    assert_eq!(l.item_at(p(392.0, 620.0)), Some(Item::Window));
-    assert_eq!(l.item_at(p(650.0, 620.0)), Some(Item::Options));
+    assert_eq!(l.item_at(p(276.0, 620.0)), Some(Item::Screen));
+    assert_eq!(l.item_at(p(367.9, 620.0)), Some(Item::Screen));
+    assert_eq!(l.item_at(p(368.0, 620.0)), Some(Item::Window));
+    assert_eq!(l.item_at(p(626.0, 620.0)), Some(Item::Options));
+    assert_eq!(l.item_at(p(700.0, 620.0)), Some(Item::Cancel));
     // The padding of the bar and the gap before Options are on the toolbar but on no button.
-    assert_eq!(l.item_at(p(284.0, 600.0)), None);
-    assert!(l.covers(p(284.0, 600.0)));
-    assert_eq!(l.item_at(p(600.0, 625.0)), None);
-    assert!(l.covers(p(600.0, 625.0)));
+    assert_eq!(l.item_at(p(260.0, 600.0)), None);
+    assert!(l.covers(p(260.0, 600.0)));
+    assert_eq!(l.item_at(p(576.0, 625.0)), None);
+    assert!(l.covers(p(576.0, 625.0)));
     // Outside.
-    assert!(!l.covers(p(279.0, 620.0)));
-    assert!(!l.covers(p(720.0, 620.0)));
+    assert!(!l.covers(p(255.0, 620.0)));
+    assert!(!l.covers(p(744.0, 620.0)));
     assert!(!l.covers(p(500.0, 595.0)));
     assert!(!l.covers(p(500.0, 652.0)));
 }
 
 #[test]
 fn a_narrow_screen_drops_the_labels_and_a_very_narrow_one_keeps_the_bar_on_the_screen_edge() {
-    // 400 wide leaves 368 after the margins; 440 does not fit. Icon-only buttons are 44 wide:
-    // 8 + (4 + 132 + 4) + 8 + 44 + 8 = 208, centered on 400 -> x 96.
+    // 400 wide leaves 368 after the margins; 488 does not fit. Icon-only buttons are 44 wide:
+    // 8 + (4 + 132 + 4) + 8 + 44 + 4 + 44 + 8 = 256, centered on 400 -> x 72.
     let t = bar_on((400, 700), false);
     assert!(t.layout().icons_only);
-    assert_eq!(t.layout().bar, IRect::new(96, 596, 208, 56));
+    assert_eq!(t.layout().bar, IRect::new(72, 596, 256, 56));
     assert_eq!(
         t.layout().rect_of(Item::Screen),
-        Some(IRect::new(108, 608, 44, 32))
+        Some(IRect::new(84, 608, 44, 32))
     );
     // Narrower than the bar itself: it starts at the edge instead of at a negative position.
     let t = bar_on((180, 700), false);
@@ -114,9 +117,9 @@ fn a_short_screen_keeps_the_bar_inside_it() {
 fn the_surface_covers_the_bar_the_panel_and_the_room_for_a_hint_and_never_resizes_with_the_panel() {
     let mut t = bar_on((1000, 700), false);
     let closed = t.layout().bounds;
-    assert!(IRect::new(280, 596, 440, 56).inside(&closed));
+    assert!(IRect::new(256, 596, 488, 56).inside(&closed));
     assert!(closed.bottom() <= 700);
-    let hint_room = IRect::new(280, 652, 440, 36);
+    let hint_room = IRect::new(256, 652, 488, 36);
     assert!(hint_room.inside(&closed));
     t.key(Nav::Options);
     t.relayout((1000, 700), &body, &small);
@@ -124,7 +127,7 @@ fn the_surface_covers_the_bar_the_panel_and_the_room_for_a_hint_and_never_resize
     assert!(panel.inside(&t.layout().bounds));
     assert_eq!(t.layout().bounds, closed);
     // The panel is right-aligned with the bar and sits 8 above it.
-    assert_eq!(panel.right(), 720);
+    assert_eq!(panel.right(), 744);
     assert_eq!(panel.bottom(), 588);
 }
 
@@ -350,13 +353,16 @@ fn f6_moves_the_keyboard_to_the_bar_and_tab_visits_the_buttons_in_order_and_wrap
     t.key(Nav::Tab);
     assert_eq!(t.focus(), Some(Item::Options));
     t.key(Nav::Tab);
+    assert_eq!(t.focus(), Some(Item::Cancel));
+    t.key(Nav::Tab);
     assert_eq!(t.focus(), Some(Item::Screen));
     t.key(Nav::BackTab);
-    assert_eq!(t.focus(), Some(Item::Options));
+    assert_eq!(t.focus(), Some(Item::Cancel));
     t.key(Nav::Left);
-    assert_eq!(t.focus(), Some(Item::Region));
-    t.key(Nav::Right);
     assert_eq!(t.focus(), Some(Item::Options));
+    t.key(Nav::Right);
+    assert_eq!(t.focus(), Some(Item::Cancel));
+    assert_eq!(t.key(Nav::Enter).effects, vec![Effect::Cancel]);
     assert!(t.key(Nav::Focus).used);
     assert_eq!(t.focus(), None);
     assert!(!t.key(Nav::Tab).used, "back to the selection");
@@ -651,17 +657,18 @@ fn the_first_run_buttons_are_reachable_by_keyboard_after_the_bar() {
     let mut t = bar_on((1000, 700), true);
     t.key(Nav::Focus);
     assert_eq!(t.focus(), Some(Item::Region));
-    let order: Vec<Item> = (0..6)
+    let order: Vec<Item> = (0..7)
         .map(|_| {
             t.key(Nav::Tab);
             t.focus().unwrap()
         })
         .collect();
-    // Region, then Options, then the two first-run buttons (left to right), then around again.
+    // Region, then Options and the close button, then the two first-run buttons (left to right), then around again.
     assert_eq!(
         order,
         vec![
             Item::Options,
+            Item::Cancel,
             Item::NotNow,
             Item::SetUp,
             Item::Screen,
@@ -684,11 +691,16 @@ fn the_mode_follows_the_selection() {
 fn the_hint_sits_under_its_button_and_stays_on_the_screen() {
     let t = bar_on((1000, 700), false);
     let m = *t.metrics();
-    // 14 characters at 8 = 112, plus 24 of padding = 136, centered under Screen (292 + 50 - 68 = 274).
+    // 14 characters at 8 = 112, plus 24 of padding = 136, centered under Screen (268 + 50 - 68 = 250).
     let r =
         crate::overlay::bar_layout::tooltip_rect(t.layout(), Item::Screen, (1000, 700), 112, &m)
             .unwrap();
-    assert_eq!(r, IRect::new(274, 656, 136, 28));
+    assert_eq!(r, IRect::new(250, 656, 136, 28));
+    // Under the last button it ends with the bar, at 744, not past it.
+    let r =
+        crate::overlay::bar_layout::tooltip_rect(t.layout(), Item::Cancel, (1000, 700), 112, &m)
+            .unwrap();
+    assert_eq!(r, IRect::new(608, 656, 136, 28));
     // Wider than the room to the left edge: pushed in.
     let t = bar_on((200, 700), false);
     let r = crate::overlay::bar_layout::tooltip_rect(t.layout(), Item::Screen, (200, 700), 112, &m)
@@ -796,9 +808,9 @@ fn clipboard_only_is_named_on_the_options_button_and_nothing_else_moves() {
     // 24 characters of 8 -> 192, plus 52, is 244 wide, where "Options" was 108.
     assert_eq!(
         t.layout().rect_of(Item::Options),
-        Some(IRect::new(604, 604, 244, 40))
+        Some(IRect::new(580, 604, 244, 40))
     );
-    assert_eq!(t.layout().bar.right(), 856);
+    assert_eq!(t.layout().bar.right(), 880);
 }
 
 #[test]

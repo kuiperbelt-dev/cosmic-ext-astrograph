@@ -141,6 +141,8 @@ pub struct Request {
     pub offer_keys: bool,
     /// Whether the shortcuts already open this program.
     pub keys_set: bool,
+    /// Say "Drag to select" at the pointer.
+    pub hint: bool,
 }
 
 impl Default for Options {
@@ -167,6 +169,7 @@ impl Default for Request {
             options: Options::default(),
             offer_keys: false,
             keys_set: false,
+            hint: false,
         }
     }
 }
@@ -341,6 +344,7 @@ struct Session {
     options: Option<Options>,
     /// Whether the magnifier is shown now.
     magnifier: bool,
+    hint: bool,
 }
 
 /// The toolbar and what the overlay keeps about it while a selection runs.
@@ -370,6 +374,9 @@ fn apply_effects(
     for effect in effects {
         match effect {
             Effect::Mode(mode) => selection.set_mode(mode),
+            Effect::Cancel => {
+                selection.handle(Event::KeyDown(Key::Escape));
+            }
             Effect::TakeScreen => selection.take_screen(),
             Effect::Changed(o) => {
                 // Switching the option changes this selection too; other options leave a toggle by Z alone.
@@ -537,6 +544,7 @@ impl Overlay {
     ) -> Result<Finished, Error> {
         let mut session = Session {
             magnifier: request.options.show_magnifier,
+            hint: request.hint,
             ..Session::default()
         };
         let result = self.run(&mut session, request, host);
@@ -1048,6 +1056,7 @@ impl Overlay {
                 plan::Show {
                     magnifier: session.magnifier,
                     pointer_inside: inside,
+                    hint: session.hint,
                 },
                 |t| text.label_size(t, scale).logical,
             );
@@ -1088,6 +1097,7 @@ impl Overlay {
             fallback,
             options: _,
             magnifier: _,
+            hint: _,
         } = session;
         for p in pending {
             p.destroy(&mut self.state);

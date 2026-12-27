@@ -148,7 +148,13 @@ impl Painter<'_> {
             };
             let is_button = matches!(
                 item,
-                Item::Options | Item::Keys | Item::SetUp | Item::NotNow | Item::Close | Item::Undo
+                Item::Options
+                    | Item::Cancel
+                    | Item::Keys
+                    | Item::SetUp
+                    | Item::NotNow
+                    | Item::Close
+                    | Item::Undo
             );
             let state = if tb.pressed() == Some(*item) {
                 Some(pressed)
@@ -199,6 +205,9 @@ impl Painter<'_> {
                         tb,
                         icons,
                     );
+                }
+                Item::Cancel => {
+                    self.bar_button(c, fr, Icon::Close, "", ink, ink_rgb, true, tb, icons);
                 }
                 Item::Timer(x) => self.put_text(c, timer_label(*x), fr, None, BODY_PX, ink),
                 Item::SetUp => self.put_text(c, "Set up", fr, None, BODY_PX, ink),

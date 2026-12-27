@@ -18,6 +18,7 @@
   **Undo** brings the rest back.
 - A thumbnail stays after **Copy** and **Copy text**, and says what was copied.
 - **Show in Files** on the thumbnail and in the editor's **File** menu.
+- The capture toolbar has a close button. Until your first picture, **Drag to select** follows the pointer.
 
 ## 0.2.3 (2026-12-26)
 

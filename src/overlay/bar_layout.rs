@@ -34,6 +34,8 @@ pub enum Item {
     Window,
     Region,
     Options,
+    /// The bar's last button: ends the selection, as Esc does.
+    Cancel,
     Save(Dest),
     Timer(Timer),
     ShowPointer,
@@ -206,6 +208,7 @@ pub fn tooltip(item: Item) -> Option<&'static str> {
         Item::Window => "Window \u{b7} Space",
         Item::Region => "Region \u{b7} Space",
         Item::Options => "Options \u{b7} O",
+        Item::Cancel => "Cancel \u{b7} Esc",
         _ => return None,
     })
 }
@@ -257,7 +260,8 @@ pub fn layout(
             .iter()
             .map(|i| button_w(bar_label(*i), icons_only))
             .sum();
-        m.pad + 2 * m.inner + seg + m.gap + button_w(options, icons_only) + m.pad
+        let cancel = button_w("", true);
+        m.pad + 2 * m.inner + seg + m.gap + button_w(options, icons_only) + m.inner + cancel + m.pad
     };
     let icons_only = bar_w(false, input.options_label) > max_w;
     let total_w = bar_w(icons_only, input.options_label);
@@ -292,6 +296,15 @@ pub fn layout(
     items.push((
         Item::Options,
         IRect::new(segments.right() + m.gap, segments.y, options_w, segments.h),
+    ));
+    items.push((
+        Item::Cancel,
+        IRect::new(
+            segments.right() + m.gap + options_w + m.inner,
+            segments.y,
+            button_w("", true),
+            segments.h,
+        ),
     ));
 
     // The first-run line sits right above the bar: a line of text over its buttons, the same height before and
@@ -572,7 +585,9 @@ pub fn tooltip_rect(
     let (_, r) = layout.items.iter().find(|(i, _)| *i == item)?;
     tooltip(item)?;
     let w = up4(text_w + 2 * m.x_pad);
-    let x = (r.x + (r.w - w) / 2).clamp(0, (screen.0 - w).max(0));
+    // The surface ends with the bar on the right, so the last button's hint stops there.
+    let right = screen.0.min(layout.bar.right());
+    let x = (r.x + (r.w - w) / 2).clamp(0, (right - w).max(0));
     Some(IRect::new(x, layout.bar.bottom() + 4, w, m.tip_h))
 }
 

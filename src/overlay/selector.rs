@@ -671,6 +671,7 @@ impl Worker {
                 },
                 offer_keys: crate::keys_offer::due(settings, keys_set),
                 keys_set,
+                hint: !settings.picture_taken,
             };
             self.abort.begin(overlay.abort_handle());
             let began = Instant::now();

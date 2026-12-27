@@ -38,7 +38,8 @@ was there before. An entry you changed yourself since is left as you set it.
 ## Taking a picture
 
 Press Super+Shift+S or Print Screen. The screen freezes, dims, and shows a toolbar:
-**Screen**, **Window**, **Region**, **Options**. Esc cancels, and so does pressing the key again.
+**Screen**, **Window**, **Region**, **Options** and a close button. Esc or the close button cancels, and so does
+pressing the key again.
 
 **A region.** Drag a rectangle and let go. The size in pixels shows beside the pointer. Hold Space while
 dragging to move the rectangle, Shift to lock one direction, Alt to size it from the center. Press Z for a
