@@ -807,3 +807,20 @@ fn a_click_too_small_to_make_a_mark_deselects_the_last_one() {
     assert_eq!(s.doc.marks.len(), 1);
     assert_eq!(s.selected, None);
 }
+
+#[test]
+fn closing_loses_nothing_once_the_marks_are_copied() {
+    let mut s = session();
+    assert!(!s.lost_on_close());
+    drag(&mut s, (20.0, 20.0), (80.0, 60.0), NONE);
+    assert!(s.lost_on_close());
+    let copy = s.result_doc();
+    s.set_copied(Some(copy));
+    assert!(!s.lost_on_close());
+    drag(&mut s, (100.0, 20.0), (160.0, 60.0), NONE);
+    assert!(s.lost_on_close(), "a mark drawn after the copy is nowhere else");
+    s.undo();
+    assert!(!s.lost_on_close(), "back to what was copied");
+    s.set_copied(None);
+    assert!(s.lost_on_close());
+}

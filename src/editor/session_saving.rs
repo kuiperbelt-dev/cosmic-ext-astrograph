@@ -313,6 +313,7 @@ impl Session {
             self.pic = Arc::new(saved.picture);
             self.doc = Doc::default();
             self.saved = Doc::default();
+            self.copied = None;
             self.history = History::default();
             self.selected = None;
             self.reset_crop_frame();

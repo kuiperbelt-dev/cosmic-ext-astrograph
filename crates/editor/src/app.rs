@@ -20,7 +20,7 @@ use cosmic_ext_astrograph::editor::handover::{
 use cosmic_ext_astrograph::editor::io;
 use cosmic_ext_astrograph::editor::io::SaveError;
 use cosmic_ext_astrograph::editor::keys::{Cmd, Key, Mods, Tool};
-use cosmic_ext_astrograph::editor::marks::{Color, Rect, RedactStyle, Shape, Style};
+use cosmic_ext_astrograph::editor::marks::{Color, Doc, Rect, RedactStyle, Shape, Style};
 use cosmic_ext_astrograph::editor::notes::{close_body, save_note};
 use cosmic_ext_astrograph::editor::reading::{Finish, Reading};
 use cosmic_ext_astrograph::editor::session::{SaveDone, Session};
@@ -187,6 +187,8 @@ pub struct App {
     opened: Option<u64>,
     /// Digests of copies this editor made while the picture had no redaction.
     copies: Vec<u64>,
+    /// The marks of the copy that is on its way to the clipboard.
+    copying: Option<Doc>,
     /// Digest of the picture this window last put on the clipboard, a save's included.
     placed: Option<u64>,
     /// The redactions the clipboard was last brought up to date with.
@@ -470,6 +472,7 @@ impl App {
             return Task::none();
         };
         let job = s.render_job();
+        self.copying = Some(s.result_doc());
         self.gate.hand_started();
         let kind = Kind {
             stays: true,
@@ -621,6 +624,14 @@ impl App {
             self.placed = report.digest.or(self.placed);
             remember_copy(&mut self.copies, report.digest, kind.record);
         }
+        if kind.record {
+            // Only the service's clipboard outlives the window.
+            let held = matches!(&result, Ok(r) if r.placed == Placed::Service);
+            let copy = self.copying.take().filter(|_| held);
+            if let Some(s) = &mut self.session {
+                s.set_copied(copy);
+            }
+        }
         if !stays {
             if closing(&result, kind.risky) == Closing::Quit {
                 return self.quit();
@@ -666,6 +677,10 @@ impl App {
             .copied()
             .collect();
         let stays = !self.gate.asked();
+        if let Some(s) = &mut self.session {
+            // The covered picture takes the place of whatever was copied.
+            s.set_copied(None);
+        }
         self.covering = true;
         self.gate.hand_started();
         cosmic::task::future(async move {
@@ -962,6 +977,7 @@ impl Application for App {
             saving_to: None,
             copies: Vec::new(),
             placed: None,
+            copying: None,
             covered: Vec::new(),
             covering: false,
             reading: None,
@@ -1163,7 +1179,7 @@ impl Application for App {
                     s.finish_drag();
                     s.finish_text();
                 }
-                if self.session.as_ref().is_some_and(|s| s.dirty()) {
+                if self.session.as_ref().is_some_and(|s| s.lost_on_close()) {
                     task = self.ask_to_close();
                 } else {
                     task = self.quit();

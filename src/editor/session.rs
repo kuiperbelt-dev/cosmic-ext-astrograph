@@ -99,6 +99,8 @@ pub struct Session {
     pub doc: Doc,
     history: History,
     saved: Doc,
+    /// The marks of the last picture the user copied to a clipboard that outlives the window.
+    copied: Option<Doc>,
     /// Something was redacted at some time, so a save must keep nothing of what the picture was before.
     covered_something: bool,
     pub tool: Tool,
@@ -148,6 +150,7 @@ impl Session {
             doc: Doc::default(),
             history: History::default(),
             saved: Doc::default(),
+            copied: None,
             covered_something: false,
             tool: Tool::Arrow,
             style,
@@ -213,6 +216,24 @@ impl Session {
 
     pub fn dirty(&self) -> bool {
         self.doc != self.saved || self.chosen_crop() != self.doc.crop
+    }
+
+    /// The marks a save or copy made now would draw.
+    pub fn result_doc(&self) -> Doc {
+        let mut doc = self.doc.clone();
+        doc.crop = self.chosen_crop();
+        doc
+    }
+
+    /// The user's copy of the picture with the marks `doc` is on the clipboard and stays there without this window;
+    /// `None` when the clipboard no longer holds it.
+    pub fn set_copied(&mut self, doc: Option<Doc>) {
+        self.copied = doc;
+    }
+
+    /// True when closing would lose marks: they are neither in the file nor on the clipboard.
+    pub fn lost_on_close(&self) -> bool {
+        self.dirty() && self.copied.as_ref() != Some(&self.result_doc())
     }
 
     pub fn can_undo(&self) -> bool {
