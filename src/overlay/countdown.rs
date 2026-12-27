@@ -1,5 +1,6 @@
-//! The countdown of a timed capture: a small round number in the middle of the live screen, on a surface that
-//! takes neither the keyboard nor the pointer. It is removed before the capture, so it is never in the picture.
+//! The countdown of a timed capture: a small round number with "Cancel" under it in the middle of the live screen.
+//! A click on it cancels. Its surface never takes the keyboard, and is removed before the capture, so it is never
+//! in the picture.
 
 use super::Error;
 use super::buffers::Ring;
@@ -78,10 +79,6 @@ impl Surface {
             .as_ref()
             .ok_or(Error::MissingProtocol("wp_viewporter"))?;
         let surface = compositor.create_surface(qh, ());
-        // No input at all: the pointer and the keyboard stay with whatever is under the countdown.
-        let none = compositor.create_region(qh, ());
-        surface.set_input_region(Some(&none));
-        none.destroy();
         let layer = shell.get_layer_surface(
             &surface,
             Some(&state.outputs[output_index].wl),
@@ -148,9 +145,19 @@ impl Surface {
         text.paint(
             &mut canvas,
             x,
-            (real as f32 + asc + desc) / 2.0,
+            (real as f32 + asc + desc) / 2.0 - 10.0 * self.scale as f32,
             &label,
             px,
+            [tr, tg, tb, 255],
+        );
+        let small = 18.0 * self.scale as f32;
+        let x = (real as f32 - text.advance("Cancel", small)) / 2.0;
+        text.paint(
+            &mut canvas,
+            x,
+            real as f32 - 28.0 * self.scale as f32,
+            "Cancel",
+            small,
             [tr, tg, tb, 255],
         );
         let buffer = self.ring.take_buffer(slot).clone();

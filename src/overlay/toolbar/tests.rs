@@ -800,3 +800,29 @@ fn clipboard_only_is_named_on_the_options_button_and_nothing_else_moves() {
     );
     assert_eq!(t.layout().bar.right(), 856);
 }
+
+#[test]
+fn a_chosen_timer_is_named_on_the_options_button() {
+    let label = |timer, save_to| {
+        let mut t = Toolbar::new(
+            Options {
+                timer,
+                save_to,
+                ..options()
+            },
+            Mode::Region,
+            false,
+            false,
+        );
+        t.relayout((1000, 700), &body, &small);
+        t.layout().options_label.clone()
+    };
+    assert_eq!(
+        label(Timer::Secs5, SaveTo::Screenshots),
+        "Options \u{b7} 5 s"
+    );
+    assert_eq!(
+        label(Timer::Secs10, SaveTo::Clipboard),
+        "Options \u{b7} 10 s \u{b7} Clipboard only"
+    );
+}

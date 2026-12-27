@@ -202,7 +202,10 @@ impl Toolbar {
         small: &dyn Fn(&str) -> i32,
     ) {
         self.screen = screen;
-        let options_label = bar_layout::options_label(self.options.save_to == SaveTo::Clipboard);
+        let options_label = bar_layout::options_label(
+            self.options.timer.seconds(),
+            self.options.save_to == SaveTo::Clipboard,
+        );
         self.layout = bar_layout::layout(
             &self.metrics,
             &Inputs {

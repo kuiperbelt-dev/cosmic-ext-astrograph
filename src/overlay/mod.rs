@@ -1106,7 +1106,7 @@ impl Overlay {
     }
 
     /// Shows a countdown on the live screen named `screen` and returns when it reaches zero (`true`) or an abort
-    /// ends it (`false`). The countdown's surface is gone, and the compositor has handled that, before this
+    /// or a click on it ends it (`false`). The countdown's surface is gone, and the compositor has handled that, before this
     /// returns, so a capture that follows has none of it.
     pub fn countdown(&mut self, screen: &str, scale: f64, seconds: u32) -> Result<bool, Error> {
         self.state.inbox.clear();
@@ -1158,7 +1158,18 @@ impl Overlay {
                 if surface.show(&qh, number, &self.theme, &self.text) {
                     let _ = self.conn.flush();
                 }
-                if self.abort.is_set() {
+                // The countdown's disc is the only surface that can be pressed by now.
+                let mut clicked = false;
+                for input in std::mem::take(&mut self.state.inbox) {
+                    match input {
+                        Input::Enter { serial, .. } => {
+                            self.state.set_cursor_shape(serial, Kind::Pointer.shape());
+                        }
+                        Input::Button { pressed: true, .. } => clicked = true,
+                        _ => {}
+                    }
+                }
+                if self.abort.is_set() || clicked {
                     completed = false;
                     return Ok(());
                 }

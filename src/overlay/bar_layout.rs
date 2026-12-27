@@ -174,8 +174,11 @@ pub struct Layout {
 }
 
 /// The Options button's label: a choice that changes what the next picture does is named beside it.
-pub fn options_label(clipboard_only: bool) -> String {
+pub fn options_label(timer_seconds: u32, clipboard_only: bool) -> String {
     let mut label = "Options".to_owned();
+    if timer_seconds > 0 {
+        label.push_str(&format!(" \u{b7} {timer_seconds} s"));
+    }
     if clipboard_only {
         label.push_str(" \u{b7} Clipboard only");
     }
