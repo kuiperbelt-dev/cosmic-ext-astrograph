@@ -25,6 +25,7 @@
 - In the markup window, hold Space and drag, or scroll, to move a zoomed picture. **Ctrl** and scroll zooms.
 - Closing the notification about the Print Screen keys no longer stops the question for good, and the notification
   names all the keys it sets up.
+- The size shown for a window that is partly off the screen is the size that is saved.
 
 ## 0.2.3 (2026-12-26)
 
