@@ -131,27 +131,27 @@ pub enum Outcome {
     Region {
         screen: usize,
         rect: Rect,
-        copy_only: bool,
+        ctrl: bool,
     },
     Window {
         id: u64,
         screen: usize,
         rect: Rect,
-        copy_only: bool,
+        ctrl: bool,
     },
     Screen {
         screen: usize,
-        copy_only: bool,
+        ctrl: bool,
     },
     Cancel,
 }
 
 impl Outcome {
-    pub fn copy_only(&self) -> bool {
+    pub fn ctrl(&self) -> bool {
         match self {
-            Outcome::Region { copy_only, .. }
-            | Outcome::Window { copy_only, .. }
-            | Outcome::Screen { copy_only, .. } => *copy_only,
+            Outcome::Region { ctrl, .. }
+            | Outcome::Window { ctrl, .. }
+            | Outcome::Screen { ctrl, .. } => *ctrl,
             Outcome::Cancel => false,
         }
     }
@@ -170,6 +170,8 @@ pub struct View {
     /// Size of the region or highlighted window in real pixels, for the label beside the pointer.
     pub size_px: Option<(u32, u32)>,
     pub dragging: bool,
+    /// Ctrl is down, which sends the picture to the other place.
+    pub ctrl: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -286,7 +288,7 @@ impl Selection {
         }
         self.finish(Outcome::Screen {
             screen: self.screen,
-            copy_only: self.mods.ctrl,
+            ctrl: self.mods.ctrl,
         });
     }
 
@@ -339,6 +341,7 @@ impl Selection {
             window,
             size_px,
             dragging: self.drag.as_ref().is_some_and(|d| d.moved),
+            ctrl: self.mods.ctrl,
         }
     }
 
@@ -408,7 +411,7 @@ impl Selection {
                     id: w.id,
                     screen: w.screen,
                     rect: w.rect,
-                    copy_only: self.mods.ctrl,
+                    ctrl: self.mods.ctrl,
                 });
             }
             return;
@@ -419,7 +422,7 @@ impl Selection {
             self.finish(Outcome::Region {
                 screen: drag.screen,
                 rect: drag.rect,
-                copy_only: self.mods.ctrl,
+                ctrl: self.mods.ctrl,
             });
         } else {
             self.region = None;
@@ -456,7 +459,7 @@ impl Selection {
         if self.drag.is_some() {
             return;
         }
-        let copy_only = self.mods.ctrl;
+        let ctrl = self.mods.ctrl;
         if let Some(w) = self
             .highlighted()
             .copied()
@@ -466,19 +469,15 @@ impl Selection {
                 id: w.id,
                 screen: w.screen,
                 rect: w.rect,
-                copy_only,
+                ctrl,
             });
             return;
         }
         match self.region {
-            Some((screen, rect)) => self.finish(Outcome::Region {
-                screen,
-                rect,
-                copy_only,
-            }),
+            Some((screen, rect)) => self.finish(Outcome::Region { screen, rect, ctrl }),
             None => self.finish(Outcome::Screen {
                 screen: self.screen,
-                copy_only,
+                ctrl,
             }),
         }
     }
@@ -680,12 +679,8 @@ mod tests {
         s.handle(Event::Motion(to));
     }
 
-    fn region_outcome(screen: usize, rect: Rect, copy_only: bool) -> Option<Outcome> {
-        Some(Outcome::Region {
-            screen,
-            rect,
-            copy_only,
-        })
+    fn region_outcome(screen: usize, rect: Rect, ctrl: bool) -> Option<Outcome> {
+        Some(Outcome::Region { screen, rect, ctrl })
     }
 
     #[test]
@@ -815,7 +810,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_on_release_means_copy_only() {
+    fn ctrl_on_release_asks_for_the_other_place() {
         let mut s = sel();
         drag(&mut s, p(200.0, 100.0), p(400.0, 300.0));
         s.handle(Event::Modifiers(CTRL));
@@ -826,7 +821,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_released_before_the_release_means_save() {
+    fn ctrl_released_before_the_release_means_the_usual_place() {
         let mut s = sel();
         s.handle(Event::Modifiers(CTRL));
         drag(&mut s, p(200.0, 100.0), p(400.0, 300.0));
@@ -962,18 +957,18 @@ mod tests {
                 id: 2,
                 screen: 0,
                 rect: r(300.0, 200.0, 400.0, 250.0),
-                copy_only: false
+                ctrl: false
             })
         );
     }
 
     #[test]
-    fn ctrl_click_on_a_window_copies_only() {
+    fn ctrl_click_on_a_window_asks_for_the_other_place() {
         let mut s = sel();
         s.handle(Event::KeyDown(Key::Space));
         s.handle(Event::Modifiers(CTRL));
         s.handle(Event::Press);
-        assert!(s.handle(Event::Release).unwrap().copy_only());
+        assert!(s.handle(Event::Release).unwrap().ctrl());
     }
 
     #[test]
@@ -1050,7 +1045,7 @@ mod tests {
             s.handle(Event::KeyDown(Key::Enter)),
             Some(Outcome::Screen {
                 screen: 0,
-                copy_only: false
+                ctrl: false
             })
         );
         let mut s = sel();
@@ -1063,7 +1058,7 @@ mod tests {
             s.handle(Event::KeyDown(Key::Enter)),
             Some(Outcome::Screen {
                 screen: 1,
-                copy_only: true
+                ctrl: true
             })
         );
     }
@@ -1086,7 +1081,7 @@ mod tests {
             s.handle(Event::KeyDown(Key::Enter)),
             Some(Outcome::Screen {
                 screen: 0,
-                copy_only: false
+                ctrl: false
             })
         );
     }
@@ -1101,7 +1096,7 @@ mod tests {
                 id: 2,
                 screen: 0,
                 rect: r(300.0, 200.0, 400.0, 250.0),
-                copy_only: false
+                ctrl: false
             })
         );
     }
@@ -1136,7 +1131,7 @@ mod tests {
         assert_eq!(s.handle(Event::Release), None);
         assert_eq!(s.handle(Event::KeyDown(Key::Enter)), None);
         assert_eq!(s.outcome(), Some(&Outcome::Cancel));
-        assert!(!Outcome::Cancel.copy_only());
+        assert!(!Outcome::Cancel.ctrl());
     }
 
     #[test]
@@ -1312,7 +1307,7 @@ mod tests {
                 id: 2,
                 screen: 0,
                 rect: r(300.0, 200.0, 400.0, 250.0),
-                copy_only: false
+                ctrl: false
             })
         );
     }
@@ -1373,7 +1368,7 @@ mod tests {
             s.outcome(),
             Some(&Outcome::Screen {
                 screen: 1,
-                copy_only: false
+                ctrl: false
             })
         );
     }
@@ -1387,7 +1382,7 @@ mod tests {
             s.outcome(),
             Some(&Outcome::Screen {
                 screen: 0,
-                copy_only: true
+                ctrl: true
             })
         );
         let mut s = sel();

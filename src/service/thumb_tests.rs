@@ -3,6 +3,7 @@
 use super::tests::*;
 use super::*;
 use crate::geometry::Rect;
+use crate::place::Place;
 use crate::settings::SaveTo;
 use std::time::Duration;
 
@@ -30,7 +31,7 @@ fn add(screen: &str, scale: &str, size: &str) -> String {
 #[test]
 fn a_screen_capture_hides_the_thumbnails_first_and_adds_one_for_the_saved_file() {
     let r = rig(Setup::default());
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(
         wait_for(&r, "show"),
         vec!["hide", "capture", &add("DP-1", "1", "6x4"), "show"]
@@ -49,7 +50,7 @@ fn a_selection_hides_the_thumbnails_before_it_opens() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     assert_eq!(
         wait_for(&r, "show"),
         vec!["hide", "select", &add("DP-1", "2", "6x4"), "show"]
@@ -61,7 +62,7 @@ fn the_thumbnail_goes_to_the_screen_that_was_captured() {
     let sel = selector_with(vec![Ok(Selected {
         outcome: Outcome::Screen {
             screen: 1,
-            copy_only: false,
+            ctrl: false,
         },
         screens: vec![screen("A", 6, 4, 1.0), screen("B", 30, 20, 1.5)],
         window: None,
@@ -70,7 +71,7 @@ fn the_thumbnail_goes_to_the_screen_that_was_captured() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     assert_eq!(
         wait_for(&r, "show"),
         vec!["hide", "select", &add("B", "1.5", "20x13"), "show"]
@@ -84,7 +85,7 @@ fn a_window_capture_gets_a_thumbnail_on_its_screen() {
             id: 1,
             screen: 1,
             rect: Rect::new(0.0, 0.0, 2.0, 2.0),
-            copy_only: false,
+            ctrl: false,
         },
         screens: vec![screen("A", 6, 4, 1.0), screen("B", 8, 6, 2.0)],
         window: Some(picture(6, 4)),
@@ -93,7 +94,7 @@ fn a_window_capture_gets_a_thumbnail_on_its_screen() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Window);
+    r.service.handle(Request::Window(Place::Usual));
     assert_eq!(
         wait_for(&r, "show"),
         vec!["hide", "select", &add("B", "2", "4x3"), "show"]
@@ -111,7 +112,7 @@ fn a_canceled_selection_brings_the_thumbnails_back_and_adds_none() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     assert_eq!(wait_for(&r, "show"), vec!["hide", "select", "show"]);
 }
 
@@ -127,7 +128,7 @@ fn a_copy_only_capture_gets_a_card_for_the_clipboards_picture() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     assert_eq!(
         wait_for(&r, "show"),
         vec!["hide", "select", "add copied DP-1 1 6x4", "show"]
@@ -143,7 +144,7 @@ fn clipboard_only_saving_gets_a_card_too() {
         }),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(
         wait_for(&r, "show"),
         vec!["hide", "capture", "add copied DP-1 1 6x4", "show"]
@@ -162,7 +163,7 @@ fn the_setting_turns_thumbnails_off_but_the_hiding_stays() {
         }),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(wait_for(&r, "show"), vec!["hide", "capture", "show"]);
     assert_eq!(r.shots().len(), 1, "the file is still saved");
 }
@@ -173,6 +174,6 @@ fn a_failed_capture_brings_the_thumbnails_back() {
         capture_error: Some(capture::Error::Refused),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(wait_for(&r, "show"), vec!["hide", "capture", "show"]);
 }

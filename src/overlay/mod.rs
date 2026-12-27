@@ -61,6 +61,7 @@ pub use toolbar::Options;
 
 use crate::capture::{self, Capturer, WindowId, WindowInfo};
 use crate::geometry::{Point, Rect};
+use crate::place::Place;
 use crate::select::{self, Event, Key, Mode, Outcome, Selection, Setup, View};
 use crate::settings::{SaveTo, Timer};
 use bar_paint::{Painter, Widths};
@@ -143,12 +144,17 @@ pub struct Request {
     pub keys_set: bool,
     /// Say "Drag to select" at the pointer.
     pub hint: bool,
+    /// What the command asked for.
+    pub place: Place,
+    /// Show the first-run line that offers the Ctrl keys to someone who set the others up before them.
+    pub offer_ctrl_keys: bool,
 }
 
 impl Default for Options {
     fn default() -> Options {
         Options {
             save_to: SaveTo::Screenshots,
+            ctrl_to: None,
             timer: Timer::None,
             show_pointer: false,
             remember: false,
@@ -170,6 +176,8 @@ impl Default for Request {
             offer_keys: false,
             keys_set: false,
             hint: false,
+            place: Place::Usual,
+            offer_ctrl_keys: false,
         }
     }
 }
@@ -181,10 +189,14 @@ pub enum Action {
     Options(Options),
     /// Set up the keys; the answer is what came of it.
     InstallKeys,
+    /// Add the Ctrl keys to keys already set up; the answer is what came of it.
+    InstallCtrlKeys,
     /// Give the keys back.
     RemoveKeys,
     /// The user declined the offer.
     DismissOffer,
+    /// The user declined the Ctrl keys.
+    DismissCtrlOffer,
 }
 
 /// What `select_with` tells and asks the caller while the selection is open.
@@ -235,7 +247,8 @@ pub enum Ended {
     /// The compositor closed a layer surface.
     SurfaceClosed,
     /// The user chose "other folder": the selection ended so a folder chooser can open.
-    ChooseFolder,
+    /// The user wants to pick a folder, for the Ctrl keys when `for_ctrl`.
+    ChooseFolder { for_ctrl: bool },
 }
 
 /// Where the toolbar's buttons are on a screen of `screen` logical pixels at `scale`, with the default theme, for
@@ -345,6 +358,7 @@ struct Session {
     /// Whether the magnifier is shown now.
     magnifier: bool,
     hint: bool,
+    place: Place,
 }
 
 /// The toolbar and what the overlay keeps about it while a selection runs.
@@ -369,7 +383,7 @@ fn apply_effects(
     host: &mut dyn Host,
     options: &mut Option<Options>,
     magnifier: &mut bool,
-    choose_folder: &mut bool,
+    choose_folder: &mut Option<bool>,
 ) {
     for effect in effects {
         match effect {
@@ -389,9 +403,14 @@ fn apply_effects(
                 *options = Some(o.clone());
                 host.act(Action::Options(o));
             }
-            Effect::ChooseFolder => *choose_folder = true,
-            Effect::InstallKeys => {
-                let done = host.act(Action::InstallKeys).unwrap_or_else(|| KeysDone {
+            Effect::ChooseFolder => *choose_folder = Some(false),
+            Effect::ChooseCtrlFolder => *choose_folder = Some(true),
+            Effect::InstallKeys | Effect::InstallCtrlKeys => {
+                let action = match effect {
+                    Effect::InstallCtrlKeys => Action::InstallCtrlKeys,
+                    _ => Action::InstallKeys,
+                };
+                let done = host.act(action).unwrap_or_else(|| KeysDone {
                     text: "Could not set up the keys".to_owned(),
                     failed: true,
                     ..KeysDone::default()
@@ -410,6 +429,9 @@ fn apply_effects(
             }
             Effect::DismissOffer => {
                 host.act(Action::DismissOffer);
+            }
+            Effect::DismissCtrlOffer => {
+                host.act(Action::DismissCtrlOffer);
             }
         }
     }
@@ -545,6 +567,7 @@ impl Overlay {
         let mut session = Session {
             magnifier: request.options.show_magnifier,
             hint: request.hint,
+            place: request.place,
             ..Session::default()
         };
         let result = self.run(&mut session, request, host);
@@ -751,7 +774,10 @@ impl Overlay {
             line_until: None,
         };
         bar.toolbar.keys_set = request.keys_set;
-        let mut choose_folder = false;
+        if request.offer_ctrl_keys {
+            bar.toolbar.offer_ctrl_keys();
+        }
+        let mut choose_folder = None;
         self.sync_bar(session, &mut bar);
 
         let mut repeat: Option<Repeat> = None;
@@ -882,7 +908,7 @@ impl Overlay {
                     Input::Scroll { .. } | Input::Menu | Input::KeyboardEnter { .. } => {}
                 }
                 changed = true;
-                if selection.outcome().is_some() || choose_folder {
+                if selection.outcome().is_some() || choose_folder.is_some() {
                     break;
                 }
             }
@@ -897,8 +923,12 @@ impl Overlay {
                 }
             }
 
-            if choose_folder {
-                return Ok(ended(Ended::ChooseFolder, seen.into_all(), failed));
+            if let Some(for_ctrl) = choose_folder {
+                return Ok(ended(
+                    Ended::ChooseFolder { for_ctrl },
+                    seen.into_all(),
+                    failed,
+                ));
             }
             if let Some(outcome) = selection.outcome().cloned() {
                 let motion_at = self.state.timing.take();
@@ -1043,6 +1073,12 @@ impl Overlay {
         let Some(colors) = &session.colors else {
             return;
         };
+        let to = session.options.as_ref().map(|o| {
+            let place = session
+                .place
+                .target(&o.save_to, o.ctrl_to.as_ref(), view.ctrl);
+            crate::place::short_name(&place)
+        });
         let mut any = false;
         for (i, screen) in session.screens.iter_mut().enumerate() {
             let scale = screen.scale;
@@ -1057,6 +1093,7 @@ impl Overlay {
                     magnifier: session.magnifier,
                     pointer_inside: inside,
                     hint: session.hint,
+                    to: to.as_deref(),
                 },
                 |t| text.label_size(t, scale).logical,
             );
@@ -1098,6 +1135,7 @@ impl Overlay {
             options: _,
             magnifier: _,
             hint: _,
+            place: _,
         } = session;
         for p in pending {
             p.destroy(&mut self.state);

@@ -9,8 +9,9 @@ use chrono::NaiveDateTime;
 use crate::capture;
 use crate::geometry::PixelRect;
 use crate::naming::Dirs;
+use crate::place::Place;
 use crate::save::{self, Pixels};
-use crate::settings::Settings;
+use crate::settings::{SaveTo, Settings};
 
 /// Where a picture goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,27 +21,23 @@ pub struct Plan {
     pub copy: bool,
 }
 
-/// Copy-only and "clipboard only" always copy, because the clipboard is then the only place the picture goes.
-pub fn plan(settings: &Settings, dirs: &Dirs, copy_only: bool) -> Plan {
-    let folder = if copy_only {
-        None
-    } else {
-        dirs.folder_for(&settings.save_to)
-    };
+/// The plan for a picture that goes to `to`. "Clipboard only" always copies, because the clipboard is then the only
+/// place the picture goes.
+pub fn plan(settings: &Settings, dirs: &Dirs, to: &SaveTo) -> Plan {
+    let folder = dirs.folder_for(to);
     let copy = folder.is_none() || settings.copy_to_clipboard;
     Plan { folder, copy }
 }
 
-/// Gives a picture that was only copied its file: in the folder the settings name, else in Screenshots.
+/// Gives a picture that was only copied its file, where `--save` would have put it.
 pub fn keep(
     png: &[u8],
     settings: &Settings,
     dirs: &Dirs,
     time: &NaiveDateTime,
 ) -> io::Result<PathBuf> {
-    let folder = dirs
-        .folder_for(&settings.save_to)
-        .unwrap_or_else(|| dirs.screenshots());
+    let to = Place::Save.target(&settings.save_to, settings.ctrl_to.as_ref(), false);
+    let folder = dirs.folder_for(&to).unwrap_or_else(|| dirs.screenshots());
     save::save_encoded(png, &folder, time)
 }
 
@@ -171,7 +168,6 @@ pub fn capture_code(e: &capture::Error) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::SaveTo;
     use chrono::NaiveDate;
     use std::fs;
 
@@ -200,7 +196,7 @@ mod tests {
     #[test]
     fn the_default_saves_to_screenshots_and_copies() {
         assert_eq!(
-            plan(&Settings::default(), &dirs(), false),
+            plan(&Settings::default(), &dirs(), &SaveTo::Screenshots),
             Plan {
                 folder: Some("/home/u/Pictures/Screenshots".into()),
                 copy: true
@@ -210,26 +206,18 @@ mod tests {
 
     #[test]
     fn turning_copy_off_saves_without_copying() {
-        let p = plan(&settings(SaveTo::Desktop, false), &dirs(), false);
+        let p = plan(&settings(SaveTo::Desktop, false), &dirs(), &SaveTo::Desktop);
         assert_eq!(p.folder, Some("/home/u/Desktop".into()));
         assert!(!p.copy);
     }
 
     #[test]
-    fn copy_only_saves_nothing_and_copies_even_when_copying_is_off() {
-        let p = plan(&settings(SaveTo::Desktop, false), &dirs(), true);
-        assert_eq!(
-            p,
-            Plan {
-                folder: None,
-                copy: true
-            }
+    fn a_clipboard_target_saves_nothing_and_copies_even_when_copying_is_off() {
+        let p = plan(
+            &settings(SaveTo::Desktop, false),
+            &dirs(),
+            &SaveTo::Clipboard,
         );
-    }
-
-    #[test]
-    fn clipboard_only_copies_even_when_copying_is_off() {
-        let p = plan(&settings(SaveTo::Clipboard, false), &dirs(), false);
         assert_eq!(
             p,
             Plan {
@@ -258,11 +246,8 @@ mod tests {
 
     #[test]
     fn a_chosen_folder_is_used_as_given() {
-        let p = plan(
-            &settings(SaveTo::Folder("/srv/shots".into()), true),
-            &dirs(),
-            false,
-        );
+        let to = SaveTo::Folder("/srv/shots".into());
+        let p = plan(&settings(to.clone(), true), &dirs(), &to);
         assert_eq!(p.folder, Some("/srv/shots".into()));
     }
 

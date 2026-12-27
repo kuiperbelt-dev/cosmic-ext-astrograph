@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use crate::capture::{self, Image, to_rgb};
 use crate::compose::{self, Part};
 use crate::geometry::PixelRect;
+use crate::place::Place;
 
 use super::protocol::{Reply, Request};
 use super::{OnScreen, Worker, default_screen};
@@ -22,10 +23,7 @@ pub(super) enum What {
 /// Notes that a request arrived. True for a desktop or window request that follows another such request
 /// within [`SAME_PRESS`]; the time of every one counts, so a held key makes one picture, not one per repeat.
 pub(super) fn arrived(last: &Mutex<Option<Instant>>, request: &Request) -> bool {
-    if !matches!(
-        request,
-        Request::Desktop { .. } | Request::ActiveWindow { .. }
-    ) {
+    if !matches!(request, Request::Desktop(_) | Request::ActiveWindow(_)) {
         return false;
     }
     let now = Instant::now();
@@ -49,17 +47,17 @@ fn all_rgb(screens: &[capture::Screen]) -> Result<Vec<Image>, capture::Error> {
 }
 
 impl Worker {
-    pub(super) fn quick(&mut self, what: What, copy: bool) -> Reply {
+    pub(super) fn quick(&mut self, what: What, place: Place) -> Reply {
         let reply = match what {
-            What::Desktop => self.desktop(copy),
-            What::ActiveWindow => self.active_window(copy),
+            What::Desktop => self.desktop(place),
+            What::ActiveWindow => self.active_window(place),
         };
         // Pressed again while this was running counts as the same press.
         *self.shared.last_quick.lock().unwrap() = Some(Instant::now());
         reply
     }
 
-    fn desktop(&mut self, copy: bool) -> Reply {
+    fn desktop(&mut self, place: Place) -> Reply {
         let begun = Instant::now();
         let settings = self.settings();
         let results = match self.deps.screens.screens(settings.show_pointer) {
@@ -114,7 +112,7 @@ impl Worker {
         let composed_at = begun.elapsed();
         let rect = PixelRect::new(0, 0, image.width, image.height);
         let on = OnScreen::from(&screens[chosen]);
-        let reply = self.finish((&image).into(), rect, copy, &settings, Some(on));
+        let reply = self.finish((&image).into(), rect, place, false, &settings, Some(on));
         crate::log!(
             "desktop {}x{} of {} screens: captured in {} ms, composed in {} ms, done in {} ms",
             image.width,
@@ -127,10 +125,11 @@ impl Worker {
         reply
     }
 
-    fn active_window(&mut self, copy: bool) -> Reply {
+    fn active_window(&mut self, place: Place) -> Reply {
         let begun = Instant::now();
         let settings = self.settings();
-        if super::deliver::plan(&settings, &self.deps.dirs, copy).copy {
+        let to = place.target(&settings.save_to, settings.ctrl_to.as_ref(), false);
+        if super::deliver::plan(&settings, &self.deps.dirs, &to).copy {
             self.deps.clipboard.prepare();
         }
         let found = match self.deps.screens.active_window(settings.show_pointer) {
@@ -155,7 +154,7 @@ impl Worker {
                 window.screen.h.round() as i32,
             ),
         };
-        let reply = self.window(&window.picture, copy, &settings, Some(on));
+        let reply = self.window(&window.picture, place, false, &settings, Some(on));
         crate::log!("active window: done in {} ms", begun.elapsed().as_millis());
         reply
     }

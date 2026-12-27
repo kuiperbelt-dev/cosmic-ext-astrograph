@@ -129,17 +129,13 @@ fn main() {
         match result {
             Ok(done) => {
                 let what = match &done.outcome {
-                    Outcome::Region {
-                        screen,
-                        rect,
-                        copy_only,
-                    } => {
+                    Outcome::Region { screen, rect, ctrl } => {
                         let px = done.screens.get(*screen).map(|s| {
                             let (w, h) = s.picture.upright_size();
                             rect.to_pixels(s.scale, w, h)
                         });
                         format!(
-                            "region screen={screen} rect={},{},{},{} px={:?} copy_only={copy_only}",
+                            "region screen={screen} rect={},{},{},{} px={:?} ctrl={ctrl}",
                             rect.x,
                             rect.y,
                             rect.w,
@@ -148,20 +144,17 @@ fn main() {
                         )
                     }
                     Outcome::Window {
-                        screen,
-                        rect,
-                        copy_only,
-                        ..
+                        screen, rect, ctrl, ..
                     } => format!(
-                        "window id={:?} screen={screen} rect={},{},{},{} copy_only={copy_only}",
+                        "window id={:?} screen={screen} rect={},{},{},{} ctrl={ctrl}",
                         done.window.as_ref().map(|w| &w.0),
                         rect.x,
                         rect.y,
                         rect.w,
                         rect.h
                     ),
-                    Outcome::Screen { screen, copy_only } => {
-                        format!("screen screen={screen} copy_only={copy_only}")
+                    Outcome::Screen { screen, ctrl } => {
+                        format!("screen screen={screen} ctrl={ctrl}")
                     }
                     Outcome::Cancel => "cancel".to_string(),
                 };
@@ -173,7 +166,7 @@ fn main() {
                         Ended::Aborted => "aborted",
                         Ended::ScreensChanged => "screens-changed",
                         Ended::SurfaceClosed => "closed",
-                        Ended::ChooseFolder => "choose-folder",
+                        Ended::ChooseFolder { .. } => "choose-folder",
                     },
                     begun.elapsed().as_millis()
                 );

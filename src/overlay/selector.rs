@@ -11,6 +11,7 @@ use super::{
 use crate::capture::{self, ActiveScreens, ActiveWindow, Picture, ScreenResult};
 use crate::keys;
 use crate::notify::Notifier;
+use crate::place::Place;
 use crate::portal;
 use crate::select::{Mode, Outcome};
 use crate::service::selector::{SelectError, Selected, Selector};
@@ -35,6 +36,7 @@ type Reply = Result<Selected, SelectError>;
 
 struct Job {
     mode: Mode,
+    place: Place,
     settings: Settings,
     reply: SyncSender<Reply>,
 }
@@ -137,7 +139,8 @@ struct Chooser {
 
 impl Chooser {
     /// Opens the chooser on a thread of its own. `false` when one is already open.
-    fn open(&self) -> bool {
+    /// The folder chosen becomes the one the Ctrl keys use when `for_ctrl`, else the usual one.
+    fn open(&self, for_ctrl: bool) -> bool {
         if self.busy.swap(true, Ordering::SeqCst) {
             crate::log!("the folder chooser is already open");
             return false;
@@ -152,9 +155,11 @@ impl Chooser {
                 match choose() {
                     Ok(Some(path)) => {
                         crate::log!("save folder chosen");
-                        if let Err(e) =
-                            settings::update(&settings_path, |s| s.save_to = SaveTo::Folder(path))
-                        {
+                        let folder = SaveTo::Folder(path);
+                        if let Err(e) = settings::update(&settings_path, |s| match for_ctrl {
+                            true => s.ctrl_to = Some(folder),
+                            false => s.save_to = folder,
+                        }) {
                             crate::log!("settings were not saved: {:?}", e.kind());
                             notifier.failure(
                                 "Could not keep the folder",
@@ -340,10 +345,11 @@ impl OverlaySelector {
 }
 
 impl Selector for OverlaySelector {
-    fn select(&self, mode: Mode, settings: &Settings) -> Reply {
+    fn select(&self, mode: Mode, place: Place, settings: &Settings) -> Reply {
         let (reply, wait) = sync_channel(1);
         if !self.send(Task::Select(Job {
             mode,
+            place,
             settings: settings.clone(),
             reply,
         })) {
@@ -442,15 +448,33 @@ pub fn keys_answer(result: Result<keys::Report, String>, set: bool) -> KeysDone 
     }
 }
 
+/// What to do with the keys.
+enum Keys {
+    Bind,
+    /// Only the Ctrl keys, for someone who set up the others before them.
+    BindCtrl,
+    Remove,
+}
+
 /// Binds the keys, or gives them back, and says what came of it.
-fn change_keys(bind: bool) -> KeysDone {
+fn change_keys(change: Keys) -> KeysDone {
     let setup = match keys::Setup::from_env() {
         Ok(setup) => setup,
         Err(e) => return keys_answer(Err(e), false),
     };
-    if bind {
-        let result = keys::install(&setup, false, false);
-        return keys_answer(result, keys::is_set_up(&setup));
+    match change {
+        Keys::Bind => {
+            let result = keys::install(&setup, false, false);
+            return keys_answer(result, keys::is_set_up(&setup));
+        }
+        Keys::BindCtrl => {
+            let result = keys::install_ctrl(&setup);
+            let mut done = keys_answer(result, keys::is_set_up(&setup));
+            // Undo would give back every key, not only the ones just added.
+            done.undo = false;
+            return done;
+        }
+        Keys::Remove => {}
     }
     let failed = keys::remove(&setup)
         .inspect_err(|e| crate::log!("keys were not removed: {e}"))
@@ -469,6 +493,7 @@ impl Host for Bridge {
             Action::Options(o) => {
                 self.keep(|s| {
                     s.save_to = o.save_to;
+                    s.ctrl_to = o.ctrl_to;
                     s.timer = o.timer;
                     s.show_pointer = o.show_pointer;
                     s.remember_selection = o.remember;
@@ -481,9 +506,17 @@ impl Host for Bridge {
             }
             Action::InstallKeys => {
                 crate::keys_offer::Offer::service().answered_in_selection(&self.settings_path);
-                Some(change_keys(true))
+                Some(change_keys(Keys::Bind))
             }
-            Action::RemoveKeys => Some(change_keys(false)),
+            Action::InstallCtrlKeys => {
+                self.keep(|s| s.ctrl_keys_offer_answered = true);
+                Some(change_keys(Keys::BindCtrl))
+            }
+            Action::DismissCtrlOffer => {
+                self.keep(|s| s.ctrl_keys_offer_answered = true);
+                None
+            }
+            Action::RemoveKeys => Some(change_keys(Keys::Remove)),
             Action::DismissOffer => {
                 crate::keys_offer::Offer::service().answered_in_selection(&self.settings_path);
                 None
@@ -654,13 +687,15 @@ impl Worker {
                 latest = latest_settings(&self.settings_path, &job.settings);
                 &latest
             };
-            let keys_set = keys::Setup::from_env().is_ok_and(|s| keys::is_set_up(&s));
+            let setup = keys::Setup::from_env();
+            let keys_set = setup.as_ref().is_ok_and(keys::is_set_up);
             let request = Request {
                 mode: job.mode,
                 pointer: settings.show_pointer,
                 remembered: remembered(settings),
                 options: Options {
                     save_to: settings.save_to.clone(),
+                    ctrl_to: settings.ctrl_to.clone(),
                     timer: settings.timer,
                     show_pointer: settings.show_pointer,
                     remember: settings.remember_selection,
@@ -672,6 +707,9 @@ impl Worker {
                 offer_keys: crate::keys_offer::due(settings, keys_set),
                 keys_set,
                 hint: !settings.picture_taken,
+                place: job.place,
+                offer_ctrl_keys: !settings.ctrl_keys_offer_answered
+                    && setup.as_ref().is_ok_and(keys::lacks_ctrl_keys),
             };
             self.abort.begin(overlay.abort_handle());
             let began = Instant::now();
@@ -724,8 +762,8 @@ impl Worker {
         match ended {
             Ended::Chosen => {}
             Ended::Aborted | Ended::ScreensChanged => return Ok(canceled()),
-            Ended::ChooseFolder => {
-                self.chooser.open();
+            Ended::ChooseFolder { for_ctrl } => {
+                self.chooser.open(for_ctrl);
                 return Ok(canceled());
             }
             Ended::SurfaceClosed => {
@@ -1077,12 +1115,12 @@ mod tests {
             }),
         );
         let begun = Instant::now();
-        assert!(c.open());
+        assert!(c.open(false));
         assert!(
             begun.elapsed() < Duration::from_millis(500),
             "open does not wait"
         );
-        assert!(!c.open(), "a second chooser is not opened");
+        assert!(!c.open(false), "a second chooser is not opened");
         release.send(()).unwrap();
         wait_until("the folder is kept", || {
             Settings::load(&dir.path().join("settings.ron"))
@@ -1099,7 +1137,7 @@ mod tests {
     fn a_chooser_that_fails_tells_the_user() {
         let dir = tempfile::tempdir().unwrap();
         let (c, notes) = chooser(dir.path(), Arc::new(|| Err("no portal".into())));
-        assert!(c.open());
+        assert!(c.open(false));
         wait_until("a notification", || !notes.0.lock().unwrap().is_empty());
         wait_until("the chooser is free again", || {
             !c.busy.load(Ordering::SeqCst)
@@ -1111,7 +1149,7 @@ mod tests {
     fn a_canceled_chooser_changes_nothing_and_says_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let (c, notes) = chooser(dir.path(), Arc::new(|| Ok(None)));
-        assert!(c.open());
+        assert!(c.open(false));
         wait_until("the chooser is free again", || {
             !c.busy.load(Ordering::SeqCst)
         });

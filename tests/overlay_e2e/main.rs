@@ -231,15 +231,10 @@ fn a_drag_returns_the_exact_region_and_pixels_at_scales_1_1_25_1_5_and_2() {
         let (back, done) = drag(overlay, &mut input, scale, from, to);
         overlay = back;
         assert_eq!(done.ended, Ended::Chosen, "scale {scale}");
-        let Outcome::Region {
-            screen,
-            rect,
-            copy_only,
-        } = done.outcome
-        else {
+        let Outcome::Region { screen, rect, ctrl } = done.outcome else {
             panic!("scale {scale}: {:?}", done.outcome)
         };
-        assert!(!copy_only);
+        assert!(!ctrl);
         let expected = Rect::new(from.0, from.1, to.0 - from.0, to.1 - from.1);
         assert!(
             close(rect.x, expected.x)
@@ -307,7 +302,7 @@ fn escape_cancels_and_enter_takes_the_screen_or_the_remembered_region() {
         done.outcome,
         Outcome::Screen {
             screen: 0,
-            copy_only: false
+            ctrl: false
         }
     );
 
@@ -317,7 +312,7 @@ fn escape_cancels_and_enter_takes_the_screen_or_the_remembered_region() {
         Outcome::Region {
             screen: 0,
             rect: region,
-            copy_only: false
+            ctrl: false
         }
     );
 
@@ -328,7 +323,7 @@ fn escape_cancels_and_enter_takes_the_screen_or_the_remembered_region() {
         Outcome::Region {
             screen: 0,
             rect: region,
-            copy_only: true
+            ctrl: true
         }
     );
 }
@@ -365,7 +360,7 @@ fn arrow_keys_nudge_a_remembered_region_by_one_or_ten_pixels() {
         Outcome::Region {
             screen: 0,
             rect: Rect::new(112.0, 91.0, 200.0, 100.0),
-            copy_only: false
+            ctrl: false
         }
     );
 }
@@ -422,7 +417,7 @@ fn ctrl_held_on_release_copies_only_and_alt_draws_from_the_center() {
         Outcome::Region {
             screen: 0,
             rect: Rect::new(400.0, 350.0, 200.0, 100.0),
-            copy_only: true
+            ctrl: true
         }
     );
 }

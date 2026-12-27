@@ -3,6 +3,7 @@
 
 use super::bar_layout::{self, Dest, Inputs, Item, Layout, Metrics, Offer};
 use crate::geometry::Point;
+use crate::place::other_place;
 use crate::select::Mode;
 use crate::settings::{SaveTo, Timer};
 
@@ -10,6 +11,8 @@ use crate::settings::{SaveTo, Timer};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     pub save_to: SaveTo,
+    /// What "With Ctrl" says, `None` while never chosen.
+    pub ctrl_to: Option<SaveTo>,
     pub timer: Timer,
     pub show_pointer: bool,
     pub remember: bool,
@@ -34,12 +37,18 @@ pub enum Effect {
     Changed(Options),
     /// End the selection and let the user pick a folder.
     ChooseFolder,
+    /// The same, for the folder the Ctrl keys use.
+    ChooseCtrlFolder,
     /// Run the key set-up. The answer comes back through [`Toolbar::keys_done`].
     InstallKeys,
     /// Give the keys back. The answer comes back through [`Toolbar::keys_done`].
     RemoveKeys,
     /// "Not now": never ask again.
     DismissOffer,
+    /// Add the Ctrl keys. The answer comes back through [`Toolbar::keys_done`].
+    InstallCtrlKeys,
+    /// "Not now" to the Ctrl keys.
+    DismissCtrlOffer,
 }
 
 /// What setting up or removing the keys came to.
@@ -94,6 +103,8 @@ pub struct Toolbar {
     panel: bool,
     /// The open panel is the list of keys.
     keys: bool,
+    /// The list under "With Ctrl" is open.
+    ctrl_list: bool,
     hover: Option<Item>,
     focus: Option<Item>,
     pressed: Option<Item>,
@@ -107,6 +118,7 @@ pub struct Toolbar {
     layout: Layout,
     screen: (i32, i32),
     folder_name: Option<String>,
+    ctrl_folder_name: Option<String>,
 }
 
 fn folder_name(save_to: &SaveTo) -> Option<String> {
@@ -121,6 +133,7 @@ impl Toolbar {
         let offer = if offer { Offer::Ask } else { Offer::None };
         let metrics = Metrics::new(compact);
         let folder = folder_name(&options.save_to);
+        let ctrl_folder = options.ctrl_to.as_ref().and_then(folder_name);
         Toolbar {
             options,
             mode,
@@ -129,6 +142,7 @@ impl Toolbar {
             offer,
             panel: false,
             keys: false,
+            ctrl_list: false,
             hover: None,
             focus: None,
             pressed: None,
@@ -142,6 +156,7 @@ impl Toolbar {
                 segments: Default::default(),
                 offer: None,
                 panel: None,
+                popup: None,
                 items: Vec::new(),
                 labels: Vec::new(),
                 timer_row: None,
@@ -150,7 +165,29 @@ impl Toolbar {
             },
             screen: (0, 0),
             folder_name: folder,
+            ctrl_folder_name: ctrl_folder,
         }
+    }
+
+    /// Puts the question about the Ctrl keys in the first-run line.
+    pub fn offer_ctrl_keys(&mut self) {
+        if self.offer == Offer::None {
+            self.offer = Offer::AskCtrl;
+            self.reserve_offer = true;
+        }
+    }
+
+    /// Where Ctrl sends a picture now.
+    pub fn ctrl_dest(&self) -> Dest {
+        Dest::of(&other_place(
+            &self.options.save_to,
+            self.options.ctrl_to.as_ref(),
+        ))
+    }
+
+    /// The folder's name on the "With Ctrl" row and in its list.
+    pub fn ctrl_folder_name(&self) -> Option<&str> {
+        self.ctrl_folder_name.as_deref()
     }
 
     pub fn screen(&self) -> (i32, i32) {
@@ -218,6 +255,9 @@ impl Toolbar {
                 reserve_offer: self.reserve_offer,
                 keys_note: self.keys_note.as_deref(),
                 folder_name: self.folder_name.as_deref(),
+                ctrl_list: self.ctrl_list,
+                ctrl_dest: self.ctrl_dest(),
+                ctrl_folder_name: self.ctrl_folder_name.as_deref(),
                 options_label: &options_label,
             },
             width,
@@ -261,7 +301,19 @@ impl Toolbar {
         if self.hidden {
             return Handled::default();
         }
-        if let Some(item) = self.layout.item_at(at) {
+        let under = self.layout.item_at(at);
+        // A click anywhere else closes the open list and does nothing more.
+        if self.ctrl_list && !matches!(under, Some(Item::CtrlMenu | Item::CtrlTo(_))) {
+            self.swallowing = true;
+            self.ctrl_list = false;
+            self.focus = None;
+            return Handled {
+                used: true,
+                redraw: true,
+                effects: vec![],
+            };
+        }
+        if let Some(item) = under {
             self.pressed = Some(item);
             self.swallowing = true;
             return Handled {
@@ -312,12 +364,14 @@ impl Toolbar {
     fn close_panel(&mut self) {
         self.panel = false;
         self.keys = false;
+        self.ctrl_list = false;
         self.focus = None;
     }
 
     fn open_keys(&mut self) {
         self.panel = true;
         self.keys = true;
+        self.ctrl_list = false;
         self.focus = None;
     }
 
@@ -357,6 +411,28 @@ impl Toolbar {
                 };
                 vec![Effect::Changed(self.options.clone())]
             }
+            Item::CtrlMenu => {
+                self.ctrl_list = !self.ctrl_list;
+                if keyboard {
+                    self.focus = Some(match self.ctrl_list {
+                        true => Item::CtrlTo(self.ctrl_dest()),
+                        false => Item::CtrlMenu,
+                    });
+                }
+                vec![]
+            }
+            Item::CtrlTo(dest) => {
+                self.ctrl_list = false;
+                self.focus = keyboard.then_some(Item::CtrlMenu);
+                let to = match dest {
+                    Dest::Screenshots => SaveTo::Screenshots,
+                    Dest::Desktop => SaveTo::Desktop,
+                    Dest::Clipboard => SaveTo::Clipboard,
+                    Dest::Other => return vec![Effect::ChooseCtrlFolder],
+                };
+                self.options.ctrl_to = Some(to);
+                vec![Effect::Changed(self.options.clone())]
+            }
             Item::Timer(t) => {
                 self.options.timer = t;
                 vec![Effect::Changed(self.options.clone())]
@@ -394,6 +470,7 @@ impl Toolbar {
             } else {
                 Effect::InstallKeys
             }],
+            Item::SetUp if self.offer == Offer::AskCtrl => vec![Effect::InstallCtrlKeys],
             Item::SetUp => vec![Effect::InstallKeys],
             Item::Undo => {
                 self.offer = Offer::None;
@@ -401,9 +478,12 @@ impl Toolbar {
                 vec![Effect::RemoveKeys]
             }
             Item::NotNow => {
-                self.offer = Offer::None;
+                let asked = std::mem::replace(&mut self.offer, Offer::None);
                 self.focus = None;
-                vec![Effect::DismissOffer]
+                vec![match asked {
+                    Offer::AskCtrl => Effect::DismissCtrlOffer,
+                    _ => Effect::DismissOffer,
+                }]
             }
             Item::Close => {
                 self.offer = Offer::None;
@@ -417,11 +497,12 @@ impl Toolbar {
     /// under Options only a failure is shown, on the switch itself, so that nothing moves.
     pub fn keys_done(&mut self, done: KeysDone) {
         self.keys_set = done.set;
-        if self.offer == Offer::Ask && !self.panel {
+        let asking = matches!(self.offer, Offer::Ask | Offer::AskCtrl);
+        if asking && !self.panel {
             self.offer = Offer::Done(done);
             self.focus = None;
         } else {
-            if self.offer == Offer::Ask {
+            if asking {
                 self.offer = Offer::None;
             }
             self.keys_note = done.failed.then_some(done.text);
@@ -450,6 +531,8 @@ impl Toolbar {
             matches!(
                 i,
                 Item::Save(_)
+                    | Item::CtrlMenu
+                    | Item::CtrlTo(_)
                     | Item::Timer(_)
                     | Item::ShowPointer
                     | Item::Remember
@@ -466,6 +549,8 @@ impl Toolbar {
             .iter()
             .map(|(i, _)| *i)
             .filter(|i| panel(i) == self.panel)
+            // With the list open the keyboard stays in it.
+            .filter(|i| !self.ctrl_list || matches!(i, Item::CtrlTo(_)))
             .collect()
     }
 
@@ -531,7 +616,11 @@ impl Toolbar {
                 used
             }
             Nav::Escape => {
-                if self.panel {
+                if self.ctrl_list {
+                    self.ctrl_list = false;
+                    self.focus = Some(Item::CtrlMenu);
+                    used
+                } else if self.panel {
                     self.close_panel();
                     used
                 } else {
@@ -588,12 +677,32 @@ impl Toolbar {
 
     /// Up and Down inside the options: rows in order, the timer's three buttons count as one row.
     fn move_vertically(&mut self, down: bool) {
-        let rows: [Vec<Item>; 12] = [
+        if self.ctrl_list {
+            let all = [
+                Dest::Screenshots,
+                Dest::Desktop,
+                Dest::Clipboard,
+                Dest::Other,
+            ];
+            let at = match self.focus {
+                Some(Item::CtrlTo(d)) => all.iter().position(|x| *x == d).unwrap_or(0),
+                _ => 0,
+            };
+            let next = if down {
+                (at + 1).min(all.len() - 1)
+            } else {
+                at.saturating_sub(1)
+            };
+            self.focus = Some(Item::CtrlTo(all[next]));
+            return;
+        }
+        let rows: [Vec<Item>; 13] = [
             vec![Item::Keys],
             vec![Item::Save(Dest::Screenshots)],
             vec![Item::Save(Dest::Desktop)],
             vec![Item::Save(Dest::Clipboard)],
             vec![Item::Save(Dest::Other)],
+            vec![Item::CtrlMenu],
             vec![
                 Item::Timer(Timer::None),
                 Item::Timer(Timer::Secs5),

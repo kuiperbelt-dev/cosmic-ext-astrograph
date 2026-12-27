@@ -3,8 +3,9 @@
 //!   serve                       the resident service (started on demand or at login)
 //!   region | window             open the selection; the same command again closes it
 //!   screen [NAME]               capture a whole screen
-//!   desktop [--copy]            every screen in one picture, at once
-//!   window --active [--copy]    the window with the focus, at once
+//!   desktop                     every screen in one picture, at once
+//!   window --active             the window with the focus, at once
+//!                               each of these five takes one of --other | --copy | --save
 //!   edit FILE                   open a picture in the markup editor
 //!   cancel | status | quit
 //!   --version | --help
@@ -17,10 +18,35 @@ mod say;
 
 use std::process::ExitCode;
 
+use cosmic_ext_astrograph::place::Place;
 use cosmic_ext_astrograph::service::protocol::Request;
 use cosmic_ext_astrograph::{carried, client, edit, keys, serve};
 
-const USAGE: &str = "usage: cosmic-ext-astrograph serve | region | window | window --active [--copy] | screen [NAME] | desktop [--copy] | edit FILE | cancel | status | quit | keys install [--replace] [--mac] | keys remove | keys status | --version | --help";
+const USAGE: &str = "usage: cosmic-ext-astrograph serve | region | window | window --active | screen [NAME] | desktop | edit FILE | cancel | status | quit | keys install [--replace] [--mac] | keys remove | keys status | --version | --help\nregion, window, screen and desktop take one of --other, --copy, --save";
+
+/// The capture a command line names, `None` when it names none. Two places at once is an error.
+fn capture(args: &[&str]) -> Option<Result<Request, ()>> {
+    let (flags, words): (Vec<&str>, Vec<&str>) =
+        args.iter().partition(|a| Place::from_flag(a).is_some());
+    let at = flags
+        .first()
+        .and_then(|f| Place::from_flag(f))
+        .unwrap_or_default();
+    let request = match words.as_slice() {
+        ["region"] => Request::Region(at),
+        ["window"] => Request::Window(at),
+        ["window", "--active"] => Request::ActiveWindow(at),
+        ["desktop"] => Request::Desktop(at),
+        ["screen"] => Request::Screen(None, at),
+        ["screen", name] => Request::Screen(Some((*name).to_owned()), at),
+        _ => return None,
+    };
+    Some(if flags.len() > 1 {
+        Err(())
+    } else {
+        Ok(request)
+    })
+}
 
 fn main() -> ExitCode {
     let Ok(args) = std::env::args_os()
@@ -35,16 +61,18 @@ fn main() -> ExitCode {
     if !carried::take_over(&args) {
         return ExitCode::SUCCESS;
     }
+    if let Some(wanted) = capture(&args) {
+        let code = match wanted {
+            Ok(request) => client::run(request),
+            Err(()) => {
+                say!("cosmic-ext-astrograph: choose one of --other, --copy and --save");
+                2
+            }
+        };
+        return ExitCode::from(code as u8);
+    }
     let code = match args.as_slice() {
         ["serve"] => serve::run(),
-        ["region"] => client::run(Request::Region),
-        ["window"] => client::run(Request::Window),
-        ["desktop"] => client::run(Request::Desktop { copy: false }),
-        ["desktop", "--copy"] => client::run(Request::Desktop { copy: true }),
-        ["window", "--active"] => client::run(Request::ActiveWindow { copy: false }),
-        ["window", "--active", "--copy"] => client::run(Request::ActiveWindow { copy: true }),
-        ["screen"] => client::run(Request::Screen(None)),
-        ["screen", name] => client::run(Request::Screen(Some((*name).to_owned()))),
         ["edit", file] => edit::run(file),
         ["--version" | "-V"] => {
             answer!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));

@@ -1,8 +1,8 @@
 //! Draws the toolbar into a pixel buffer from its layout and state, in the theme's colors.
 
 use super::bar_layout::{
-    Dest, Item, KEYS_BUTTON, Label, Layout, SHUTTER_LABEL, TextKind, bar_label, save_label,
-    timer_label, tooltip, tooltip_rect,
+    CTRL_LABEL, Dest, Item, KEYS_BUTTON, Label, Layout, SHUTTER_LABEL, TextKind, bar_label,
+    ctrl_value, save_label, timer_label, tooltip, tooltip_rect,
 };
 use super::canvas::{Canvas, FRect, Rgba};
 use super::icons::{Icon, Icons};
@@ -144,7 +144,12 @@ impl Painter<'_> {
             c.fill_rrect(self.rect(row, origin), radius, well);
         }
 
-        for (item, r) in &layout.items {
+        // The open list is drawn after the rows and words it covers.
+        let (listed, rows): (Vec<&(Item, IRect)>, Vec<&(Item, IRect)>) = layout
+            .items
+            .iter()
+            .partition(|(item, _)| matches!(item, Item::CtrlTo(_)));
+        for (item, r) in rows {
             let fr = self.rect(*r, origin);
             let selected = match item {
                 Item::Region => tb.mode == Mode::Region,
@@ -240,6 +245,15 @@ impl Painter<'_> {
                     tb,
                 ),
                 Item::Keys => self.put_text(c, KEYS_BUTTON, fr, None, SMALL_PX, ink),
+                Item::CtrlMenu => {
+                    let value = ctrl_value(tb.ctrl_dest(), tb.ctrl_folder_name());
+                    let width = self.text.advance(&value, BODY_PX * self.scale as f32);
+                    self.put_text(c, CTRL_LABEL, fr, Some(fr.x + self.px(2)), BODY_PX, ink);
+                    let left = fr.x + fr.w - self.px(2) - width;
+                    self.put_text(c, &value, fr, Some(left), BODY_PX, ink);
+                }
+                // Drawn with the list.
+                Item::CtrlTo(_) => {}
                 Item::Save(d) => {
                     let on = Dest::of(&tb.options.save_to) == *d;
                     let label = save_label(*d, folder_name(&tb.options.save_to).as_deref());
@@ -285,6 +299,25 @@ impl Painter<'_> {
         }
         for l in &layout.labels {
             self.put_label(c, l, origin);
+        }
+        if let Some(list) = layout.popup {
+            let r = self.rect(list, origin);
+            c.fill_rrect(r, radius, alpha(t.panel, 255));
+            c.stroke_rrect(r, radius, self.scale.round().max(1.0) as f32, outline);
+            for (item, r) in listed {
+                let Item::CtrlTo(d) = item else { continue };
+                let fr = self.rect(*r, origin);
+                if tb.pressed() == Some(*item) {
+                    c.fill_rrect(fr, radius - 2.0, pressed);
+                } else if tb.hover() == Some(*item) {
+                    c.fill_rrect(fr, radius - 2.0, hover);
+                }
+                if tb.focus() == Some(*item) {
+                    c.stroke_rrect(fr, radius - 2.0, self.px(2), alpha(t.accent, 255));
+                }
+                let label = save_label(*d, tb.ctrl_folder_name());
+                self.row(c, fr, &label, tb.ctrl_dest() == *d, true, icons, tb);
+            }
         }
         self.hint(c, tb, layout);
     }
