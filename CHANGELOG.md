@@ -2,6 +2,7 @@
 
 ## 0.2.4 (not released yet)
 
+- A new icon: a camera between the corners of a selection.
 - In the markup window, **Keyboard shortcuts** and **About** open beside the picture when the window is wide enough.
 - **Quit** (Ctrl+Q) ends the File menu. Ctrl+W still closes the window.
 - The color dots follow the desktop's Square style.
