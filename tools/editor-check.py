@@ -306,7 +306,7 @@ def scenario_marks():
         r.send("key b"); r.drag((200, 300), (500, 400), pic)
         r.send("key esc", settle=0.2)  # Blocks is for the next one, not the one just drawn
         bx = r.w - 134
-        r.send(f"move {bx} 227", "down", "up", settle=0.2)
+        r.send(f"move {bx} 244", "down", "up", settle=0.2)
         r.drag((900, 100), (1100, 250), pic)
         r.shot("marks.png")
         # Crop to most of the picture, then save.

@@ -818,7 +818,10 @@ fn closing_loses_nothing_once_the_marks_are_copied() {
     s.set_copied(Some(copy));
     assert!(!s.lost_on_close());
     drag(&mut s, (100.0, 20.0), (160.0, 60.0), NONE);
-    assert!(s.lost_on_close(), "a mark drawn after the copy is nowhere else");
+    assert!(
+        s.lost_on_close(),
+        "a mark drawn after the copy is nowhere else"
+    );
     s.undo();
     assert!(!s.lost_on_close(), "back to what was copied");
     s.set_copied(None);

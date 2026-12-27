@@ -63,7 +63,7 @@ impl Tool {
             Tool::Highlighter => "Highlighter",
             Tool::Text => "Text",
             Tool::Step => "Step number",
-            Tool::Redact => "Redact",
+            Tool::Redact => "Hide",
             Tool::Crop => "Crop",
             Tool::Grab => "Copy text from an area",
         }

@@ -157,7 +157,7 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
                 b.class(theme::Button::Standard)
             }
         };
-        col = col.push(widget::text::caption("Redact")).push(
+        col = col.push(widget::text::caption("Hide")).push(
             widget::row::with_capacity(8)
                 .spacing(6)
                 .push(pick("Solid", RedactStyle::Solid))
@@ -184,13 +184,25 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
         .align_y(Alignment::Center)
         .padding([6, if app.narrow { 4 } else { 8 }]);
     for t in Tool::ALL {
-        let b = widget::button::icon(icons::tool(t))
-            .on_press(Message::Tool(t))
-            .padding(pad);
-        let b = if s.tool == t {
-            b.class(theme::Button::Suggested)
-        } else {
-            b
+        let picked = s.tool == t;
+        let press = Message::Tool(t);
+        let b: Element<'_, Message> = match icons::tool(t) {
+            Some(glyph) => {
+                let b = widget::button::icon(glyph).on_press(press).padding(pad);
+                if picked {
+                    b.class(theme::Button::Suggested).into()
+                } else {
+                    b.into()
+                }
+            }
+            None => {
+                let b = widget::button::text(t.name()).on_press(press);
+                if picked {
+                    b.class(theme::Button::Suggested).into()
+                } else {
+                    b.class(theme::Button::Standard).into()
+                }
+            }
         };
         let tip = format!("{}  ({})", t.name(), t.key().to_ascii_uppercase());
         row = row.push(widget::tooltip(
@@ -255,16 +267,10 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
             "Copy  (Ctrl+C)",
             Some(Message::Copy),
         ))
-        .push(named(
-            icons::copy_text(),
-            "Copy text from the picture  (Ctrl+Shift+C)",
-            Some(Message::CopyText),
-        ))
-        .push(named(icons::save(), "Save  (Ctrl+S)", Some(Message::Save)))
-        .push(named(
-            icons::save_as(),
-            "Save as  (Ctrl+Shift+S)",
-            Some(Message::SaveAsOpen),
+        .push(widget::tooltip(
+            widget::button::suggested("Save").on_press(Message::Save),
+            widget::text::body("Save  (Ctrl+S)"),
+            widget::tooltip::Position::Bottom,
         ));
     match tools {
         Some(tools) => widget::column::with_capacity(2)

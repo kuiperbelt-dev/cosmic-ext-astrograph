@@ -81,14 +81,11 @@ pub enum Message {
     Undo,
     Redo,
     Copy,
-    /// Read the text in the whole picture and copy it.
-    CopyText,
     /// The read with this number finished: copied, or the sentence that says why not.
     TextRead(u32, Result<String, String>),
     /// The text read was handed to the clipboard.
     TextHanded(Result<Report, String>),
     Save,
-    SaveAsOpen,
     /// A picture was handed to the clipboard. `true` when the window stays open.
     Handed(Result<Report, String>, Kind),
     /// The clipboard was brought up to date with what is redacted now.
@@ -638,7 +635,7 @@ impl App {
             }
             self.gate.call_off();
             self.banner(
-                "The unredacted picture may still be on the clipboard. Copy something else, then close.",
+                "The picture without the cover may still be on the clipboard. Copy something else, then close.",
             );
             return Task::none();
         }
@@ -715,7 +712,7 @@ impl App {
             }
         };
         if unsafe_now {
-            self.banner("The unredacted picture may still be on the clipboard.");
+            self.banner("The picture without the cover may still be on the clipboard.");
         }
     }
 
@@ -1139,14 +1136,12 @@ impl Application for App {
                 }
             }
             Message::Copy => task = self.cmd(Cmd::Copy),
-            Message::CopyText => task = self.cmd(Cmd::CopyText),
             Message::TextRead(number, result) => task = self.text_read(number, result),
             Message::TextHanded(result) => {
                 self.gate.hand_done();
                 task = self.text_handed(result);
             }
             Message::Save => task = self.cmd(Cmd::Save),
-            Message::SaveAsOpen => task = self.cmd(Cmd::SaveAs),
             Message::SaveChosen(result) => task = self.save_chosen(result),
             Message::CloseToast(id) => self.toasts.remove(id),
             Message::Saved(Finished(slot)) => {

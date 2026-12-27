@@ -6,7 +6,7 @@
 - **Quit** (Ctrl+Q) ends the File menu. Ctrl+W still closes the window.
 - The color dots follow the desktop's Square style.
 - **About** has a link to send feedback.
-- Cover something with **Redact** and the clipboard's copy of the picture is covered too.
+- Cover something with **Hide** and the clipboard's copy of the picture is covered too.
 - After **Save**, marks can still be moved and undone until you close the window. A save with something covered is
   final, and says so.
 - A picture that is only copied gets a thumbnail too. It says **Copied, not saved** and has a **Save** button.
@@ -20,6 +20,8 @@
 - **Show in Files** on the thumbnail and in the editor's **File** menu.
 - The capture toolbar has a close button. Until your first picture, **Drag to select** follows the pointer.
 - Closing the markup window after **Copy** no longer asks to save.
+- In the markup window the **Redact** tool is now a button that says **Hide**, and **Save** is a button with its
+  name. **Save as** and **Copy text** of the whole picture are in the menus.
 
 ## 0.2.3 (2026-12-26)
 

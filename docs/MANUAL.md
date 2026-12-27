@@ -131,7 +131,7 @@ whether to Save, Discard or Cancel, and says which file Save writes.
 
 ## Hiding private details
 
-Use **Redact** (B) and drag over what to hide.
+Use **Hide** (B) and drag over what to hide.
 
 - **Solid** paints a flat block.
 - **Blocks** paints random gray squares that use nothing from the picture.
@@ -183,7 +183,7 @@ With the keyboard on the toolbar, Tab, Shift+Tab and the arrows move, and Enter 
 | Ctrl+?, F1 | List of keys |
 | Tab, Shift+Tab, Enter | Move between buttons, press one |
 | S A L R E | Select, arrow, line, rectangle, ellipse |
-| P H T N B C G | Pen, highlighter, text, step, redact, crop, copy text |
+| P H T N B C G | Pen, highlighter, text, step, hide, crop, copy text |
 
 While typing text: Esc or Ctrl+Enter finishes, Enter starts a new line, Ctrl+Z drops the typing,
 Ctrl+A selects all and Ctrl+V pastes. Tab does nothing until you finish.
