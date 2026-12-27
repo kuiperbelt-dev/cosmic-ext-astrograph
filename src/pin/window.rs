@@ -121,6 +121,7 @@ impl PinWindow {
     }
 
     /// Opens a pin of `source` on `output`. It shows once the compositor has configured the layer surface.
+    #[allow(clippy::too_many_arguments)]
     pub fn create(
         state: &mut State,
         qh: &QueueHandle<State>,

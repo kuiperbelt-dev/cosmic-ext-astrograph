@@ -57,7 +57,7 @@ fn button(slot: u32, index: u32) -> (f64, f64) {
 /// The box that stands in a deleted card's place: 160 x 40 at the card's right, level with its middle.
 fn deleted_box(slot: u32) -> Box4 {
     let b = card(slot);
-    (b.2 - 160, b.1 + 56, b.2, b.1 + 96)
+    (b.2 - 160, b.1 + 74, b.2, b.1 + 114)
 }
 
 /// The center of its Undo button, 64 x 28 and 6 in from the right.
