@@ -124,6 +124,8 @@ pub struct Took {
 /// What a finished save wrote.
 pub struct Saved {
     picture: Picture,
+    /// The marks that were drawn into it.
+    doc: Doc,
     pub target: PathBuf,
     stamp: Option<FileStamp>,
     outcome: SaveOutcome,
@@ -201,6 +203,7 @@ impl SaveJob {
             },
             target: self.target,
             picture,
+            doc: self.render.doc,
         })
     }
 }
@@ -296,18 +299,27 @@ impl Session {
         })
     }
 
-    /// Takes in a finished save: the session now holds the saved pixels and no marks, so nothing of what lay under
-    /// a redaction is kept. On an error nothing changes.
+    /// Takes in a finished save. While nothing was ever redacted the picture, the marks and Undo stay, so later
+    /// saves draw on the picture as it was opened. Otherwise the session now holds the saved pixels and no marks, so
+    /// nothing of what lay under a redaction is kept. On an error nothing changes.
     pub fn finish_save(&mut self, done: SaveDone) -> Result<PathBuf, SaveError> {
         let saved = done.0?;
         self.outcome = saved.outcome;
-        self.pic = Arc::new(saved.picture);
-        self.doc = Doc::default();
-        self.saved = Doc::default();
-        self.history = History::default();
-        self.selected = None;
-        self.display.reset();
-        self.viewport.fit(self.pic.width, self.pic.height);
+        if self.covered_something {
+            self.pic = Arc::new(saved.picture);
+            self.doc = Doc::default();
+            self.saved = Doc::default();
+            self.history = History::default();
+            self.selected = None;
+            self.display.reset();
+            self.viewport.fit(self.pic.width, self.pic.height);
+        } else {
+            // A picture opened from another format is now of the format it was written in.
+            let pic = Arc::make_mut(&mut self.pic);
+            pic.format = saved.picture.format;
+            pic.color_chunks = saved.picture.color_chunks;
+            self.saved = saved.doc;
+        }
         self.stamp = saved.stamp;
         self.path = saved.target.clone();
         Ok(saved.target)

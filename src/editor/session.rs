@@ -92,6 +92,8 @@ pub struct Session {
     pub doc: Doc,
     history: History,
     saved: Doc,
+    /// Something was redacted at some time, so a save must keep nothing of what the picture was before.
+    covered_something: bool,
     pub tool: Tool,
     /// The current tool's style.
     pub style: Style,
@@ -136,6 +138,7 @@ impl Session {
             doc: Doc::default(),
             history: History::default(),
             saved: Doc::default(),
+            covered_something: false,
             tool: Tool::Arrow,
             style,
             styles: HashMap::new(),
@@ -576,6 +579,10 @@ impl Session {
                     }
                 });
                 if big_enough {
+                    self.covered_something |= self
+                        .doc
+                        .get(id)
+                        .is_some_and(|m| matches!(m.shape, Shape::Redact { .. }));
                     self.history.record(before);
                 } else {
                     self.doc.remove(id);

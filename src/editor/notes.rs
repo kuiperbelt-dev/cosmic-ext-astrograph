@@ -5,6 +5,7 @@ use std::path::Path;
 use super::session::SaveOutcome;
 
 const FIRST_SAVE: &str = "Saved over the original";
+const FINAL: &str = "Saved. What you covered is final";
 const CLIPBOARD_HISTORY: &str = ". Clipboard history may still have the original";
 const OTHER_NAMES: &str = ". Another name for this file still has the old picture";
 
@@ -31,6 +32,8 @@ pub fn save_note(
             t.push_str(". The original is not redacted");
         }
         t
+    } else if redacted {
+        FINAL.to_string()
     } else if first_save {
         FIRST_SAVE.to_string()
     } else {
@@ -116,11 +119,20 @@ mod tests {
         let n = save_note(OVER, "a.png", true, false, true);
         assert_eq!(
             n.text,
-            "Saved. Clipboard history may still have the original"
+            "Saved. What you covered is final. Clipboard history may still have the original"
         );
         assert!(n.important);
         let arrow_only = save_note(OVER, "a.png", false, true, true);
         assert!(!arrow_only.text.contains("lipboard"));
+    }
+
+    #[test]
+    fn a_save_that_covered_something_says_it_is_final_every_time() {
+        for first in [true, false] {
+            let n = save_note(OVER, "a.png", true, first, false);
+            assert_eq!(n.text, "Saved. What you covered is final");
+            assert!(n.important);
+        }
     }
 
     #[test]

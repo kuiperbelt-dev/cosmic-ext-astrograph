@@ -411,7 +411,7 @@ fn saving_writes_flat_pixels_over_the_original_and_keeps_no_marks() {
     drag(&mut s, (0.0, 0.0), (5.0, 5.0), NONE);
     assert!(s.has_redaction());
     assert_eq!(s.save(None).unwrap(), path);
-    assert!(!s.dirty() && s.doc.marks.is_empty() && !s.can_undo());
+    assert!(!s.dirty() && s.doc.marks.is_empty() && !s.can_undo() && !s.can_redo());
     let back = io::open(&path).unwrap();
     assert_eq!(&back.data[0..3], &[1, 2, 3]);
     assert_eq!(&back.data[3 * 20..3 * 20 + 3], &[1, 2, 3]);
@@ -426,6 +426,74 @@ fn saving_writes_flat_pixels_over_the_original_and_keeps_no_marks() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names, ["a.png"]);
+}
+
+/// A session on a 20 x 10 white file, one window pixel per picture pixel.
+fn on_a_file(dir: &std::path::Path) -> (Session, std::path::PathBuf) {
+    let path = dir.join("a.png");
+    std::fs::write(&path, io::encode(&white(20, 10)).unwrap()).unwrap();
+    let mut s = Session::new(
+        io::open(&path).unwrap(),
+        path.clone(),
+        Text::load(None).expect("font"),
+    );
+    s.fit_margin = 0.0;
+    s.resize(20.0, 10.0);
+    (s, path)
+}
+
+#[test]
+fn save_keeps_marks_and_undo_when_nothing_was_ever_covered() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut s, path) = on_a_file(dir.path());
+    s.set_tool(Tool::Crop);
+    drag(&mut s, (0.0, 0.0), (10.0, 8.0), NONE);
+    s.save(None).unwrap();
+    assert!(!s.dirty() && s.can_undo());
+    assert_eq!(io::open(&path).unwrap().width, 10);
+    // Saving again crops once, not twice.
+    s.save(None).unwrap();
+    assert_eq!(io::open(&path).unwrap().width, 10);
+    s.undo();
+    assert!(s.dirty());
+    s.save(None).unwrap();
+    let back = io::open(&path).unwrap();
+    assert_eq!(
+        (back.width, back.height),
+        (20, 10),
+        "the whole picture is back"
+    );
+}
+
+#[test]
+fn save_is_final_once_something_was_covered_even_if_it_was_undone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut s, _) = on_a_file(dir.path());
+    s.set_tool(Tool::Redact);
+    drag(&mut s, (0.0, 0.0), (5.0, 5.0), NONE);
+    s.undo();
+    // A new mark drops the redo that held the redaction; the picture still had one.
+    s.set_tool(Tool::Crop);
+    drag(&mut s, (0.0, 0.0), (10.0, 8.0), NONE);
+    s.save(None).unwrap();
+    assert!(!s.can_undo() && !s.can_redo() && s.doc.crop.is_none());
+    assert_eq!((s.picture().width, s.picture().height), (10, 8));
+}
+
+#[test]
+fn covering_after_a_kept_save_bakes_everything_in_and_forgets_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut s, path) = on_a_file(dir.path());
+    s.set_tool(Tool::Crop);
+    drag(&mut s, (0.0, 0.0), (10.0, 8.0), NONE);
+    s.save(None).unwrap();
+    s.set_tool(Tool::Redact);
+    s.style.color = [1, 2, 3];
+    drag(&mut s, (0.0, 0.0), (5.0, 5.0), NONE);
+    s.save(None).unwrap();
+    assert!(!s.can_undo() && !s.can_redo() && s.doc.marks.is_empty());
+    assert_eq!(s.picture().data, io::open(&path).unwrap().data);
+    assert_eq!((s.picture().width, s.picture().height), (10, 8));
 }
 
 #[test]

@@ -193,6 +193,8 @@ An ordinary window: picture in the middle, tools along the top, style on the rig
 Ctrl + Z / Ctrl + Shift + Z undo and redo, Ctrl + C copies the result, Ctrl + S saves,
 Ctrl + Shift + S saves as, through the system's file chooser. Closing with unsaved marks asks once, naming the file
 Save writes: Discard, Cancel, Save. The keyboard starts on Save. Results show as toasts; only failures stay.
+After Save the marks and Undo stay until the window closes, held in memory only. Once something was redacted, a
+save keeps nothing: no marks, no Undo, and the toast says what was covered is final.
 
 **Redact** offers solid (default) and blocks. Blurred or pixelated text can be worked out from
 its averages, so "blocks" draws a mosaic of random grays and uses nothing from underneath. Saving
