@@ -72,8 +72,8 @@ PY
 }
 # The map without its frame, remembered as the last region, so it is drawn when a selection opens.
 MAP_REGION="(keys_offer_answered: true, remember_selection: true, last_region: Some((screen: \"$SCREEN\", x: 552.0, y: 152.0, w: 502.0, h: 468.0, screen_size: ($W, $H))))"
-# The center of button N (0 the top one) of the lowest card: 32 wide, 36 apart, in a 274 x 152 card 16 from the corner.
-card_button() { echo $((W - 16 - 22)) $((H - 16 - 152 + 22 + 36 * $1)); }
+# The center of button N (0 the top one) of the lowest card: 32 wide, 36 apart, in a 274 x 188 card 16 from the corner.
+card_button() { echo $((W - 16 - 22)) $((H - 16 - 188 + 22 + 36 * $1)); }
 settings "$MAP_REGION"
 client region; sleep 1.5
 send "move 800 470" "wait 0.3" "move 802 472"; sleep 0.6

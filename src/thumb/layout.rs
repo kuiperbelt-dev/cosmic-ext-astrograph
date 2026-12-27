@@ -9,7 +9,7 @@ use crate::geometry::Rect;
 pub const MAX_CARDS: usize = 3;
 /// A card's size: the picture on the left, the column of buttons on the right.
 pub const CARD_W: f64 = 274.0;
-pub const CARD_H: f64 = 152.0;
+pub const CARD_H: f64 = 188.0;
 /// Space between cards, and between the stack and the screen edges.
 pub const GAP: f64 = 10.0;
 pub const EDGE: f64 = 16.0;
@@ -166,12 +166,12 @@ mod tests {
 
     #[test]
     fn the_first_card_sits_in_the_corner_and_the_next_one_above_it() {
-        // 274 + 2 * 16 wide; 3 * (152 + 10) + 16 high.
-        assert_eq!((SURFACE_W, SURFACE_H), (306, 502));
+        // 274 + 2 * 16 wide; 3 * (188 + 10) + 16 high.
+        assert_eq!((SURFACE_W, SURFACE_H), (306, 610));
         let a = card_rect(0);
-        assert_eq!((a.x, a.y, a.w, a.h), (16.0, 334.0, 274.0, 152.0));
+        assert_eq!((a.x, a.y, a.w, a.h), (16.0, 406.0, 274.0, 188.0));
         let b = card_rect(1);
-        assert_eq!((b.x, b.y), (16.0, 172.0));
+        assert_eq!((b.x, b.y), (16.0, 208.0));
         let c = card_rect(2);
         assert_eq!((c.x, c.y), (16.0, 10.0));
         // Nothing leaves the surface.
@@ -180,16 +180,17 @@ mod tests {
 
     #[test]
     fn buttons_stand_in_a_column_on_the_right_from_the_top_padding_to_the_bottom_one() {
-        let card = Rect::new(100.0, 50.0, 274.0, 152.0);
-        // x: 100 + 274 - 6 - 32 = 336. y: 56, then every (152 - 12 - 32) / 3 = 36, the last ending at 196.
-        let b = button_rects(card, 4);
+        let card = Rect::new(100.0, 50.0, 274.0, 188.0);
+        // x: 100 + 274 - 6 - 32 = 336. y: 56, then every (188 - 12 - 32) / 4 = 36, the last ending at 232.
+        let b = button_rects(card, 5);
         assert_eq!(
             b.iter().map(|r| (r.x, r.y, r.w, r.h)).collect::<Vec<_>>(),
             [
                 (336.0, 56.0, 32.0, 32.0),
                 (336.0, 92.0, 32.0, 32.0),
                 (336.0, 128.0, 32.0, 32.0),
-                (336.0, 164.0, 32.0, 32.0)
+                (336.0, 164.0, 32.0, 32.0),
+                (336.0, 200.0, 32.0, 32.0)
             ]
         );
         assert!(button_rects(card, 0).is_empty());
@@ -198,29 +199,29 @@ mod tests {
 
     #[test]
     fn a_label_stands_left_of_its_button_and_never_leaves_the_card() {
-        let card = Rect::new(0.0, 0.0, 274.0, 152.0);
-        let last = button_rects(card, 4)[3];
-        // The room for the picture is 6 to 230 across. The button is 114 to 146 down, the label 26 high.
+        let card = Rect::new(0.0, 0.0, 274.0, 188.0);
+        let last = button_rects(card, 5)[4];
+        // The room for the picture is 6 to 230 across. The button is 150 to 182 down, the label 26 high.
         let short = tip_rect(card, last, 40.0);
-        assert_eq!((short.x, short.y, short.w), (170.0, 117.0, 60.0));
+        assert_eq!((short.x, short.y, short.w), (170.0, 153.0, 60.0));
         let long = tip_rect(card, last, 500.0);
         assert_eq!((long.x, long.w, long.right()), (6.0, 224.0, 230.0));
     }
 
     #[test]
     fn a_wide_picture_fills_the_width_beside_the_buttons_and_is_centered_vertically() {
-        let card = Rect::new(0.0, 0.0, 274.0, 152.0);
-        // room 224 x 140; 3440x1440 fits by width: 224 x 93.77
+        let card = Rect::new(0.0, 0.0, 274.0, 188.0);
+        // room 224 x 176; 3440x1440 fits by width: 224 x 93.77
         let p = picture_rect(card, 3440.0, 1440.0);
         assert_eq!((p.x, p.w, p.h), (6.0, 224.0, 94.0));
-        assert_eq!(p.y, 29.0); // 6 + (140 - 94) / 2
+        assert_eq!(p.y, 47.0); // 6 + (176 - 94) / 2
     }
 
     #[test]
     fn a_tall_picture_fits_by_height_and_a_tiny_one_is_enlarged_at_most_twice() {
-        let card = Rect::new(0.0, 0.0, 274.0, 152.0);
+        let card = Rect::new(0.0, 0.0, 274.0, 188.0);
         let t = picture_rect(card, 100.0, 400.0);
-        assert_eq!((t.h, t.w), (140.0, 35.0));
+        assert_eq!((t.h, t.w), (176.0, 44.0));
         let tiny = picture_rect(card, 20.0, 10.0);
         assert_eq!((tiny.w, tiny.h), (40.0, 20.0));
     }

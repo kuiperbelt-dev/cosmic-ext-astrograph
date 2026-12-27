@@ -33,6 +33,8 @@ pub enum Button {
     Copy,
     CopyText,
     Pin,
+    /// Shows the file in the file manager.
+    Show,
     Delete,
     /// On a picture that is only copied, in place of Delete.
     Save,
@@ -41,7 +43,13 @@ pub enum Button {
 }
 
 /// A card's buttons, top to bottom.
-pub const BUTTONS: [Button; 4] = [Button::Copy, Button::CopyText, Button::Pin, Button::Delete];
+pub const BUTTONS: [Button; 5] = [
+    Button::Copy,
+    Button::CopyText,
+    Button::Pin,
+    Button::Show,
+    Button::Delete,
+];
 /// Those of a picture that is only on the clipboard.
 pub const UNSAVED_BUTTONS: [Button; 4] =
     [Button::Copy, Button::CopyText, Button::Pin, Button::Save];
@@ -55,9 +63,10 @@ fn buttons_on(card: Rect, deleted: bool, unsaved: bool) -> Vec<(Button, Rect)> {
     if deleted {
         vec![(Button::Undo, undo_rect(card))]
     } else {
-        let buttons = if unsaved { UNSAVED_BUTTONS } else { BUTTONS };
+        let buttons: &[Button] = if unsaved { &UNSAVED_BUTTONS } else { &BUTTONS };
         buttons
-            .into_iter()
+            .iter()
+            .copied()
             .zip(button_rects(card, buttons.len()))
             .collect()
     }
@@ -70,6 +79,7 @@ impl Button {
             Button::Copy => "Copy",
             Button::CopyText => "Copy text",
             Button::Pin => "Pin",
+            Button::Show => "Show in Files",
             Button::Delete => "Delete",
             Button::Save => "Save",
             Button::Undo => "Undo",
@@ -82,6 +92,7 @@ impl Button {
             Button::Copy => Icon::Copy,
             Button::CopyText => Icon::CopyText,
             Button::Pin => Icon::Pin,
+            Button::Show => Icon::Folder,
             Button::Delete => Icon::Delete,
             Button::Save => Icon::Save,
             Button::Undo => return None,
@@ -123,6 +134,8 @@ pub enum Effect {
     CopyText(u32),
     Pin(u32),
     Delete(u32),
+    /// Show the card's file in the file manager.
+    Show(u32),
     /// Give a picture that is only copied its file.
     Save(u32),
     /// Take the picture back out of the trash.
@@ -620,6 +633,7 @@ impl Stack {
                     Button::Copy => Effect::Copy(id),
                     Button::CopyText => Effect::CopyText(id),
                     Button::Pin => Effect::Pin(id),
+                    Button::Show => Effect::Show(id),
                     Button::Delete => Effect::Delete(id),
                     Button::Save => Effect::Save(id),
                     Button::Undo => Effect::Undo(id),
@@ -787,7 +801,10 @@ mod tests {
             assert!(now.buttons.iter().map(|b| &b.1).eq(before), "moved");
         }
         let labels: Vec<_> = v[1].buttons.iter().map(|b| b.0.label()).collect();
-        assert_eq!(labels, ["Copy", "Copy text", "Pin", "Delete"]);
+        assert_eq!(
+            labels,
+            ["Copy", "Copy text", "Pin", "Show in Files", "Delete"]
+        );
         assert!(v[1].buttons.iter().all(|b| !b.2));
         // The third button's center.
         let pin = v[1].buttons[2].1;
@@ -799,7 +816,7 @@ mod tests {
         let v = s.views(1000);
         assert_eq!(
             v[1].buttons.iter().map(|b| b.2).collect::<Vec<_>>(),
-            [false, false, true, false]
+            [false, false, true, false, false]
         );
     }
 
@@ -829,7 +846,8 @@ mod tests {
             (0, Effect::Copy(0)),
             (1, Effect::CopyText(0)),
             (2, Effect::Pin(0)),
-            (3, Effect::Delete(0)),
+            (3, Effect::Show(0)),
+            (4, Effect::Delete(0)),
         ] {
             let (mut s, id) = one();
             s.tick(1000);
@@ -1169,11 +1187,11 @@ mod tests {
         s.deleted(id, 1000);
         let v = &s.views(1000)[0];
         assert!(v.deleted);
-        // 160 x 40 at the right of the 274 x 152 card, level with its middle.
+        // 160 x 40 at the right of the 274 x 188 card, level with its middle.
         let c = card_rect(0);
         assert_eq!(
             (v.card.x, v.card.y, v.card.w, v.card.h),
-            (c.x + 114.0, c.y + 56.0, 160.0, 40.0)
+            (c.x + 114.0, c.y + 74.0, 160.0, 40.0)
         );
         assert_eq!(v.buttons.len(), 1);
         assert_eq!(v.buttons[0].0, Button::Undo);
@@ -1188,10 +1206,10 @@ mod tests {
         let (mut s, id) = one();
         s.deleted(id, 1000);
         // Undo is 64 x 28, 6 in from the box's right end.
-        let undo = at(0, 274.0 - 38.0, 76.0);
+        let undo = at(0, 274.0 - 38.0, 94.0);
         assert_eq!(click(&mut s, 2000, undo), vec![Effect::Undo(id)]);
         // The words beside it do nothing, and neither does the empty part of the card's place.
-        assert!(click(&mut s, 2100, at(0, 130.0, 76.0)).is_empty());
+        assert!(click(&mut s, 2100, at(0, 130.0, 94.0)).is_empty());
         assert!(click(&mut s, 2200, at(0, 50.0, 20.0)).is_empty());
         s.restored(id, 3000);
         let v = &s.views(3000)[0];
@@ -1205,7 +1223,7 @@ mod tests {
     fn a_second_click_right_after_delete_does_not_press_undo() {
         let (mut s, id) = one();
         s.deleted(id, 1000);
-        assert!(click(&mut s, 1300, at(0, 274.0 - 38.0, 76.0)).is_empty());
+        assert!(click(&mut s, 1300, at(0, 274.0 - 38.0, 94.0)).is_empty());
     }
 
     #[test]

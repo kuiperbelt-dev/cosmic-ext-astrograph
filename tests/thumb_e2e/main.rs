@@ -33,10 +33,10 @@ const H: u32 = 1080;
 /// A rectangle as left, top, right, bottom, the right and bottom edges excluded.
 type Box4 = (u32, u32, u32, u32);
 
-/// Card `slot` (0 lowest) on the 1920 x 1080 screen: 274 x 152, 16 px from the corner, 162 px apart.
+/// Card `slot` (0 lowest) on the 1920 x 1080 screen: 274 x 188, 16 px from the corner, 198 px apart.
 fn card(slot: u32) -> Box4 {
-    let (left, top) = (W - 16 - 274, H - 16 - 152 - 162 * slot);
-    (left, top, left + 274, top + 152)
+    let (left, top) = (W - 16 - 274, H - 16 - 188 - 198 * slot);
+    (left, top, left + 274, top + 188)
 }
 
 /// A point on a card's picture, left of the buttons.
@@ -69,7 +69,7 @@ fn undo(slot: u32) -> (f64, f64) {
 const COPY: u32 = 0;
 const COPY_TEXT: u32 = 1;
 const PIN: u32 = 2;
-const DELETE: u32 = 3;
+const DELETE: u32 = 4;
 
 struct Shot {
     w: u32,
@@ -377,7 +377,7 @@ fn hovering_keeps_the_card_moves_nothing_and_names_the_button_and_leaving_lets_i
 
 #[test]
 #[ignore = "needs a nested cosmic-comp: tools/thumb-check.sh"]
-fn the_copy_button_puts_the_saved_file_on_the_clipboard_and_dismisses_the_card() {
+fn the_copy_button_puts_the_saved_file_on_the_clipboard_and_keeps_the_card() {
     let mut rig = Rig::start();
     rig.capture();
     rig.wait_changed("the thumbnail", |c| c.is_some());
@@ -395,7 +395,8 @@ fn the_copy_button_puts_the_saved_file_on_the_clipboard_and_dismisses_the_card()
         );
         std::thread::sleep(Duration::from_millis(100));
     }
-    rig.wait_changed("the card to go", |c| c.is_none());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(rig.changed().is_some(), "the card is still there");
     rig.finish();
 }
 
@@ -433,7 +434,7 @@ fn the_copy_text_button_puts_the_words_in_the_picture_on_the_clipboard_as_text()
         rig.s.paste().is_none(),
         "the picture is not on the clipboard as well"
     );
-    rig.wait_changed("the card to go", |c| c.is_none());
+    assert!(rig.changed().is_some(), "the card is still there");
     rig.finish();
 }
 

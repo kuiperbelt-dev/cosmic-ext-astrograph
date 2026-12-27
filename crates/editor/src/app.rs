@@ -77,6 +77,7 @@ pub enum Message {
     Redact(RedactStyle),
     ApplyCrop,
     CancelCrop,
+    ShowInFiles,
     Undo,
     Redo,
     Copy,
@@ -1093,6 +1094,17 @@ impl Application for App {
             Message::ApplyCrop => {
                 if let Some(s) = &mut self.session {
                     s.apply_crop();
+                }
+            }
+            Message::ShowInFiles => {
+                if let Some(s) = &self.session {
+                    let file = s.path.clone();
+                    // Waits for the file manager; not on this thread.
+                    std::thread::spawn(move || {
+                        if let Err(e) = cosmic_ext_astrograph::reveal::show(&file) {
+                            say!("{} could not show the folder: {:?}", stamp(), e.kind());
+                        }
+                    });
                 }
             }
             Message::CancelCrop => {

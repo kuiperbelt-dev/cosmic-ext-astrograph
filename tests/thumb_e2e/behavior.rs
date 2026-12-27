@@ -207,7 +207,6 @@ fn a_click_on_copy_gives_the_keyboard_back() {
     rig.capture();
     rig.wait_changed("the thumbnail", |c| c.is_some());
     rig.click(button(0, COPY));
-    rig.wait_changed("the card to go", |c| c.is_none());
     rig.park();
     rig.input.send("text ab");
     rig.input.send("wait 0.3");
@@ -320,8 +319,8 @@ fn a_scale_change_with_a_card_and_a_pin_up() {
     rig.capture();
     set_scale(1.5);
     rig.shot("scale-1-5");
-    // The card's center at scale 1.5: the logical screen is 1280 x 720, the card 274 x 152 in 16 px from the corner.
-    rig.hover((1.5 * (1280.0 - 16.0 - 164.0), 1.5 * (720.0 - 16.0 - 76.0)));
+    // The card's center at scale 1.5: the logical screen is 1280 x 720, the card 274 x 188 in 16 px from the corner.
+    rig.hover((1.5 * (1280.0 - 16.0 - 164.0), 1.5 * (720.0 - 16.0 - 94.0)));
     rig.shot("scale-1-5-hover");
     let log = rig.s.log();
     set_scale(1.0);

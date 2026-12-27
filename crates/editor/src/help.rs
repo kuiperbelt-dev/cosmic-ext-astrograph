@@ -32,6 +32,7 @@ pub enum Drawer {
 pub enum Entry {
     /// An index into [`SHORTCUTS`].
     Run(usize),
+    ShowInFiles,
     About,
 }
 
@@ -41,6 +42,7 @@ impl menu::Action for Entry {
     fn message(&self) -> Message {
         match self {
             Entry::Run(i) => Message::Run(SHORTCUTS[*i].cmd.clone()),
+            Entry::ShowInFiles => Message::ShowInFiles,
             Entry::About => Message::Show(Drawer::About),
         }
     }
@@ -109,6 +111,11 @@ pub fn menu_bar<'a>(app: &App) -> Element<'a, Message> {
         item("Open…", Cmd::Open, true),
         item("Save", Cmd::Save, open),
         item("Save as…", Cmd::SaveAs, open),
+        if open {
+            menu::Item::Button("Show in Files".to_owned(), None, Entry::ShowInFiles)
+        } else {
+            menu::Item::ButtonDisabled("Show in Files".to_owned(), None, Entry::ShowInFiles)
+        },
         menu::Item::Divider,
         item("Quit", Cmd::Close, true),
     ];

@@ -899,6 +899,26 @@ impl Shell {
                         });
                     }
                 }
+                Effect::Show(id) => {
+                    if let Some(file) = file_of(self, id) {
+                        let notifier = self.config.notifier.clone();
+                        // Waits for the file manager; not on this thread.
+                        let spawned = std::thread::Builder::new()
+                            .name("show-in-files".into())
+                            .spawn(move || {
+                                if let Err(e) = crate::reveal::show(&file) {
+                                    log(&format!("could not show the folder: {:?}", e.kind()));
+                                    notifier.failure(
+                                        "Could not show the file",
+                                        "No program opened the folder. Open it in Files.",
+                                    );
+                                }
+                            });
+                        if let Err(e) = spawned {
+                            log(&format!("cannot start a worker: {:?}", e.kind()));
+                        }
+                    }
+                }
                 Effect::Save(id) => {
                     if let Some(source) = source_of(self, id) {
                         let dirs = self.config.dirs.clone();
@@ -1100,7 +1120,9 @@ impl Shell {
         match action {
             // A copy that finishes after Delete leaves Undo on show.
             Action::Copy | Action::CopyText if card.deleting => {}
-            Action::Copy | Action::CopyText => s.stack.dismiss(id, now),
+            // The card stays: the next thing to do with the picture is still a click away.
+            Action::Copy => s.stack.say(id, "Copied", now),
+            Action::CopyText => s.stack.say(id, "Text copied", now),
             Action::Delete => {
                 card.trashed = trashed;
                 s.stack.deleted(id, now);

@@ -28,8 +28,8 @@ SHOTS_DIR = os.path.join(V, "home", "Pictures", "Screenshots")
 SERVICE_LOG = os.path.join(V, "state", "cosmic-ext-astrograph", "log")
 W, H = 1920, 1080
 # The first card of a screen: its picture part, in output pixels.
-CARD_PICTURE = (W - 16 - 274 + 110, H - 16 - 152 + 40)
-# Delete on that card, the lowest of its four buttons.
+CARD_PICTURE = (W - 16 - 274 + 110, H - 16 - 188 + 40)
+# Delete on that card, the lowest of its buttons.
 CARD_DELETE = (W - 16 - 22, H - 16 - 22)
 # The part of the capture that holds text of the notes window, in picture pixels.
 REDACT = ((760, 330), (1160, 470))

@@ -159,11 +159,11 @@ saved by then, so a crash or a missed click can't lose it.
 
 - **Ignore it**: it slides away.
 - **Hover**: it stays.
-- **Buttons**: Copy, Copy text, Pin and Delete are icons in a column right of the picture, always there, so nothing
+- **Buttons**: Copy, Copy text, Pin, Show in Files and Delete are icons in a column right of the picture, always there, so nothing
   moves or covers the picture. They are brighter on the card under the pointer, and the one under the pointer shows
-  its name on its left.
+  its name on its left. After Copy or Copy text the card stays and says what was copied.
 - A picture that was only copied (Clipboard only, or Ctrl on release) gets a card too: it says "Copied, not saved",
-  has Save in place of Delete, and cannot be opened or dragged until it is saved. Earlier cards leave.
+  has Save in place of Show in Files and Delete, and cannot be opened or dragged until it is saved. Earlier cards leave.
 - **Delete**: the file goes to the trash and a small "Deleted" with Undo takes the card's place for 5 seconds, level
   with the card's middle so that a second click on Delete cannot press it.
 - **Drag it** into another app: drops the file.

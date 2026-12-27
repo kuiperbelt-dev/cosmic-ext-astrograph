@@ -16,6 +16,8 @@
 - A new mark stays selected, so color, thickness and **Delete** act on it.
 - **Crop** has handles, and **Crop** and **Cancel** buttons (Enter and Esc). The picture then shows only what is kept, and
   **Undo** brings the rest back.
+- A thumbnail stays after **Copy** and **Copy text**, and says what was copied.
+- **Show in Files** on the thumbnail and in the editor's **File** menu.
 
 ## 0.2.3 (2026-12-26)
 

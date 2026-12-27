@@ -87,10 +87,11 @@ Click **Options** or press O.
 
 After a picture is saved, its thumbnail appears at the bottom right of that screen for 5 seconds.
 
-![The thumbnail: the picture, and the buttons Copy, Copy text, Pin and Delete beside it](images/thumbnail.png)
+![The thumbnail: the picture, and the buttons Copy, Copy text, Pin, Show in Files and Delete beside it](images/thumbnail.png)
 
-- The buttons beside the picture are **Copy**, **Copy text**, **Pin** and **Delete**. Each shows its name under the
-  pointer.
+- The buttons beside the picture are **Copy**, **Copy text**, **Pin**, **Show in Files** and **Delete**. Each shows
+  its name under the pointer. The thumbnail stays after copying.
+- A picture that was only copied says **Copied, not saved** and has **Save** in place of the last two.
 - Put the pointer on the thumbnail to keep it.
 - Click the picture to mark it up.
 - Drag it into another app to drop the file there.

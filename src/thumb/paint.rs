@@ -216,12 +216,12 @@ mod tests {
         let theme = Theme::default();
         let text = Text::load(None).expect("a font");
         let card = card_rect(0);
-        let (w, h) = (306usize, 502usize);
+        let (w, h) = (306usize, 610usize);
         let mut buf = buffer(w, h);
-        // The room is 224 x 140 from (22, 340), so a 2:1 picture is 224 x 112, 14 down.
+        // The room is 224 x 176 from (22, 412), so a 2:1 picture is 224 x 112, 32 down.
         let logical = (448.0, 224.0);
         let (px, py, pw, ph) = picture_pixels(card, logical, 1.0);
-        assert_eq!((px, py, pw, ph), (22, 354, 224, 112));
+        assert_eq!((px, py, pw, ph), (22, 444, 224, 112));
         let mut pictures = HashMap::new();
         let picture = Picture {
             logical,
@@ -247,7 +247,7 @@ mod tests {
             1.0,
         );
         // The middle of the picture is its red; far from the card nothing is drawn.
-        assert_eq!(pixel(&buf, w, 126, 380), [255, 0, 0, 255]);
+        assert_eq!(pixel(&buf, w, 126, 470), [255, 0, 0, 255]);
         assert_eq!(pixel(&buf, w, 5, 5), [0, 0, 0, 0]);
         assert_eq!(pixel(&buf, w, 126, 100), [0, 0, 0, 0]);
     }
@@ -257,7 +257,7 @@ mod tests {
         let theme = Theme::default();
         let text = Text::load(None).expect("a font");
         let card = card_rect(0);
-        let (w, h) = (306usize, 502usize);
+        let (w, h) = (306usize, 610usize);
         let rects = button_rects(card, 3);
         let mk = |over: usize| View {
             id: 1,
@@ -327,7 +327,7 @@ mod tests {
     #[test]
     fn at_a_larger_scale_everything_is_drawn_at_the_real_resolution() {
         let (x, y, w, h) = picture_pixels(card_rect(0), (448.0, 224.0), 1.5);
-        assert_eq!((x, y, w, h), (33, 531, 336, 168));
+        assert_eq!((x, y, w, h), (33, 666, 336, 168));
     }
 
     /// The box around the pixels of `rect` (device pixels) that are nearer to `ink` than to `ground`.
@@ -384,7 +384,7 @@ mod tests {
                 let views = stack.views(1000);
                 let v = &views[0];
                 assert!(v.hovered);
-                assert_eq!(v.buttons.len(), 4);
+                assert_eq!(v.buttons.len(), 5);
                 let (w, h) = (
                     (f64::from(crate::thumb::layout::SURFACE_W) * scale).round() as usize,
                     (f64::from(crate::thumb::layout::SURFACE_H) * scale).round() as usize,
