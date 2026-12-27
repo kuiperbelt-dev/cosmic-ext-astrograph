@@ -19,8 +19,8 @@ see the [README](../README.md).
 ## Setting up the keys
 
 The first time the service starts, a notification asks whether to use Super+Shift+S and Print Screen. Click
-it: a selection opens with **Set up** and **Not now** above the toolbar. Closing the notification counts as Not
-now. After **Set up**, **Undo** takes the keys back. The switch **Super+Shift+S and Print Screen** under
+it: a selection opens with **Set up** and **Not now** above the toolbar. Closing the notification only puts the
+question off: it comes again at a later start, three times in all. After **Set up**, **Undo** takes the keys back. The switch **Super+Shift+S and Print Screen** under
 [Options](#options) does the same at any time.
 
 From a terminal:

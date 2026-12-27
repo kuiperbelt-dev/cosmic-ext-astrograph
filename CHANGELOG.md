@@ -23,6 +23,8 @@
 - In the markup window the **Redact** tool is now a button that says **Hide**, and **Save** is a button with its
   name. **Save as** and **Copy text** of the whole picture are in the menus.
 - In the markup window, hold Space and drag, or scroll, to move a zoomed picture. **Ctrl** and scroll zooms.
+- Closing the notification about the Print Screen keys no longer stops the question for good, and the notification
+  names all the keys it sets up.
 
 ## 0.2.3 (2026-12-26)
 

@@ -854,5 +854,8 @@ fn scrolling_moves_only_a_picture_that_does_not_fit() {
     let zoomed = s.view().to_picture(middle);
     s.scroll(-30.0, -20.0);
     let moved = s.view().to_picture(middle);
-    assert!(moved.x > zoomed.x && moved.y > zoomed.y, "{zoomed:?} {moved:?}");
+    assert!(
+        moved.x > zoomed.x && moved.y > zoomed.y,
+        "{zoomed:?} {moved:?}"
+    );
 }

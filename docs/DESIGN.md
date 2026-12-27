@@ -115,7 +115,7 @@ arrows, Enter and Space keep their selection meaning (Tab still picks the window
 changed size shows no region. **Other folder** ends the selection and opens the folder chooser. A switch in
 Options sets the keys up or gives them back. **First run**: until answered, a notification when the service starts (its click opens a selection, since COSMIC draws no
 buttons on it) and a line in the toolbar area when a selection opens ask whether to use Super+Shift+S and Print
-Screen. Both share `keys_offer_answered`, so the offer is made once; "Not now" never asks again. After "Set up" the line
+Screen. Both share `keys_offer_answered`, so the offer is made once; "Not now" never asks again, closing the card only puts it off. After "Set up" the line
 says "Keys set" with Undo and goes by itself; a taken key stays named until OK.
 
 With a timer the frozen picture is dropped, the countdown shows on the live screen, and the
