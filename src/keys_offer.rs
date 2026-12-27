@@ -20,7 +20,7 @@ pub const NO_OFFER: &str = "ASTROGRAPH_NO_KEYS_OFFER";
 
 const SUMMARY: &str = "Use Super+Shift+S and Print Screen for screenshots?";
 /// Names the other keys Set up takes, and what to do where the daemon draws no buttons.
-const BODY: &str = "Also with Shift or Alt and Print Screen. Click to choose.";
+const BODY: &str = "Also with Shift, Alt or Ctrl. Click to choose.";
 const DEFAULT: &str = "default";
 const SET_UP: &str = "set-up";
 const NOT_NOW: &str = "not-now";
@@ -60,7 +60,12 @@ pub fn due(settings: &Settings, set_up: bool) -> bool {
 
 /// Records that the offer was answered, in either place.
 pub fn mark_answered(settings_path: &Path) {
-    if let Err(e) = settings::update(settings_path, |s| s.keys_offer_answered = true) {
+    let answered = |s: &mut Settings| {
+        s.keys_offer_answered = true;
+        // Setting up now binds the Ctrl keys too, so there is nothing left to ask about them.
+        s.ctrl_keys_offer_answered = true;
+    };
+    if let Err(e) = settings::update(settings_path, answered) {
         crate::log!("settings were not saved: {:?}", e.kind());
     }
 }

@@ -414,7 +414,7 @@ fn keys_install_exits_1_when_a_key_is_taken_and_does_not_replace_it() {
     // The taken key keeps its owner; the free Print Screen keys are bound beside it.
     let after = fs::read_to_string(&custom).unwrap();
     assert!(after.starts_with(other.trim_end_matches("}\n")), "{after}");
-    assert!(!after.contains("astrograph region"), "{after}");
+    assert!(!after.contains("astrograph region\""), "{after}");
 }
 
 #[test]
@@ -472,4 +472,37 @@ fn a_file_name_that_is_not_utf8_gets_the_usage_text_not_a_panic() {
         "{}",
         text(&out.stderr)
     );
+}
+
+#[test]
+fn two_places_at_once_are_refused_and_one_is_taken() {
+    let env = Env::new();
+    for args in [
+        &["region", "--copy", "--save"][..],
+        &["desktop", "--other", "--copy"],
+        &["window", "--active", "--save", "--other"],
+    ] {
+        let out = env.run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert_eq!(
+            text(&out.stderr),
+            "cosmic-ext-astrograph: choose one of --other, --copy and --save\n"
+        );
+    }
+    for args in [
+        &["region", "--other"][..],
+        &["window", "--copy"],
+        &["window", "--active", "--save"],
+        &["screen", "--other"],
+        &["screen", "DP-1", "--save"],
+        &["desktop", "--save"],
+    ] {
+        let out = env
+            .command(args)
+            .env("ASTROGRAPH_NO_START", "1")
+            .output()
+            .unwrap();
+        // Taken as a request: there is only no service to send it to.
+        assert_eq!(out.status.code(), Some(3), "{args:?}");
+    }
 }

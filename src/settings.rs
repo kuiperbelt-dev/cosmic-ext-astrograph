@@ -84,6 +84,8 @@ impl RememberedRegion {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub save_to: SaveTo,
+    /// What "With Ctrl" says; `None` while never chosen (see [`crate::place::other_place`]).
+    pub ctrl_to: Option<SaveTo>,
     pub timer: Timer,
     pub show_pointer: bool,
     pub remember_selection: bool,
@@ -98,12 +100,15 @@ pub struct Settings {
     pub shutter_sound: bool,
     /// A picture has been taken: the selection no longer says how.
     pub picture_taken: bool,
+    /// Whether the question about adding the Ctrl keys to keys set up before them was answered.
+    pub ctrl_keys_offer_answered: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             save_to: SaveTo::default(),
+            ctrl_to: None,
             timer: Timer::default(),
             show_pointer: false,
             remember_selection: false,
@@ -114,6 +119,7 @@ impl Default for Settings {
             show_magnifier: false,
             shutter_sound: true,
             picture_taken: false,
+            ctrl_keys_offer_answered: false,
         }
     }
 }
@@ -203,6 +209,7 @@ impl Settings {
             };
         }
         read!(save_to);
+        read!(ctrl_to);
         read!(timer);
         read!(show_pointer);
         read!(remember_selection);
@@ -213,6 +220,7 @@ impl Settings {
         read!(show_magnifier);
         read!(shutter_sound);
         read!(picture_taken);
+        read!(ctrl_keys_offer_answered);
         (s, problems)
     }
 
@@ -393,6 +401,8 @@ mod tests {
             copy_to_clipboard: false,
             keys_offer_answered: true,
             picture_taken: true,
+            ctrl_to: Some(SaveTo::Desktop),
+            ctrl_keys_offer_answered: true,
             show_magnifier: true,
             shutter_sound: false,
         }

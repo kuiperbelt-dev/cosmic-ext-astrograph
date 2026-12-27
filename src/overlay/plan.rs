@@ -23,13 +23,15 @@ pub fn label_text(w: u32, h: u32) -> String {
 
 /// What is wanted beside the pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Show {
+pub struct Show<'a> {
     /// Whether the magnifier is wanted at all; without it the size label takes its place beside the pointer.
     pub magnifier: bool,
     /// False while the pointer is over another surface (a toolbar, say).
     pub pointer_inside: bool,
     /// Say how to select, for someone who has not taken a picture yet.
     pub hint: bool,
+    /// Where the picture will go, in a word or two.
+    pub to: Option<&'a str>,
 }
 
 /// What the line at the pointer says to someone who has not taken a picture yet.
@@ -44,7 +46,7 @@ pub fn plan(
     logical: (i32, i32),
     scale: f64,
     pixels: (u32, u32),
-    show: Show,
+    show: Show<'_>,
     label_size: impl Fn(&str) -> (i32, i32),
 ) -> Plan {
     let shown: Option<Rect> = match (&view.region, &view.window) {
@@ -72,6 +74,11 @@ pub fn plan(
         .flatten();
     let nothing_yet = here && shown.is_none() && !view.dragging && view.mode == Mode::Region;
     let text = size.or_else(|| (show.hint && nothing_yet).then(|| HINT.to_owned()));
+    let text = match (text, show.to.filter(|_| here)) {
+        (Some(text), Some(to)) => Some(format!("{text} \u{b7} {to}")),
+        (None, Some(to)) if nothing_yet => Some(to.to_owned()),
+        (text, _) => text,
+    };
     let label_logical = text.as_deref().map(&label_size);
     let placed = layout::place(
         view.pointer,
@@ -106,6 +113,7 @@ mod tests {
             window: None,
             size_px: size,
             dragging: region.is_some(),
+            ctrl: false,
         }
     }
 
@@ -124,6 +132,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -133,11 +142,45 @@ mod tests {
     }
 
     #[test]
+    fn the_line_at_the_pointer_says_where_the_picture_goes() {
+        let said = |v: &View, hint| {
+            let show = Show {
+                magnifier: false,
+                pointer_inside: true,
+                hint,
+                to: Some("Desktop"),
+            };
+            let p = plan(v, 0, (1000, 600), 1.0, (1000, 600), show, FIXED);
+            p.label.map(|(_, text)| text)
+        };
+        let at = Point::new(300.0, 200.0);
+        let idle = view(Mode::Region, at, None, None);
+        assert_eq!(said(&idle, false).as_deref(), Some("Desktop"));
+        assert_eq!(
+            said(&idle, true).as_deref(),
+            Some("Drag to select \u{b7} Desktop")
+        );
+        let drawn = view(
+            Mode::Region,
+            at,
+            Some((0, Rect::new(10.0, 10.0, 40.0, 30.0))),
+            Some((40, 30)),
+        );
+        assert_eq!(
+            said(&drawn, false).as_deref(),
+            Some("40 \u{d7} 30 \u{b7} Desktop")
+        );
+        let over_nothing = view(Mode::Window, at, None, None);
+        assert_eq!(said(&over_nothing, false), None);
+    }
+
+    #[test]
     fn the_hint_stands_at_the_pointer_until_there_is_a_selection() {
         let show = |hint| Show {
             magnifier: false,
             pointer_inside: true,
             hint,
+            to: None,
         };
         let at = Point::new(300.0, 200.0);
         let said = |v: &View, hint| {
@@ -176,6 +219,7 @@ mod tests {
                 magnifier: false,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -195,6 +239,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -215,6 +260,7 @@ mod tests {
                 magnifier: false,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -240,6 +286,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -265,6 +312,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -280,6 +328,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -309,6 +358,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -339,6 +389,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -354,6 +405,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: true,
                 hint: false,
+                to: None,
             },
             FIXED,
         );
@@ -379,6 +431,7 @@ mod tests {
                 magnifier: true,
                 pointer_inside: false,
                 hint: false,
+                to: None,
             },
             FIXED,
         );

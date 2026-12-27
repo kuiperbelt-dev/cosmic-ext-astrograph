@@ -56,7 +56,19 @@ the pointer.
 **Without the selection.** Shift+Print Screen takes all screens in one picture, arranged as they are. Alt+Print
 Screen takes the focused window.
 
-**Copy without saving.** Hold Ctrl when you let go or click.
+**The other place.** The usual key sends a picture where **Save to** says. The same key with Ctrl sends it where
+**With Ctrl** says, and so does holding Ctrl when you let go or click. The line at the pointer names the place.
+
+| Keys | Takes |
+|---|---|
+| Ctrl+Print Screen, Ctrl+Super+Shift+S | The selection |
+| Ctrl+Shift+Print Screen | All screens |
+| Ctrl+Alt+Print Screen | The focused window |
+
+With `--mac`, Ctrl+Super+Shift+3, 4 and 5 too. If your keys were set up before there were Ctrl keys, the next
+selection asks once whether to add them.
+
+In a selection opened this way, holding Ctrl goes back to **Save to**.
 
 **With a timer.** Choose 5 s or 10 s under Options, then select. A countdown shows on the live screen and the
 picture is taken at zero. Click the countdown or press the shortcut again to stop it.
@@ -71,6 +83,7 @@ Click **Options** or press O.
 ![The Options panel](images/options.png)
 
 - **Save to**: Pictures/Screenshots, Desktop, Clipboard only, or another folder.
+- **With Ctrl**: the same four places. Clipboard only at first; Pictures/Screenshots if **Save to** is Clipboard only.
 - **Timer**: none, 5 s or 10 s.
 - **Show pointer**: include the pointer in the picture.
 - **Remember last selection**: draw the last region again, so Enter takes it.
@@ -158,7 +171,7 @@ Text under a redaction is not read. Reading happens on your machine. A large pic
 | Space | Switch between region and window |
 | Space while dragging | Move the region |
 | Shift, Alt while dragging | Lock a direction, size from the center |
-| Ctrl on release or click | Copy only, save no file |
+| Ctrl on release or click | The other place (**With Ctrl**) |
 | Arrows, Shift+arrows | Nudge a drawn region by 1 or 10 pixels |
 | Enter | Take the whole screen, or the drawn region |
 | Tab | In window mode, the next window under the pointer |
@@ -195,15 +208,16 @@ Ctrl+A selects all and Ctrl+V pastes. Tab does nothing until you finish.
 cosmic-ext-astrograph region            open the selection; again to close it
 cosmic-ext-astrograph window            open it in window mode
 cosmic-ext-astrograph screen [NAME]     take a whole screen
-cosmic-ext-astrograph desktop [--copy]  all screens in one picture
-cosmic-ext-astrograph window --active [--copy]   the focused window
+cosmic-ext-astrograph desktop           all screens in one picture
+cosmic-ext-astrograph window --active   the focused window
 cosmic-ext-astrograph edit FILE         mark up a picture
 cosmic-ext-astrograph cancel | status | quit
 cosmic-ext-astrograph serve             run the service
 cosmic-ext-astrograph keys install [--replace] [--mac] | remove | status
 ```
 
-`--copy` copies to the clipboard and saves no file. Commands that take a picture start the service when none
+The commands that take a picture accept one of `--other` (the **With Ctrl** place), `--copy` (the clipboard only,
+no file) or `--save` (into a folder even if **Save to** is Clipboard only). Commands that take a picture start the service when none
 is running.
 
 ## Troubleshooting

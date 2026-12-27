@@ -2,6 +2,7 @@
 
 use super::tests::*;
 use super::*;
+use crate::place::Place;
 use crate::settings::Settings;
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ fn two_screens() -> Setup {
 #[test]
 fn the_desktop_is_every_screen_in_one_picture_arranged_as_the_screens_are() {
     let r = rig(two_screens());
-    let reply = r.service.handle(Request::Desktop { copy: false });
+    let reply = r.service.handle(Request::Desktop(Place::Usual));
     assert_eq!(reply, Reply::Ok(format!("saved {SHOT} and copied")));
     let (w, h, color, pixels) = decode(&r.file(SHOT));
     assert_eq!((w, h, color), (6, 2, png::ColorType::Rgb));
@@ -38,7 +39,7 @@ fn what_no_screen_covers_is_transparent() {
     let mut setup = two_screens();
     setup.origins = vec![(0.0, 0.0), (4.0, 1.0)];
     let r = rig(setup);
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     let (w, h, color, pixels) = decode(&r.file(SHOT));
     assert_eq!((w, h, color), (6, 3, png::ColorType::Rgba));
     let at = |x: usize, y: usize| pixels[(y * 6 + x) * 4..][..4].to_vec();
@@ -57,7 +58,7 @@ fn a_screen_with_a_smaller_scale_is_enlarged_so_sizes_match_what_the_user_sees()
         origins: vec![(0.0, 0.0), (4.0, 0.0)],
         ..Setup::default()
     });
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     let (w, h, color, pixels) = decode(&r.file(SHOT));
     // The largest scale is 2.5: A becomes 10x10, B stays 10x5 at x = 10.
     assert_eq!((w, h, color), (20, 10, png::ColorType::Rgba));
@@ -71,7 +72,7 @@ fn a_screen_with_a_smaller_scale_is_enlarged_so_sizes_match_what_the_user_sees()
 #[test]
 fn one_screen_is_the_same_picture_as_screen() {
     let r = rig(Setup::default());
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     let (w, h, color, pixels) = decode(&r.file(SHOT));
     assert_eq!((w, h, color), (6, 4, png::ColorType::Rgb));
     assert_eq!(pixels, expected_rgb(0, 0, 6, 4));
@@ -80,7 +81,7 @@ fn one_screen_is_the_same_picture_as_screen() {
 #[test]
 fn copy_puts_the_desktop_on_the_clipboard_and_saves_no_file() {
     let r = rig(two_screens());
-    let reply = r.service.handle(Request::Desktop { copy: true });
+    let reply = r.service.handle(Request::Desktop(Place::Copy));
     assert_eq!(reply, Reply::Ok("copied".into()));
     assert!(r.shots().is_empty());
     assert_eq!(r.copies().len(), 1);
@@ -91,7 +92,7 @@ fn the_thumbnail_goes_on_the_screen_with_the_focused_window() {
     let mut setup = two_screens();
     setup.active = Some("B");
     let r = rig(setup);
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     let seen = r.events.lock().unwrap().clone();
     assert!(
         seen.contains(&format!("add {SHOT} B 1 2x2")),
@@ -110,7 +111,7 @@ fn the_pointer_setting_is_passed_on_and_the_timer_is_not_waited_for() {
         ..Setup::default()
     });
     let begun = Instant::now();
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     assert!(begun.elapsed() < Duration::from_secs(5));
     assert_eq!(*r.pointer_asked.lock().unwrap(), vec![true]);
 }
@@ -122,7 +123,7 @@ fn a_failed_capture_saves_nothing_and_says_so() {
         ..two_screens()
     });
     assert!(matches!(
-        r.service.handle(Request::Desktop { copy: false }),
+        r.service.handle(Request::Desktop(Place::Usual)),
         Reply::Error(_)
     ));
     assert!(r.shots().is_empty());
@@ -132,8 +133,8 @@ fn a_failed_capture_saves_nothing_and_says_so() {
 #[test]
 fn a_key_pressed_twice_quickly_takes_one_picture() {
     let r = rig(Setup::default());
-    r.service.handle(Request::Desktop { copy: false });
-    let second = r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
+    let second = r.service.handle(Request::Desktop(Place::Usual));
     assert!(matches!(second, Reply::Ok(t) if t.starts_with("ignored")));
     assert_eq!(r.shots(), vec![SHOT]);
 }
@@ -143,7 +144,7 @@ fn a_key_held_down_takes_one_picture_however_long() {
     let r = rig(Setup::default());
     // A repeat every 100 ms for 1.5 s: each is within the gap of the one before.
     for _ in 0..15 {
-        r.service.handle(Request::Desktop { copy: false });
+        r.service.handle(Request::Desktop(Place::Usual));
         std::thread::sleep(Duration::from_millis(100));
     }
     assert_eq!(r.shots(), vec![SHOT]);
@@ -152,9 +153,9 @@ fn a_key_held_down_takes_one_picture_however_long() {
 #[test]
 fn a_press_after_the_gap_takes_another_picture() {
     let r = rig(Setup::default());
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     std::thread::sleep(PAST_SAME_PRESS);
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     assert_eq!(r.shots().len(), 2);
 }
 
@@ -164,8 +165,8 @@ fn the_desktop_and_the_window_key_share_one_gap() {
         window_on: Some("DP-1"),
         ..Setup::default()
     });
-    r.service.handle(Request::Desktop { copy: false });
-    let reply = r.service.handle(Request::ActiveWindow { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
+    let reply = r.service.handle(Request::ActiveWindow(Place::Usual));
     assert!(matches!(reply, Reply::Ok(t) if t.starts_with("ignored")));
     assert_eq!(r.shots().len(), 1);
 }
@@ -176,7 +177,7 @@ fn the_active_window_is_saved_with_transparent_corners() {
         window_on: Some("DP-1"),
         ..Setup::default()
     });
-    let reply = r.service.handle(Request::ActiveWindow { copy: false });
+    let reply = r.service.handle(Request::ActiveWindow(Place::Usual));
     assert_eq!(reply, Reply::Ok(format!("saved {SHOT} and copied")));
     let (w, h, color, pixels) = decode(&r.file(SHOT));
     assert_eq!((w, h, color), (2, 2, png::ColorType::Rgba));
@@ -198,7 +199,7 @@ fn copy_puts_the_window_on_the_clipboard_and_saves_no_file() {
         window_on: Some("DP-1"),
         ..Setup::default()
     });
-    let reply = r.service.handle(Request::ActiveWindow { copy: true });
+    let reply = r.service.handle(Request::ActiveWindow(Place::Copy));
     assert_eq!(reply, Reply::Ok("copied".into()));
     assert!(r.shots().is_empty());
     assert_eq!(r.copies().len(), 1);
@@ -207,7 +208,7 @@ fn copy_puts_the_window_on_the_clipboard_and_saves_no_file() {
 #[test]
 fn with_no_focused_window_nothing_is_saved_and_a_notification_says_so() {
     let r = rig(Setup::default());
-    let reply = r.service.handle(Request::ActiveWindow { copy: false });
+    let reply = r.service.handle(Request::ActiveWindow(Place::Usual));
     assert_eq!(reply, Reply::Error("no window has the focus".into()));
     assert!(r.shots().is_empty());
     assert!(r.copies().is_empty());
@@ -226,7 +227,7 @@ fn a_desktop_with_one_screen_failing_saves_nothing() {
         failing: Some("B"),
         ..two_screens()
     });
-    let reply = r.service.handle(Request::Desktop { copy: false });
+    let reply = r.service.handle(Request::Desktop(Place::Usual));
     assert!(matches!(reply, Reply::Error(_)), "{reply:?}");
     assert!(
         r.shots().is_empty(),
@@ -241,9 +242,9 @@ fn a_press_just_after_a_slow_capture_is_the_same_press() {
         slow: Duration::from_millis(700),
         ..Setup::default()
     });
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     // The key was held through the capture: the next repeat comes right after it.
-    let second = r.service.handle(Request::Desktop { copy: false });
+    let second = r.service.handle(Request::Desktop(Place::Usual));
     assert!(matches!(second, Reply::Ok(t) if t.starts_with("ignored")));
     assert_eq!(r.shots().len(), 1);
 }

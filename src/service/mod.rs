@@ -24,6 +24,7 @@ use crate::clipboard::ClipboardSink;
 use crate::geometry::PixelRect;
 use crate::naming::Dirs;
 use crate::notify::Notifier;
+use crate::place::Place;
 use crate::save::Pixels;
 use crate::select::{Mode, Outcome};
 use crate::settings::{RememberedRegion, Settings, settings_path};
@@ -92,13 +93,14 @@ impl Phase {
 enum Job {
     Screen {
         name: Option<String>,
+        place: Place,
         reply: SyncSender<Reply>,
     },
-    Select(Mode),
+    Select(Mode, Place),
     /// A capture of the desktop or the focused window, which happens at once.
     Quick {
         what: quick::What,
-        copy: bool,
+        place: Place,
         reply: SyncSender<Reply>,
     },
 }
@@ -194,40 +196,42 @@ impl Service {
                 Phase::Idle => {}
             }
             match request {
-                Request::Region | Request::Window => {
+                Request::Region(place) | Request::Window(place) => {
                     if self.shared.selector.is_none() {
                         return Reply::Error("not available in this build".into());
                     }
                     *phase = Phase::Selecting;
-                    let mode = if request == Request::Region {
+                    let mode = if matches!(request, Request::Region(_)) {
                         Mode::Region
                     } else {
                         Mode::Window
                     };
-                    let _ = self.jobs.send(Job::Select(mode));
+                    let _ = self.jobs.send(Job::Select(mode, place));
                     return Reply::Ok("selecting".into());
                 }
-                Request::Screen(name) => {
+                Request::Screen(name, place) => {
                     *phase = Phase::Working;
                     let (reply, wait) = mpsc::sync_channel(1);
-                    if self.jobs.send(Job::Screen { name, reply }).is_err() {
+                    let job = Job::Screen { name, place, reply };
+                    if self.jobs.send(job).is_err() {
                         *phase = Phase::Idle;
                         return Reply::Error("the service is shutting down".into());
                     }
                     wait
                 }
-                Request::Desktop { .. } | Request::ActiveWindow { .. } if too_soon => {
+                Request::Desktop(_) | Request::ActiveWindow(_) if too_soon => {
                     return Reply::Ok("ignored, pressed again too soon".into());
                 }
-                Request::Desktop { copy } | Request::ActiveWindow { copy } => {
-                    let what = if matches!(request, Request::Desktop { .. }) {
+                Request::Desktop(place) | Request::ActiveWindow(place) => {
+                    let what = if matches!(request, Request::Desktop(_)) {
                         quick::What::Desktop
                     } else {
                         quick::What::ActiveWindow
                     };
                     *phase = Phase::Working;
                     let (reply, wait) = mpsc::sync_channel(1);
-                    if self.jobs.send(Job::Quick { what, copy, reply }).is_err() {
+                    let job = Job::Quick { what, place, reply };
+                    if self.jobs.send(job).is_err() {
                         *phase = Phase::Idle;
                         return Reply::Error("the service is shutting down".into());
                     }
@@ -430,24 +434,24 @@ impl Worker {
         for job in queue {
             let reply = match &job {
                 Job::Screen { reply, .. } | Job::Quick { reply, .. } => Some(reply.clone()),
-                Job::Select(_) => None,
+                Job::Select(..) => None,
             };
             // The thumbnails of earlier pictures must not be in this one.
             self.deps.thumbs.hide();
             // A panic costs the job, not the service: the phase is freed and the client gets an answer.
             let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
-                Job::Screen { name, reply } => {
-                    let answer = self.screen(name.as_deref());
+                Job::Screen { name, place, reply } => {
+                    let answer = self.screen(name.as_deref(), place);
                     *self.shared.phase.lock().unwrap() = Phase::Idle;
                     let _ = reply.send(answer);
                 }
-                Job::Quick { what, copy, reply } => {
-                    let answer = self.quick(what, copy);
+                Job::Quick { what, place, reply } => {
+                    let answer = self.quick(what, place);
                     *self.shared.phase.lock().unwrap() = Phase::Idle;
                     let _ = reply.send(answer);
                 }
-                Job::Select(mode) => {
-                    self.select(mode);
+                Job::Select(mode, place) => {
+                    self.select(mode, place);
                     *self.shared.phase.lock().unwrap() = Phase::Idle;
                 }
             }));
@@ -476,7 +480,7 @@ impl Worker {
         loaded.settings
     }
 
-    fn screen(&mut self, name: Option<&str>) -> Reply {
+    fn screen(&mut self, name: Option<&str>, place: Place) -> Reply {
         let begun = Instant::now();
         let settings = self.settings();
         let results = match self.deps.screens.screens(settings.show_pointer) {
@@ -511,6 +515,7 @@ impl Worker {
         let reply = self.finish(
             (&image).into(),
             rect,
+            place,
             false,
             &settings,
             Some((&screen).into()),
@@ -525,11 +530,11 @@ impl Worker {
         reply
     }
 
-    fn select(&mut self, mode: Mode) {
+    fn select(&mut self, mode: Mode, place: Place) {
         let begun = Instant::now();
         let settings = self.settings();
         let selector = self.shared.selector.clone().expect("checked at admission");
-        let result = selector.select(mode, &settings);
+        let result = selector.select(mode, place, &settings);
         // From here on `abort` must not reach the next selection.
         *self.shared.phase.lock().unwrap() = Phase::Working;
         let selected = match result {
@@ -549,7 +554,7 @@ impl Worker {
         };
         // The toolbar may have changed the options while the selection was open.
         let settings = self.settings();
-        let reply = self.after_selection(selected, &settings);
+        let reply = self.after_selection(selected, place, &settings);
         if let Some(Reply::Error(e)) = reply {
             crate::log!("selection result not delivered: {e}");
         }
@@ -557,13 +562,18 @@ impl Worker {
     }
 
     /// Crops and delivers what the selection chose. `None` for a cancel.
-    fn after_selection(&mut self, selected: Selected, settings: &Settings) -> Option<Reply> {
+    fn after_selection(
+        &mut self,
+        selected: Selected,
+        place: Place,
+        settings: &Settings,
+    ) -> Option<Reply> {
         let Selected {
             outcome,
             screens,
             window,
         } = selected;
-        let copy_only = outcome.copy_only();
+        let ctrl = outcome.ctrl();
         let has_picture = match &outcome {
             Outcome::Cancel => false,
             Outcome::Region { screen, .. } | Outcome::Screen { screen, .. } => {
@@ -582,7 +592,7 @@ impl Worker {
             Outcome::Region {
                 screen,
                 rect,
-                copy_only,
+                ctrl: _,
             } => {
                 let Some(s) = screens.get(screen) else {
                     return Some(self.not_delivered("the selected screen has no picture"));
@@ -593,19 +603,19 @@ impl Worker {
                 Some(match to_rgb(&s.picture) {
                     Ok(image) => {
                         let px = region_pixels(s, &rect, (image.width, image.height));
-                        self.finish((&image).into(), px, copy_only, settings, Some(s.into()))
+                        self.finish((&image).into(), px, place, ctrl, settings, Some(s.into()))
                     }
                     Err(e) => self.capture_failed(&e),
                 })
             }
-            Outcome::Screen { screen, copy_only } => {
+            Outcome::Screen { screen, .. } => {
                 let Some(s) = screens.get(screen) else {
                     return Some(self.not_delivered("the selected screen has no picture"));
                 };
                 Some(match to_rgb(&s.picture) {
                     Ok(image) => {
                         let px = PixelRect::new(0, 0, image.width, image.height);
-                        self.finish((&image).into(), px, copy_only, settings, Some(s.into()))
+                        self.finish((&image).into(), px, place, ctrl, settings, Some(s.into()))
                     }
                     Err(e) => self.capture_failed(&e),
                 })
@@ -616,7 +626,8 @@ impl Worker {
                 };
                 Some(self.window(
                     &picture,
-                    copy_only,
+                    place,
+                    ctrl,
                     settings,
                     screens.get(screen).map(Into::into),
                 ))
@@ -642,7 +653,8 @@ impl Worker {
     fn window(
         &mut self,
         picture: &Picture,
-        copy_only: bool,
+        place: Place,
+        ctrl: bool,
         settings: &Settings,
         on: Option<OnScreen>,
     ) -> Reply {
@@ -654,7 +666,7 @@ impl Worker {
         match image {
             Ok(image) => {
                 let px = PixelRect::new(0, 0, image.width, image.height);
-                self.finish((&image).into(), px, copy_only, settings, on)
+                self.finish((&image).into(), px, place, ctrl, settings, on)
             }
             Err(e) => self.capture_failed(&e),
         }
@@ -690,11 +702,13 @@ impl Worker {
         &mut self,
         pixels: Pixels,
         rect: PixelRect,
-        copy_only: bool,
+        place: Place,
+        ctrl: bool,
         settings: &Settings,
         on: Option<OnScreen>,
     ) -> Reply {
-        let plan: Plan = deliver::plan(settings, &self.deps.dirs, copy_only);
+        let to = place.target(&settings.save_to, settings.ctrl_to.as_ref(), ctrl);
+        let plan: Plan = deliver::plan(settings, &self.deps.dirs, &to);
         let time = (self.deps.clock)();
         let Delivered {
             file,

@@ -261,8 +261,14 @@ pub struct Screen {
     pub bar_behind: bool,
 }
 
-/// The largest label the ring has room for.
-const WIDEST_LABEL: &str = "99999 \u{d7} 99999";
+/// The largest size label.
+const WIDEST_SIZE: &str = "99999 \u{d7} 99999";
+
+/// The widest lines the label ring has room for: a size or the hint, then where the picture goes.
+fn widest_labels() -> [String; 2] {
+    let name = "W".repeat(crate::place::NAME_CHARS);
+    [WIDEST_SIZE, super::plan::HINT].map(|first| format!("{first} \u{b7} {name}"))
+}
 
 impl Screen {
     /// Gives a pending surface its picture. Nothing is sent to the screen until the
@@ -310,7 +316,8 @@ impl Screen {
                 let s = text.label_size(t, scale);
                 (s.real.0 * s.real.1 * 4) as usize
             };
-            bytes(WIDEST_LABEL).max(bytes(super::plan::HINT))
+            let [size, hint] = widest_labels();
+            bytes(&size).max(bytes(&hint))
         };
         let parent = pending.surface.clone();
         let dim = subs::<4>(state, qh, &parent)?;

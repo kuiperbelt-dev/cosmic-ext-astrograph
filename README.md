@@ -48,6 +48,7 @@ terminal, `cosmic-ext-astrograph keys install` and `keys remove` do the same; re
 | Super + Shift + S, or Print Screen | Open the selection |
 | Shift + Print Screen | Take all screens at once |
 | Alt + Print Screen | Take the focused window at once |
+| Ctrl with any of these | Send it to the other place (**With Ctrl** under Options) |
 
 While selecting, press `?` or F1 for the list of keys. In the markup window, press Ctrl+? or F1.
 Both lists are in the [manual](docs/MANUAL.md#keyboard-reference).

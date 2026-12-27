@@ -22,7 +22,7 @@
       <li>Drag a region, or press Space to pick a window, over a frozen picture of the screen</li>
       <li>Pictures are saved as PNG files and copied to the clipboard</li>
       <li>A toolbar sets a 5 or 10 second timer, the save folder, and whether the pointer is shown</li>
-      <li>Hold Ctrl on release to copy without saving a file</li>
+      <li>Ctrl with a key sends the picture to a second place, such as the clipboard alone</li>
       <li>A thumbnail to copy, drag into another app, pin or delete</li>
       <li>A markup window: arrows, boxes, text, numbered steps, redaction and crop</li>
       <li>Copies the text in a picture, read on your machine with Tesseract</li>
@@ -83,6 +83,8 @@
     <release version="0.2.4" date="2026-12-27">
       <description>
         <ul>
+          <li>Ctrl with a key sends the picture to the other place, chosen under With Ctrl in Options</li>
+          <li>The line at the pointer says where the picture will go</li>
           <li>In the markup window, Keyboard shortcuts and About open beside the picture when the window is wide enough</li>
           <li>Quit (Ctrl+Q) ends the File menu, and Ctrl+W still closes the window</li>
           <li>The color dots follow the desktop's Square style</li>

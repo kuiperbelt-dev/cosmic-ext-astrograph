@@ -1,7 +1,7 @@
 //! The control protocol: one request line, one reply line, then the connection closes.
 //!
-//! Requests: `region`, `window`, `screen`, `screen NAME`, `desktop [copy]`, `window active [copy]`, `cancel`, `status`,
-//! `version`, `quit`, `hold SIZE`. Replies start with `ok` or `error` followed by a plain sentence. `hold SIZE` is
+//! Requests: `region`, `window`, `screen [NAME]`, `desktop`, `window active`, `cancel`, `status`, `version`, `quit`,
+//! `hold SIZE`. The five captures may end in `other`, `copy` or `save` (see [`Place`]). Replies start with `ok` or `error` followed by a plain sentence. `hold SIZE` is
 //! followed, after its newline, by SIZE bytes of PNG that the service puts on the clipboard and keeps there. A request
 //! line is at most [`MAX_LINE`] bytes and must arrive within
 //! [`READ_TIME`] in total, however slowly it is sent.
@@ -9,6 +9,8 @@
 use std::io::{self, Read};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
+
+use crate::place::Place;
 
 pub const MAX_LINE: usize = 256;
 pub const READ_TIME: Duration = Duration::from_secs(2);
@@ -22,18 +24,14 @@ pub const HOLD_READ_TIME: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    Region,
-    Window,
+    Region(Place),
+    Window(Place),
     /// The named screen, or the default one.
-    Screen(Option<String>),
-    /// Every screen in one picture, taken at once. `copy` copies without saving.
-    Desktop {
-        copy: bool,
-    },
+    Screen(Option<String>, Place),
+    /// Every screen in one picture, taken at once.
+    Desktop(Place),
     /// The window that has the focus, taken at once.
-    ActiveWindow {
-        copy: bool,
-    },
+    ActiveWindow(Place),
     Cancel,
     Status,
     /// The version of the program the service runs.
@@ -85,51 +83,59 @@ pub fn parse(line: &str) -> Result<Request, ParseError> {
             Err(ParseError::ExtraWords)
         }
     };
-    // `desktop [copy]` and `window active [copy]`.
-    let copy_flag = |rest: &[&str]| match rest {
-        [] => Ok(false),
-        ["copy"] => Ok(true),
-        [_] => Err(ParseError::Unknown),
+    let place = |rest: &[&str]| match rest {
+        [] => Ok(Place::Usual),
+        [word] => Place::from_word(word).ok_or(ParseError::Unknown),
         _ => Err(ParseError::ExtraWords),
     };
+    // Words after `region` and `window` that are no place are too many.
+    let plain_place = |rest: &[&str]| place(rest).map_err(|_| ParseError::ExtraWords);
     match *verb {
-        "region" => no_arg(Request::Region),
+        "region" => Ok(Request::Region(plain_place(rest)?)),
         "window" => match rest {
-            ["active", tail @ ..] => Ok(Request::ActiveWindow {
-                copy: copy_flag(tail)?,
-            }),
-            _ => no_arg(Request::Window),
+            ["active", tail @ ..] => Ok(Request::ActiveWindow(place(tail)?)),
+            _ => Ok(Request::Window(plain_place(rest)?)),
         },
-        "desktop" => Ok(Request::Desktop {
-            copy: copy_flag(rest)?,
-        }),
+        "desktop" => Ok(Request::Desktop(place(rest)?)),
         "cancel" => no_arg(Request::Cancel),
         "status" => no_arg(Request::Status),
         "version" => no_arg(Request::Version),
         "quit" => no_arg(Request::Quit),
         "hold" => hold_size(rest).map(Request::Hold),
         "holdtext" => hold_size(rest).map(Request::HoldText),
-        "screen" => match rest {
-            [] => Ok(Request::Screen(None)),
-            [n] if valid_name(n) => Ok(Request::Screen(Some((*n).to_owned()))),
-            [_] => Err(ParseError::BadName),
-            _ => Err(ParseError::ExtraWords),
-        },
+        "screen" => {
+            // The last word is the place when it is one; no screen is called by these words.
+            let (rest, at) = match rest.split_last() {
+                Some((last, head)) => match Place::from_word(last) {
+                    Some(at) => (head, at),
+                    None => (rest, Place::Usual),
+                },
+                None => (rest, Place::Usual),
+            };
+            match rest {
+                [] => Ok(Request::Screen(None, at)),
+                [n] if valid_name(n) => Ok(Request::Screen(Some((*n).to_owned()), at)),
+                [_] => Err(ParseError::BadName),
+                _ => Err(ParseError::ExtraWords),
+            }
+        }
         _ => Err(ParseError::Unknown),
     }
 }
 
 impl Request {
     pub fn to_line(&self) -> String {
+        let placed = |verb: String, place: &Place| match place.word() {
+            Some(word) => format!("{verb} {word}\n"),
+            None => format!("{verb}\n"),
+        };
         match self {
-            Request::Region => "region\n".into(),
-            Request::Window => "window\n".into(),
-            Request::Screen(None) => "screen\n".into(),
-            Request::Screen(Some(n)) => format!("screen {n}\n"),
-            Request::Desktop { copy: false } => "desktop\n".into(),
-            Request::Desktop { copy: true } => "desktop copy\n".into(),
-            Request::ActiveWindow { copy: false } => "window active\n".into(),
-            Request::ActiveWindow { copy: true } => "window active copy\n".into(),
+            Request::Region(p) => placed("region".into(), p),
+            Request::Window(p) => placed("window".into(), p),
+            Request::Screen(None, p) => placed("screen".into(), p),
+            Request::Screen(Some(n), p) => placed(format!("screen {n}"), p),
+            Request::Desktop(p) => placed("desktop".into(), p),
+            Request::ActiveWindow(p) => placed("window active".into(), p),
             Request::Cancel => "cancel\n".into(),
             Request::Status => "status\n".into(),
             Request::Version => "version\n".into(),
@@ -281,12 +287,12 @@ mod tests {
 
     #[test]
     fn each_verb_parses() {
-        assert_eq!(parse("region"), Ok(Request::Region));
-        assert_eq!(parse("window\r"), Ok(Request::Window));
-        assert_eq!(parse("screen"), Ok(Request::Screen(None)));
+        assert_eq!(parse("region"), Ok(Request::Region(Place::Usual)));
+        assert_eq!(parse("window\r"), Ok(Request::Window(Place::Usual)));
+        assert_eq!(parse("screen"), Ok(Request::Screen(None, Place::Usual)));
         assert_eq!(
             parse("screen DP-1"),
-            Ok(Request::Screen(Some("DP-1".into())))
+            Ok(Request::Screen(Some("DP-1".into()), Place::Usual))
         );
         assert_eq!(parse("  cancel  "), Ok(Request::Cancel));
         assert_eq!(parse("status"), Ok(Request::Status));
@@ -318,20 +324,26 @@ mod tests {
     }
 
     #[test]
-    fn the_one_key_captures_parse_with_and_without_copy() {
-        assert_eq!(parse("desktop"), Ok(Request::Desktop { copy: false }));
-        assert_eq!(parse("desktop copy"), Ok(Request::Desktop { copy: true }));
+    fn every_capture_takes_one_place_word() {
+        use Place::{Copy, Other, Save, Usual};
+        assert_eq!(parse("region other"), Ok(Request::Region(Other)));
+        assert_eq!(parse("window save"), Ok(Request::Window(Save)));
+        assert_eq!(parse("desktop"), Ok(Request::Desktop(Usual)));
+        assert_eq!(parse("desktop copy"), Ok(Request::Desktop(Copy)));
+        assert_eq!(parse("window active"), Ok(Request::ActiveWindow(Usual)));
         assert_eq!(
-            parse("window active"),
-            Ok(Request::ActiveWindow { copy: false })
+            parse("window active other"),
+            Ok(Request::ActiveWindow(Other))
         );
+        assert_eq!(parse("screen save"), Ok(Request::Screen(None, Save)));
         assert_eq!(
-            parse("window active copy"),
-            Ok(Request::ActiveWindow { copy: true })
+            parse("screen DP-1 copy"),
+            Ok(Request::Screen(Some("DP-1".into()), Copy))
         );
         assert_eq!(parse("desktop paste"), Err(ParseError::Unknown));
-        assert_eq!(parse("desktop copy x"), Err(ParseError::ExtraWords));
+        assert_eq!(parse("desktop copy save"), Err(ParseError::ExtraWords));
         assert_eq!(parse("window active copy x"), Err(ParseError::ExtraWords));
+        assert_eq!(parse("region copy save"), Err(ParseError::ExtraWords));
         assert_eq!(parse("window now"), Err(ParseError::ExtraWords));
     }
 
@@ -351,21 +363,21 @@ mod tests {
         );
         assert_eq!(
             parse(&format!("screen {}", "x".repeat(64))),
-            Ok(Request::Screen(Some("x".repeat(64))))
+            Ok(Request::Screen(Some("x".repeat(64)), Place::Usual))
         );
     }
 
     #[test]
     fn requests_round_trip_through_their_line() {
         for r in [
-            Request::Region,
-            Request::Window,
-            Request::Screen(None),
-            Request::Screen(Some("eDP-1".into())),
-            Request::Desktop { copy: false },
-            Request::Desktop { copy: true },
-            Request::ActiveWindow { copy: false },
-            Request::ActiveWindow { copy: true },
+            Request::Region(Place::Usual),
+            Request::Window(Place::Other),
+            Request::Screen(None, Place::Copy),
+            Request::Screen(Some("eDP-1".into()), Place::Save),
+            Request::Desktop(Place::Usual),
+            Request::Desktop(Place::Other),
+            Request::ActiveWindow(Place::Usual),
+            Request::ActiveWindow(Place::Save),
             Request::Version,
             Request::Cancel,
             Request::Status,

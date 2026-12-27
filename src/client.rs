@@ -33,11 +33,11 @@ pub enum Outcome {
 fn wants_service(request: &Request) -> bool {
     matches!(
         request,
-        Request::Region
-            | Request::Window
-            | Request::Screen(_)
-            | Request::Desktop { .. }
-            | Request::ActiveWindow { .. }
+        Request::Region(_)
+            | Request::Window(_)
+            | Request::Screen(..)
+            | Request::Desktop(_)
+            | Request::ActiveWindow(_)
     )
 }
 
@@ -191,9 +191,9 @@ pub fn run(request: Request) -> i32 {
                 && matches!(
                     request,
                     Request::Status
-                        | Request::Screen(_)
-                        | Request::Desktop { .. }
-                        | Request::ActiveWindow { .. }
+                        | Request::Screen(..)
+                        | Request::Desktop(_)
+                        | Request::ActiveWindow(_)
                 )
             {
                 answer!("{t}");

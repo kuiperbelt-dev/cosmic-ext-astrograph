@@ -20,6 +20,7 @@ pub mod notify;
 pub mod ocr;
 pub mod overlay;
 pub mod pin;
+pub mod place;
 pub mod portal;
 pub mod reveal;
 pub mod save;

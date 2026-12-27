@@ -13,6 +13,7 @@ fn small(s: &str) -> i32 {
 fn options() -> Options {
     Options {
         save_to: SaveTo::Screenshots,
+        ctrl_to: None,
         timer: Timer::None,
         show_pointer: false,
         remember: false,
@@ -147,17 +148,17 @@ fn the_panel_and_the_first_run_line_stack_above_the_bar_inside_the_screen() {
 
 #[test]
 fn on_a_screen_too_short_for_both_the_first_run_line_steps_aside_while_the_panel_is_open() {
-    // 636 high: the bar is at 532, the line at 440..524, so a 520 high panel does not fit above the line.
-    let mut t = bar_on((1000, 636), true);
+    // 672 high: the bar is at 568, the line at 476..560, so a 556 high panel does not fit above the line.
+    let mut t = bar_on((1000, 672), true);
     assert!(t.layout().offer.is_some());
     t.key(Nav::Options);
-    t.relayout((1000, 636), &body, &small);
+    t.relayout((1000, 672), &body, &small);
     let l = t.layout();
     assert_eq!(l.offer, None);
     assert!(l.rect_of(Item::SetUp).is_none());
     assert_eq!(l.panel.expect("panel").bottom(), l.bar.y - 8);
     t.key(Nav::Escape);
-    t.relayout((1000, 636), &body, &small);
+    t.relayout((1000, 672), &body, &small);
     assert!(
         t.layout().offer.is_some(),
         "the line is back when the panel closes"
@@ -409,6 +410,8 @@ fn o_opens_the_options_on_the_current_choice_and_the_arrows_walk_the_rows() {
     t.key(Nav::Down);
     assert_eq!(t.focus(), Some(Item::Save(Dest::Other)));
     t.key(Nav::Down);
+    assert_eq!(t.focus(), Some(Item::CtrlMenu));
+    t.key(Nav::Down);
     assert_eq!(
         t.focus(),
         Some(Item::Timer(Timer::Secs5)),
@@ -458,7 +461,7 @@ fn tab_inside_the_options_visits_every_row_and_wraps() {
     t.key(Nav::Options);
     t.relayout((1000, 700), &body, &small);
     let mut seen = vec![t.focus().unwrap()];
-    for _ in 0..15 {
+    for _ in 0..16 {
         t.key(Nav::Tab);
         seen.push(t.focus().unwrap());
     }
@@ -469,6 +472,7 @@ fn tab_inside_the_options_visits_every_row_and_wraps() {
             Item::Save(Dest::Desktop),
             Item::Save(Dest::Clipboard),
             Item::Save(Dest::Other),
+            Item::CtrlMenu,
             Item::Timer(Timer::None),
             Item::Timer(Timer::Secs5),
             Item::Timer(Timer::Secs10),
@@ -747,7 +751,11 @@ fn the_list_of_keys_opens_over_the_bar_and_escape_closes_it_before_canceling() {
     let panel = l.panel.expect("the list is shown");
     assert!(panel.y >= 0 && panel.bottom() <= l.bar.y);
     assert!(l.labels.iter().any(|x| x.text == "Keys"));
-    assert!(l.labels.iter().any(|x| x.text == "Copy only, save no file"));
+    assert!(
+        l.labels
+            .iter()
+            .any(|x| x.text == "The other place (With Ctrl)")
+    );
     assert!(l.rect_of(Item::ShowPointer).is_none(), "not the options");
     assert!(t.key(Nav::Enter).used, "the selection does not see keys");
     assert!(t.key(Nav::Escape).used);
@@ -837,4 +845,84 @@ fn a_chosen_timer_is_named_on_the_options_button() {
         label(Timer::Secs10, SaveTo::Clipboard),
         "Options \u{b7} 10 s \u{b7} Clipboard only"
     );
+}
+
+/// A click on `item`, then the layout that follows it.
+fn click_and_lay_out(t: &mut Toolbar, item: Item) -> Vec<Effect> {
+    let effects = click(t, item);
+    t.relayout((1000, 800), &body, &small);
+    effects
+}
+
+/// A toolbar with the options open, laid out.
+fn options_open() -> Toolbar {
+    let mut t = bar_on((1000, 800), false);
+    t.key(Nav::Options);
+    t.relayout((1000, 800), &body, &small);
+    t
+}
+
+#[test]
+fn the_ctrl_list_opens_under_its_row_and_a_choice_is_saved() {
+    let mut t = options_open();
+    assert_eq!(t.ctrl_dest(), Dest::Clipboard);
+    let row = center(&t, Item::CtrlMenu);
+    assert!(click_and_lay_out(&mut t, Item::CtrlMenu).is_empty());
+    assert!(center(&t, Item::CtrlTo(Dest::Desktop)).y > row.y);
+    assert_eq!(
+        click_and_lay_out(&mut t, Item::CtrlTo(Dest::Desktop)),
+        vec![Effect::Changed(Options {
+            ctrl_to: Some(SaveTo::Desktop),
+            ..options()
+        })]
+    );
+    assert_eq!(t.ctrl_dest(), Dest::Desktop);
+    assert_eq!(t.layout().popup, None);
+}
+
+#[test]
+fn a_click_outside_the_open_ctrl_list_only_closes_it() {
+    let mut t = options_open();
+    let save_desktop = center(&t, Item::Save(Dest::Desktop));
+    click_and_lay_out(&mut t, Item::CtrlMenu);
+    // The list is narrower than the row under it, and that row is not to be had through it.
+    assert!(t.press(save_desktop).used);
+    assert!(t.release(save_desktop).effects.is_empty());
+    t.relayout((1000, 800), &body, &small);
+    assert_eq!(t.layout().popup, None);
+    assert_eq!(t.options.save_to, SaveTo::Screenshots);
+    assert!(t.panel_open());
+}
+
+#[test]
+fn the_keyboard_stays_in_the_open_ctrl_list_and_escape_closes_the_list_first() {
+    let mut t = options_open();
+    for _ in 0..4 {
+        t.key(Nav::Down);
+    }
+    assert_eq!(t.focus(), Some(Item::CtrlMenu));
+    t.key(Nav::Enter);
+    t.relayout((1000, 800), &body, &small);
+    assert_eq!(t.focus(), Some(Item::CtrlTo(Dest::Clipboard)));
+    t.key(Nav::Down);
+    assert_eq!(t.key(Nav::Enter).effects, vec![Effect::ChooseCtrlFolder]);
+    t.relayout((1000, 800), &body, &small);
+    t.key(Nav::Enter);
+    t.relayout((1000, 800), &body, &small);
+    t.key(Nav::Escape);
+    assert_eq!(t.focus(), Some(Item::CtrlMenu));
+    assert!(t.panel_open());
+}
+
+#[test]
+fn the_question_about_the_ctrl_keys_answers_with_its_own_effects() {
+    for (button, effect) in [
+        (Item::SetUp, Effect::InstallCtrlKeys),
+        (Item::NotNow, Effect::DismissCtrlOffer),
+    ] {
+        let mut t = bar_on((1000, 800), false);
+        t.offer_ctrl_keys();
+        t.relayout((1000, 800), &body, &small);
+        assert_eq!(click(&mut t, button), vec![effect]);
+    }
 }

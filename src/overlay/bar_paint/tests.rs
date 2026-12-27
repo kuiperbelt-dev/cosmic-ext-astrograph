@@ -16,6 +16,7 @@ fn drawn(scale: f64, setup: impl FnOnce(&mut Toolbar)) -> (Toolbar, Vec<u8>, usi
     let mut tb = Toolbar::new(
         Options {
             save_to: SaveTo::Screenshots,
+            ctrl_to: None,
             timer: Timer::None,
             show_pointer: false,
             remember: false,

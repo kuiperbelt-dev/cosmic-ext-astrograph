@@ -37,6 +37,10 @@ pub enum Item {
     /// The bar's last button: ends the selection, as Esc does.
     Cancel,
     Save(Dest),
+    /// The row that opens the list under "With Ctrl".
+    CtrlMenu,
+    /// A choice in that list.
+    CtrlTo(Dest),
     Timer(Timer),
     ShowPointer,
     Remember,
@@ -64,6 +68,8 @@ pub enum Offer {
     None,
     /// Asking whether to set up the keys.
     Ask,
+    /// Asking whether to add the Ctrl keys to keys set up before them.
+    AskCtrl,
     /// Showing what setting them up did.
     Done(KeysDone),
 }
@@ -154,6 +160,11 @@ pub struct Inputs<'a> {
     /// What the keys switch says instead of its name.
     pub keys_note: Option<&'a str>,
     pub folder_name: Option<&'a str>,
+    /// Whether the list under "With Ctrl" is open.
+    pub ctrl_list: bool,
+    /// Where Ctrl sends a picture now.
+    pub ctrl_dest: Dest,
+    pub ctrl_folder_name: Option<&'a str>,
     /// What the Options button says.
     pub options_label: &'a str,
 }
@@ -166,6 +177,8 @@ pub struct Layout {
     pub segments: IRect,
     pub offer: Option<IRect>,
     pub panel: Option<IRect>,
+    /// The open list under "With Ctrl", which covers part of the panel.
+    pub popup: Option<IRect>,
     /// Buttons and rows in the order Tab visits them.
     pub items: Vec<(Item, IRect)>,
     pub labels: Vec<Label>,
@@ -225,6 +238,21 @@ pub fn save_label(dest: Dest, folder_name: Option<&str>) -> String {
     }
 }
 
+/// The name of the row that says where Ctrl sends a picture.
+pub const CTRL_LABEL: &str = "With Ctrl";
+/// The mark after its value that says a list opens.
+pub const CTRL_ARROW: &str = "\u{203a}";
+
+/// The value on the "With Ctrl" row.
+pub fn ctrl_value(dest: Dest, folder_name: Option<&str>) -> String {
+    let name = match dest {
+        // The row is named, so the folder's own name is enough.
+        Dest::Other => folder_name.map_or_else(|| save_label(dest, None), str::to_owned),
+        _ => save_label(dest, None),
+    };
+    format!("{name}  {CTRL_ARROW}")
+}
+
 pub fn timer_label(t: Timer) -> &'static str {
     match t {
         Timer::None => "None",
@@ -236,6 +264,7 @@ pub fn timer_label(t: Timer) -> &'static str {
 pub const KEYS_BUTTON: &str = "Keys  ?";
 const HELP_LINE: i32 = 20;
 pub const OFFER_QUESTION: &str = "Use Super+Shift+S and Print Screen for this?";
+pub const CTRL_OFFER_QUESTION: &str = "Add the keys with Ctrl too?";
 /// The name of the switch under Options.
 pub const KEYS_SWITCH: &str = "Super+Shift+S and Print Screen";
 
@@ -314,7 +343,11 @@ pub fn layout(
         Offer::Done(done) => done.text.as_str(),
         _ => "",
     };
-    let offer_w = up4((width(OFFER_QUESTION).max(width(answer)) + 2 * m.panel_pad)
+    let question = match input.offer {
+        Offer::AskCtrl => CTRL_OFFER_QUESTION,
+        _ => OFFER_QUESTION,
+    };
+    let offer_w = up4((width(question).max(width(answer)) + 2 * m.panel_pad)
         .max(plain_w)
         .min(max_w));
     let offer_rect = IRect::new(
@@ -330,7 +363,7 @@ pub fn layout(
         let inner_w = offer_rect.w - 2 * m.panel_pad;
         let text = match input.offer {
             Offer::Done(done) => done.text.clone(),
-            _ => OFFER_QUESTION.to_owned(),
+            _ => question.to_owned(),
         };
         offer_labels.push(Label {
             text,
@@ -344,7 +377,9 @@ pub fn layout(
         });
         // The buttons, from the right edge.
         let buttons: Vec<(Item, &str)> = match input.offer {
-            Offer::Ask => vec![(Item::SetUp, "Set up"), (Item::NotNow, "Not now")],
+            Offer::Ask | Offer::AskCtrl => {
+                vec![(Item::SetUp, "Set up"), (Item::NotNow, "Not now")]
+            }
             Offer::Done(done) => {
                 let mut b = Vec::new();
                 if done.failed {
@@ -394,14 +429,22 @@ pub fn layout(
         input.keys_note.unwrap_or(KEYS_SWITCH),
     ];
     let toggle_w = toggles.iter().map(|t| width(t)).max().unwrap_or(0);
-    let panel_w = up4((2 * m.panel_pad + radio + m.gap + row_text_w.max(toggle_w))
+    let ctrl_text = ctrl_value(input.ctrl_dest, input.ctrl_folder_name);
+    let ctrl_w = width(CTRL_LABEL) + 2 * m.gap + width(&ctrl_text) - radio;
+    let ctrl_list_w = rows
+        .iter()
+        .map(|d| width(&save_label(*d, input.ctrl_folder_name)))
+        .max()
+        .unwrap_or(0);
+    let widest = row_text_w.max(toggle_w).max(ctrl_w).max(ctrl_list_w);
+    let panel_w = up4((2 * m.panel_pad + radio + m.gap + widest)
         .max(280)
         .min(max_w.max(160)));
     let inner_w = panel_w - 2 * m.panel_pad;
     let heading_h = 24;
     let panel_h = m.panel_pad
         + heading_h
-        + 4 * m.row_h
+        + 5 * m.row_h
         + m.stack_gap
         + heading_h
         + m.row_h
@@ -434,6 +477,8 @@ pub fn layout(
     let mut panel_items = Vec::new();
     let mut panel_labels = Vec::new();
     let timer_row;
+    let mut popup = None;
+    let mut popup_items = Vec::new();
     {
         let px = panel_rect.x + m.panel_pad;
         let mut y = panel_rect.y + m.panel_pad;
@@ -443,9 +488,26 @@ pub fn layout(
             kind: TextKind::Heading,
         });
         y += heading_h;
-        for d in rows {
-            panel_items.push((Item::Save(d), IRect::new(px, y, inner_w, m.row_h)));
+        for d in &rows {
+            panel_items.push((Item::Save(*d), IRect::new(px, y, inner_w, m.row_h)));
             y += m.row_h;
+        }
+        panel_items.push((Item::CtrlMenu, IRect::new(px, y, inner_w, m.row_h)));
+        y += m.row_h;
+        if input.ctrl_list {
+            let list = IRect::new(px, y, inner_w, rows.len() as i32 * m.row_h + 2 * m.inner);
+            popup = Some(list);
+            for (i, d) in rows.iter().enumerate() {
+                popup_items.push((
+                    Item::CtrlTo(*d),
+                    IRect::new(
+                        px + m.inner,
+                        y + m.inner + i as i32 * m.row_h,
+                        inner_w - 2 * m.inner,
+                        m.row_h,
+                    ),
+                ));
+            }
         }
         y += m.stack_gap;
         panel_labels.push(Label {
@@ -534,6 +596,7 @@ pub fn layout(
         }
     } else if input.panel_open {
         items.extend(panel_items);
+        items.extend(popup_items);
         labels.extend(panel_labels);
     }
 
@@ -564,6 +627,7 @@ pub fn layout(
         segments,
         offer: offer_shown.then_some(offer_rect),
         panel,
+        popup: popup.filter(|_| input.panel_open && !input.keys_open),
         items,
         labels,
         timer_row: (input.panel_open && !input.keys_open)
@@ -594,8 +658,11 @@ pub fn tooltip_rect(
 impl Layout {
     /// The item under `p`, if any.
     pub fn item_at(&self, p: Point) -> Option<Item> {
+        // The open list lies over rows of the panel, which are not to be had through it.
+        let listed = self.popup.as_ref().is_some_and(|r| contains(r, p));
         self.items
             .iter()
+            .filter(|(i, _)| !listed || matches!(i, Item::CtrlTo(_)))
             .find(|(_, r)| contains(r, p))
             .map(|(i, _)| *i)
     }

@@ -2,6 +2,7 @@ use super::*;
 use crate::capture::{PixelFormat, Transform};
 use crate::geometry::Rect;
 use crate::notify::Recorder;
+use crate::place::Place;
 use crate::settings::SaveTo;
 use crate::thumb::{NewShot, Thumbnails};
 use chrono::NaiveDate;
@@ -229,7 +230,7 @@ pub(crate) struct FakeSelector {
 }
 
 impl Selector for FakeSelector {
-    fn select(&self, mode: Mode, _: &Settings) -> Result<Selected, SelectError> {
+    fn select(&self, mode: Mode, _: Place, _: &Settings) -> Result<Selected, SelectError> {
         *self.started.lock().unwrap() += 1;
         self.events.lock().unwrap().push("select".into());
         self.modes.lock().unwrap().push(mode);
@@ -429,7 +430,7 @@ pub(crate) const SHOT: &str = "Screenshot 2026-12-18 at 20.42.10.png";
 #[test]
 fn a_screen_capture_saves_the_exact_pixels_and_copies_the_same_bytes() {
     let r = rig(Setup::default());
-    let reply = r.service.handle(Request::Screen(None));
+    let reply = r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(reply, Reply::Ok(format!("saved {SHOT} and copied")));
     assert_eq!(r.shots(), vec![SHOT]);
     let file = r.file(SHOT);
@@ -444,8 +445,8 @@ fn a_screen_capture_saves_the_exact_pixels_and_copies_the_same_bytes() {
 #[test]
 fn two_captures_in_one_second_get_two_names() {
     let r = rig(Setup::default());
-    r.service.handle(Request::Screen(None));
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(
         r.shots(),
         vec![
@@ -462,7 +463,7 @@ fn the_screen_with_the_active_window_is_chosen_when_none_is_named() {
         active: Some("B"),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(decode(&r.file(SHOT)).0, 3);
 }
 
@@ -473,7 +474,8 @@ fn a_named_screen_is_chosen_over_the_active_one() {
         active: Some("B"),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(Some("A".into())));
+    r.service
+        .handle(Request::Screen(Some("A".into()), Place::Usual));
     assert_eq!(decode(&r.file(SHOT)).0, 6);
 }
 
@@ -483,7 +485,7 @@ fn without_a_hint_the_first_screen_is_taken() {
         screens: Some(vec![("A", 6, 4, 1.0), ("B", 3, 2, 1.0)]),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(decode(&r.file(SHOT)).0, 6);
 }
 
@@ -493,7 +495,9 @@ fn an_unknown_screen_name_lists_the_real_ones_and_notifies() {
         screens: Some(vec![("A", 6, 4, 1.0), ("B", 3, 2, 1.0)]),
         ..Setup::default()
     });
-    let reply = r.service.handle(Request::Screen(Some("C".into())));
+    let reply = r
+        .service
+        .handle(Request::Screen(Some("C".into()), Place::Usual));
     assert_eq!(
         reply,
         Reply::Error("no screen is named C; the screens are A, B".into())
@@ -511,7 +515,7 @@ fn the_pointer_setting_reaches_the_capture() {
         }),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(*r.pointer_asked.lock().unwrap(), vec![true]);
 }
 
@@ -521,7 +525,7 @@ fn a_refused_capture_notifies_with_a_plain_sentence_and_saves_nothing() {
         capture_error: Some(capture::Error::Refused),
         ..Setup::default()
     });
-    let reply = r.service.handle(Request::Screen(None));
+    let reply = r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(
         reply,
         Reply::Error(
@@ -547,7 +551,7 @@ fn a_missing_compositor_feature_is_named_in_the_notification() {
         capture_error: Some(capture::Error::MissingProtocol("ext-image-copy-capture")),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(
         r.notices()[0].1,
         "The compositor does not offer ext-image-copy-capture, which screenshots need. Update COSMIC, then try again."
@@ -559,7 +563,7 @@ fn a_folder_that_cannot_be_written_still_copies_and_reports() {
     let r = rig(Setup::default());
     // A file where the folder should be.
     fs::write(r.dir.path().join("shots"), b"in the way").unwrap();
-    let reply = r.service.handle(Request::Screen(None));
+    let reply = r.service.handle(Request::Screen(None, Place::Usual));
     let Reply::Error(text) = reply else {
         panic!("expected an error reply")
     };
@@ -581,7 +585,7 @@ fn a_folder_that_cannot_be_written_still_copies_and_reports() {
 fn a_missing_folder_is_created() {
     let r = rig(Setup::default());
     assert!(!r.dir.path().join("shots").exists());
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(r.shots(), vec![SHOT]);
 }
 
@@ -592,7 +596,7 @@ fn failing_to_save_and_to_copy_says_the_picture_was_lost() {
         ..Setup::default()
     });
     fs::write(r.dir.path().join("shots"), b"x").unwrap();
-    let Reply::Error(text) = r.service.handle(Request::Screen(None)) else {
+    let Reply::Error(text) = r.service.handle(Request::Screen(None, Place::Usual)) else {
         panic!("expected an error reply")
     };
     assert!(text.contains("Could not save"), "{text}");
@@ -610,7 +614,7 @@ fn a_failed_copy_after_a_good_save_names_the_saved_file_as_safe() {
         clipboard_fails: true,
         ..Setup::default()
     });
-    let Reply::Error(text) = r.service.handle(Request::Screen(None)) else {
+    let Reply::Error(text) = r.service.handle(Request::Screen(None, Place::Usual)) else {
         panic!("expected an error reply")
     };
     assert_eq!(
@@ -629,7 +633,7 @@ fn with_copying_turned_off_the_clipboard_is_left_alone() {
         }),
         ..Setup::default()
     });
-    let reply = r.service.handle(Request::Screen(None));
+    let reply = r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(reply, Reply::Ok(format!("saved {SHOT}")));
     assert!(r.copies().is_empty());
 }
@@ -645,7 +649,7 @@ fn clipboard_only_saves_no_file_even_with_copying_turned_off() {
         ..Setup::default()
     });
     assert_eq!(
-        r.service.handle(Request::Screen(None)),
+        r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Ok("copied".into())
     );
     assert!(r.shots().is_empty());
@@ -655,15 +659,11 @@ fn clipboard_only_saves_no_file_even_with_copying_turned_off() {
 pub(crate) fn region(
     screen: usize,
     rect: Rect,
-    copy_only: bool,
+    ctrl: bool,
     screens: Vec<capture::Screen>,
 ) -> Selected {
     Selected {
-        outcome: Outcome::Region {
-            screen,
-            rect,
-            copy_only,
-        },
+        outcome: Outcome::Region { screen, rect, ctrl },
         screens,
         window: None,
     }
@@ -691,7 +691,7 @@ fn a_region_is_cropped_to_its_pixels_and_saved() {
         ..Setup::default()
     });
     assert_eq!(
-        r.service.handle(Request::Region),
+        r.service.handle(Request::Region(Place::Usual)),
         Reply::Ok("selecting".into())
     );
     r.wait_idle();
@@ -719,7 +719,7 @@ fn a_copy_only_region_saves_no_file() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
     assert!(r.shots().is_empty());
     assert_eq!(decode(&r.copies()[0]).3, expected_rgb(1, 1, 2, 2));
@@ -730,7 +730,7 @@ fn a_whole_screen_outcome_takes_the_screen_it_names() {
     let sel = selector_with(vec![Ok(Selected {
         outcome: Outcome::Screen {
             screen: 1,
-            copy_only: false,
+            ctrl: false,
         },
         screens: vec![screen("A", 6, 4, 1.0), screen("B", 3, 2, 1.0)],
         window: None,
@@ -739,7 +739,7 @@ fn a_whole_screen_outcome_takes_the_screen_it_names() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
     assert_eq!(decode(&r.file(SHOT)).3, expected_rgb(0, 0, 3, 2));
 }
@@ -751,7 +751,7 @@ fn a_window_with_alpha_is_saved_as_rgba_with_straight_alpha() {
             id: 1,
             screen: 0,
             rect: Rect::new(0.0, 0.0, 2.0, 2.0),
-            copy_only: false,
+            ctrl: false,
         },
         screens: vec![],
         window: Some(window_picture()),
@@ -760,7 +760,7 @@ fn a_window_with_alpha_is_saved_as_rgba_with_straight_alpha() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Window);
+    r.service.handle(Request::Window(Place::Usual));
     r.wait_idle();
     let (w, h, color, pixels) = decode(&r.file(SHOT));
     assert_eq!((w, h, color), (2, 2, png::ColorType::Rgba));
@@ -782,7 +782,7 @@ fn a_window_without_alpha_is_saved_as_rgb() {
             id: 1,
             screen: 0,
             rect: Rect::new(0.0, 0.0, 6.0, 4.0),
-            copy_only: false,
+            ctrl: false,
         },
         screens: vec![],
         window: Some(picture(6, 4)),
@@ -791,7 +791,7 @@ fn a_window_without_alpha_is_saved_as_rgb() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Window);
+    r.service.handle(Request::Window(Place::Usual));
     r.wait_idle();
     let (_, _, color, pixels) = decode(&r.file(SHOT));
     assert_eq!(color, png::ColorType::Rgb);
@@ -809,7 +809,7 @@ fn a_cancel_outcome_saves_and_copies_nothing() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
     assert!(r.shots().is_empty());
     assert!(r.copies().is_empty());
@@ -819,7 +819,7 @@ fn a_cancel_outcome_saves_and_copies_nothing() {
 #[test]
 fn region_and_window_say_so_when_there_is_no_selection_screen() {
     let r = rig(Setup::default());
-    for req in [Request::Region, Request::Window] {
+    for req in [Request::Region(Place::Usual), Request::Window(Place::Usual)] {
         assert_eq!(
             r.service.handle(req),
             Reply::Error("not available in this build".into())
@@ -839,7 +839,7 @@ fn the_same_request_again_closes_an_open_selection() {
         ..Setup::default()
     });
     assert_eq!(
-        r.service.handle(Request::Region),
+        r.service.handle(Request::Region(Place::Usual)),
         Reply::Ok("selecting".into())
     );
     assert_eq!(
@@ -847,7 +847,7 @@ fn the_same_request_again_closes_an_open_selection() {
         Reply::Ok("selecting".into())
     );
     assert_eq!(
-        r.service.handle(Request::Region),
+        r.service.handle(Request::Region(Place::Usual)),
         Reply::Ok("canceled".into())
     );
     r.wait_idle();
@@ -867,8 +867,11 @@ fn window_and_screen_requests_also_close_an_open_selection() {
         selector: Some(sel),
         ..Setup::default()
     });
-    for req in [Request::Window, Request::Screen(None)] {
-        r.service.handle(Request::Region);
+    for req in [
+        Request::Window(Place::Usual),
+        Request::Screen(None, Place::Usual),
+    ] {
+        r.service.handle(Request::Region(Place::Usual));
         assert_eq!(r.service.handle(req), Reply::Ok("canceled".into()));
         r.wait_idle();
     }
@@ -889,7 +892,7 @@ fn cancel_closes_an_open_selection_and_is_harmless_when_idle() {
         r.service.handle(Request::Cancel),
         Reply::Ok("nothing to cancel".into())
     );
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     assert_eq!(
         r.service.handle(Request::Cancel),
         Reply::Ok("canceled".into())
@@ -906,14 +909,14 @@ fn a_request_during_a_capture_is_refused_as_busy() {
         ..Setup::default()
     });
     let service = r.service.clone();
-    let first = std::thread::spawn(move || service.handle(Request::Screen(None)));
+    let first = std::thread::spawn(move || service.handle(Request::Screen(None, Place::Usual)));
     let deadline = Instant::now() + Duration::from_secs(5);
     while r.service.handle(Request::Status) != Reply::Ok("working".into()) {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(
-        r.service.handle(Request::Screen(None)),
+        r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Error("busy with another capture".into())
     );
     // Cancel does not reach a capture that is not a selection.
@@ -936,9 +939,9 @@ fn a_failed_selection_notifies_and_the_service_keeps_working() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
     let n = r.notices();
     assert_eq!(n.len(), 2);
@@ -955,7 +958,7 @@ fn a_failed_selection_notifies_and_the_service_keeps_working() {
         "internals stay in the log"
     );
     assert_eq!(
-        r.service.handle(Request::Screen(None)),
+        r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Ok(format!("saved {SHOT} and copied"))
     );
 }
@@ -976,10 +979,10 @@ fn a_panic_during_a_selection_does_not_leave_the_service_busy() {
         selector: Some(selector_with(vec![])),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
     assert_eq!(
-        r.service.handle(Request::Screen(None)),
+        r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Ok(format!("saved {SHOT} and copied"))
     );
 }
@@ -991,12 +994,12 @@ fn a_panic_during_a_screen_capture_answers_with_an_error_and_frees_the_service()
         ..Setup::default()
     });
     assert!(matches!(
-        r.service.handle(Request::Screen(None)),
+        r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Error(_)
     ));
     assert_eq!(r.service.handle(Request::Status), Reply::Ok("idle".into()));
     assert_eq!(
-        r.service.handle(Request::Screen(None)),
+        r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Ok(format!("saved {SHOT} and copied"))
     );
 }
@@ -1013,7 +1016,7 @@ fn an_outcome_that_names_a_missing_screen_is_reported_not_dropped_silently() {
         selector: Some(sel),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
     assert_eq!(r.notices().len(), 1);
 }
@@ -1021,7 +1024,7 @@ fn an_outcome_that_names_a_missing_screen_is_reported_not_dropped_silently() {
 #[test]
 fn settings_changed_on_disk_apply_to_the_next_capture() {
     let r = rig(Setup::default());
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     let path = r
         .dir
         .path()
@@ -1029,7 +1032,7 @@ fn settings_changed_on_disk_apply_to_the_next_capture() {
     let mut s = Settings::load(&path).settings;
     s.copy_to_clipboard = false;
     s.save(&path).unwrap();
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(r.copies().len(), 1, "the second capture was not copied");
     assert_eq!(r.shots().len(), 2);
 }
@@ -1141,15 +1144,15 @@ fn each_kind_of_picture_makes_one_shutter_sound() {
         window_on: Some("DP-1"),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
+    r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(r.clicks(), 1);
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Desktop(Place::Usual));
     assert_eq!(r.clicks(), 2);
     std::thread::sleep(Duration::from_millis(700));
-    r.service.handle(Request::ActiveWindow { copy: false });
+    r.service.handle(Request::ActiveWindow(Place::Usual));
     assert_eq!(r.clicks(), 3);
     for want in [4, 5] {
-        r.service.handle(Request::Region);
+        r.service.handle(Request::Region(Place::Usual));
         r.wait_idle();
         assert_eq!(r.clicks(), want);
     }
@@ -1167,14 +1170,14 @@ fn a_canceled_selection_and_a_failed_capture_are_silent() {
         failing: Some("DP-1"),
         ..Setup::default()
     });
-    r.service.handle(Request::Region);
+    r.service.handle(Request::Region(Place::Usual));
     r.wait_idle();
     assert!(matches!(
-        r.service.handle(Request::Screen(None)),
+        r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Error(_)
     ));
     assert!(matches!(
-        r.service.handle(Request::Desktop { copy: false }),
+        r.service.handle(Request::Desktop(Place::Usual)),
         Reply::Error(_)
     ));
     assert_eq!(r.clicks(), 0);
@@ -1189,8 +1192,8 @@ fn the_shutter_sound_can_be_turned_off() {
         }),
         ..Setup::default()
     });
-    r.service.handle(Request::Screen(None));
-    r.service.handle(Request::Desktop { copy: false });
+    r.service.handle(Request::Screen(None, Place::Usual));
+    r.service.handle(Request::Desktop(Place::Usual));
     assert_eq!(r.shots().len(), 2);
     assert_eq!(r.clicks(), 0);
 }

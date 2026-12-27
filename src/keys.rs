@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 
 use cosmic_shortcuts::{Binding, Error, Lookup, Paths, Receipt, Request, Undone};
 
+use crate::place::Place;
+
 pub const BINARY: &str = env!("CARGO_PKG_NAME");
 const RECEIPT_FILE: &str = "shortcuts-receipt";
 const SCREENSHOT_ACTION: &str = "Screenshot";
@@ -26,7 +28,8 @@ pub struct Want {
 }
 
 /// Super + Shift + S, Shift + Print Screen (the desktop) and Alt + Print Screen (the active window), plus the
-/// Mac-style trio when asked.
+/// Mac-style trio when asked; then each with Ctrl, for the other place. Ctrl + Print Screen is among them: Print
+/// Screen itself is COSMIC's Screenshot action.
 pub fn wanted(mac: bool) -> Vec<Want> {
     let mut keys = vec![Want {
         key: "Super+Shift+S",
@@ -58,7 +61,25 @@ pub fn wanted(mac: bool) -> Vec<Want> {
             },
         ]);
     }
+    let ctrl = |key, verb| Want { key, verb };
+    keys.extend([
+        ctrl("Ctrl+Super+Shift+S", "region --other"),
+        ctrl("Ctrl+Print", "region --other"),
+        ctrl("Ctrl+Shift+Print", "desktop --other"),
+        ctrl("Ctrl+Alt+Print", "window --active --other"),
+    ]);
+    if mac {
+        keys.extend([
+            ctrl("Ctrl+Super+Shift+3", "desktop --other"),
+            ctrl("Ctrl+Super+Shift+4", "region --other"),
+            ctrl("Ctrl+Super+Shift+5", "region --other"),
+        ]);
+    }
     keys
+}
+
+fn is_ctrl(want: &Want) -> bool {
+    want.key.starts_with("Ctrl+")
 }
 
 /// The command to bind: the bare name when `exe` is the one a system PATH finds, else its absolute path.
@@ -150,8 +171,16 @@ pub struct Report {
 
 /// What COSMIC's Screenshot action runs when nothing overrides it.
 const COSMIC_SCREENSHOT: &str = "cosmic-screenshot";
-/// Every command this program binds, including those of older versions.
-const VERBS: [&str; 4] = ["region", "screen", "desktop", "window --active"];
+/// Every capture command this program binds, including those of older versions, each with or without a place.
+const VERBS: [&str; 5] = ["region", "window", "screen", "desktop", "window --active"];
+
+fn is_our_verb(text: &str) -> bool {
+    let verb = text
+        .rsplit_once(' ')
+        .filter(|(_, flag)| Place::from_flag(flag).is_some())
+        .map_or(text, |(verb, _)| verb);
+    VERBS.contains(&verb)
+}
 
 /// A command this program wrote into a shortcut, taken apart.
 #[derive(Debug, PartialEq, Eq)]
@@ -182,13 +211,13 @@ fn parse_ours(command: &str) -> Option<Ours> {
         let rest = rest.strip_prefix(program)?.strip_prefix(' ')?;
         let (verb, rest) = rest.split_once("; else ")?;
         let fallback = rest.strip_suffix("\nfi")?;
-        return (is_ours_program(program) && VERBS.contains(&verb)).then(|| Ours {
+        return (is_ours_program(program) && is_our_verb(verb)).then(|| Ours {
             program: program.to_owned(),
             fallback: Some(fallback.to_owned()),
         });
     }
     let (program, verb) = command.split_once(' ')?;
-    (is_ours_program(program) && VERBS.contains(&verb)).then(|| Ours {
+    (is_ours_program(program) && is_our_verb(verb)).then(|| Ours {
         program: program.to_owned(),
         fallback: None,
     })
@@ -211,15 +240,20 @@ fn fallback_of(command: &str, recorded_previous: Option<String>) -> Option<Strin
 struct Plan {
     /// One request per wanted key, with the commands that count as ours on it.
     keys: Vec<(Want, Binding, String, Vec<String>)>,
-    action_command: String,
-    action_owned: Vec<String>,
-    /// What the Screenshot action ran before and is not ours.
-    action_was: Option<String>,
+    /// The change to the Screenshot action, when it is taken over too.
+    action: Option<ActionPlan>,
 }
 
-fn plan(setup: &Setup, stored: &Receipt, mac: bool) -> Result<Plan, String> {
+struct ActionPlan {
+    command: String,
+    owned: Vec<String>,
+    /// What the Screenshot action ran before and is not ours.
+    was: Option<String>,
+}
+
+fn plan(setup: &Setup, stored: &Receipt, wants: Vec<Want>, action: bool) -> Result<Plan, String> {
     let mut keys = Vec::new();
-    for want in wanted(mac) {
+    for want in wants {
         let binding = Binding::parse(want.key).map_err(|e| e.to_string())?;
         let name = binding.to_string();
         let mut owned = stored.key_commands(&name);
@@ -245,6 +279,11 @@ fn plan(setup: &Setup, stored: &Receipt, mac: bool) -> Result<Plan, String> {
         let command = build_command(&setup.program, want.verb, fallback.as_deref());
         keys.push((want, binding, command, owned));
     }
+    let action = action.then(|| plan_action(setup, stored)).transpose()?;
+    Ok(Plan { keys, action })
+}
+
+fn plan_action(setup: &Setup, stored: &Receipt) -> Result<ActionPlan, String> {
     let current = cosmic_shortcuts::system_action(&setup.paths, SCREENSHOT_ACTION)
         .map_err(|e| e.to_string())?;
     let mut action_owned = stored.action_commands(SCREENSHOT_ACTION);
@@ -262,11 +301,10 @@ fn plan(setup: &Setup, stored: &Receipt, mac: bool) -> Result<Plan, String> {
         Some(c) => (c.clone(), Some(c)),
         None => (COSMIC_SCREENSHOT.to_owned(), None),
     };
-    Ok(Plan {
-        keys,
-        action_command: build_command(&setup.program, "region", Some(&fallback)),
-        action_owned,
-        action_was,
+    Ok(ActionPlan {
+        command: build_command(&setup.program, "region", Some(&fallback)),
+        owned: action_owned,
+        was: action_was,
     })
 }
 
@@ -287,7 +325,37 @@ fn store_receipt(path: &Path, receipt: Option<&Receipt>) -> io::Result<()> {
 /// change. When a write fails, the files are put back and the record with them; if that fails
 /// too, the record still lists every change and the error says so.
 pub fn install(setup: &Setup, replace: bool, mac: bool) -> Result<Report, String> {
-    install_with(setup, replace, mac, &mut |_| Ok(()))
+    install_with(setup, replace, wanted(mac), true, &mut |_| Ok(()))
+}
+
+/// Adds the Ctrl keys alone, for keys set up before there were any: with the number keys when those are set up.
+/// Nothing else is bound again and nothing bound already is replaced.
+pub fn install_ctrl(setup: &Setup) -> Result<Report, String> {
+    let stored = read_receipt(&setup.receipt)?.unwrap_or_default();
+    let number_key = Binding::parse("Super+Shift+4").map_err(|e| e.to_string())?;
+    let mac = !stored.key_commands(&number_key.to_string()).is_empty();
+    let wants = wanted(mac).into_iter().filter(is_ctrl).collect();
+    install_with(setup, false, wants, false, &mut |_| Ok(()))
+}
+
+/// Whether the keys are set up and none of the Ctrl keys ever was.
+pub fn lacks_ctrl_keys(setup: &Setup) -> bool {
+    let Ok(stored) = read_receipt(&setup.receipt) else {
+        return false;
+    };
+    let stored = stored.unwrap_or_default();
+    is_set_up(setup)
+        && wanted(true).iter().filter(|w| is_ctrl(w)).all(|want| {
+            let Ok(binding) = Binding::parse(want.key) else {
+                return false;
+            };
+            let ours = matches!(
+                cosmic_shortcuts::lookup(&setup.paths, &binding),
+                Ok(Lookup::Bound { action, .. })
+                    if cosmic_shortcuts::spawn_command(&action).is_some_and(|c| parse_ours(&c).is_some())
+            );
+            !ours && stored.key_commands(&binding.to_string()).is_empty()
+        })
 }
 
 /// The points of an install after which the hook runs; an `Err` from it ends the install on
@@ -302,12 +370,13 @@ enum Step {
 fn install_with(
     setup: &Setup,
     replace: bool,
-    mac: bool,
+    wants: Vec<Want>,
+    action: bool,
     hook: &mut dyn FnMut(Step) -> Result<(), String>,
 ) -> Result<Report, String> {
     let stored = read_receipt(&setup.receipt)?;
     let before = stored.clone().unwrap_or_default();
-    let plan = plan(setup, &before, mac)?;
+    let plan = plan(setup, &before, wants, action)?;
     let mut report = Report::default();
 
     let mut requests: Vec<Request> = plan
@@ -331,13 +400,13 @@ fn install_with(
             Err(e) => return Err(e.to_string()),
         }
     };
-    let planned_action = cosmic_shortcuts::plan_take_over(
-        &setup.paths,
-        SCREENSHOT_ACTION,
-        &plan.action_command,
-        &plan.action_owned,
-    )
-    .map_err(|e| e.to_string())?;
+    let planned_action = match &plan.action {
+        Some(a) => {
+            cosmic_shortcuts::plan_take_over(&setup.paths, SCREENSHOT_ACTION, &a.command, &a.owned)
+                .map_err(|e| e.to_string())?
+        }
+        None => Receipt::default(),
+    };
 
     let mut merged = before.clone();
     merged.merge(planned_keys);
@@ -364,12 +433,13 @@ fn install_with(
             .map_err(|e| put_record_back(e.to_string()))?
     };
     hook(Step::KeysWritten)?;
-    let done_action = match cosmic_shortcuts::take_over(
-        &setup.paths,
-        SCREENSHOT_ACTION,
-        &plan.action_command,
-        &plan.action_owned,
-    ) {
+    let taken_over = match &plan.action {
+        Some(a) => {
+            cosmic_shortcuts::take_over(&setup.paths, SCREENSHOT_ACTION, &a.command, &a.owned)
+        }
+        None => Ok(Receipt::default()),
+    };
+    let done_action = match taken_over {
         Ok(r) => r,
         Err(e) => {
             let why = e.to_string();
@@ -419,17 +489,20 @@ fn install_with(
             format!("{} already runs `{shown}`", want.key)
         });
     }
-    let shown = setup.command("region");
-    report.lines.push(if done_action.is_empty() {
-        format!("The Screenshot action (Print Screen) already runs `{shown}`")
-    } else {
-        format!(
-            "The Screenshot action (Print Screen) now runs `{shown}`{}",
-            plan.action_was
-                .map(|p| format!(" instead of `{p}`"))
-                .unwrap_or_default()
-        )
-    });
+    if let Some(action) = plan.action {
+        let shown = setup.command("region");
+        report.lines.push(if done_action.is_empty() {
+            format!("The Screenshot action (Print Screen) already runs `{shown}`")
+        } else {
+            format!(
+                "The Screenshot action (Print Screen) now runs `{shown}`{}",
+                action
+                    .was
+                    .map(|p| format!(" instead of `{p}`"))
+                    .unwrap_or_default()
+            )
+        });
+    }
     Ok(report)
 }
 
@@ -633,6 +706,17 @@ mod tests {
         }
     }
 
+    /// The four Ctrl keys as an install writes them.
+    const CTRL_ENTRIES: &str = "    (modifiers: [Super, Ctrl, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n    (modifiers: [Ctrl], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n    (modifiers: [Ctrl, Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop --other\"),\n    (modifiers: [Ctrl, Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active --other\"),\n";
+
+    /// The Ctrl keys beside the number keys.
+    const CTRL_NUMBER_ENTRIES: &str = "    (modifiers: [Super, Ctrl, Shift], key: \"3\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop --other\"),\n    (modifiers: [Super, Ctrl, Shift], key: \"4\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n    (modifiers: [Super, Ctrl, Shift], key: \"5\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n";
+
+    /// A shortcuts file's text with `more` entries at its end.
+    fn with(map: &str, more: &[&str]) -> String {
+        format!("{}{}}}\n", map.trim_end_matches("}\n"), more.concat())
+    }
+
     const OTHER_S: &str =
         "{\n    (modifiers: [Super, Shift], key: \"s\"): Spawn(\"someone-else\"),\n}\n";
 
@@ -650,7 +734,10 @@ mod tests {
         let report = install(&e.setup, false, false).unwrap();
         assert_eq!(
             e.custom(),
-            "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n"
+            with(
+                "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n",
+                &[CTRL_ENTRIES]
+            )
         );
         assert_eq!(
             e.actions(),
@@ -663,6 +750,10 @@ mod tests {
                 "Super+Shift+S now runs `cosmic-ext-astrograph region`",
                 "Shift+Print now runs `cosmic-ext-astrograph desktop`",
                 "Alt+Print now runs `cosmic-ext-astrograph window --active`",
+                "Ctrl+Super+Shift+S now runs `cosmic-ext-astrograph region --other`",
+                "Ctrl+Print now runs `cosmic-ext-astrograph region --other`",
+                "Ctrl+Shift+Print now runs `cosmic-ext-astrograph desktop --other`",
+                "Ctrl+Alt+Print now runs `cosmic-ext-astrograph window --active --other`",
                 "The Screenshot action (Print Screen) now runs `cosmic-ext-astrograph region`"
             ]
         );
@@ -675,7 +766,10 @@ mod tests {
         install(&e.setup, false, true).unwrap();
         assert_eq!(
             e.custom(),
-            "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n    (modifiers: [Super, Shift], key: \"3\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Super, Shift], key: \"4\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Super, Shift], key: \"5\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n}\n"
+            with(
+                "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n    (modifiers: [Super, Shift], key: \"3\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Super, Shift], key: \"4\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Super, Shift], key: \"5\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n}\n",
+                &[CTRL_ENTRIES, CTRL_NUMBER_ENTRIES]
+            )
         );
     }
 
@@ -696,7 +790,7 @@ mod tests {
             report.lines
         );
         assert!(e.custom().contains("their-shot") && e.custom().contains("their-window"));
-        assert!(!e.custom().contains("cosmic-ext-astrograph desktop"));
+        assert!(!e.custom().contains("cosmic-ext-astrograph desktop\""));
         remove(&e.setup).unwrap();
         assert_eq!(e.custom(), THEIR_PRINT);
     }
@@ -738,7 +832,10 @@ mod tests {
         e.put(&e.setup.paths.user.join("custom"), OTHER_S);
         let report = install(&e.setup, false, false).unwrap();
         assert!(report.refused);
-        assert_eq!(e.custom(), other_s_with_extra_keys());
+        assert_eq!(
+            e.custom(),
+            with(&other_s_with_extra_keys(), &[CTRL_ENTRIES])
+        );
         assert_eq!(
             report.lines[0],
             "Super+Shift+s is already bound to Spawn(\"someone-else\") (your shortcuts); not replaced, use --replace to take it"
@@ -757,7 +854,10 @@ mod tests {
         assert!(!report.refused);
         assert_eq!(
             e.custom(),
-            "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"if command -v cosmic-ext-astrograph >/dev/null; then exec cosmic-ext-astrograph region; else someone-else\\nfi\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n"
+            with(
+                "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"if command -v cosmic-ext-astrograph >/dev/null; then exec cosmic-ext-astrograph region; else someone-else\\nfi\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n",
+                &[CTRL_ENTRIES]
+            )
         );
         let lines = remove(&e.setup).unwrap();
         assert_eq!(e.custom(), OTHER_S);
@@ -773,7 +873,7 @@ mod tests {
             "{\n    Screenshot: \"flameshot gui\",\n}\n",
         );
         let report = install(&e.setup, false, false).unwrap();
-        assert!(report.lines[3].ends_with("instead of `flameshot gui`"));
+        assert!(report.lines[7].ends_with("instead of `flameshot gui`"));
         remove(&e.setup).unwrap();
         assert_eq!(e.actions(), "{\n    Screenshot: \"flameshot gui\",\n}\n");
     }
@@ -792,9 +892,16 @@ mod tests {
                 "Super+Shift+s",
                 "Shift+Print",
                 "Alt+Print",
+                "Super+Ctrl+Shift+s",
+                "Ctrl+Print",
+                "Ctrl+Shift+Print",
+                "Ctrl+Alt+Print",
                 "Super+Shift+3",
                 "Super+Shift+4",
-                "Super+Shift+5"
+                "Super+Shift+5",
+                "Super+Ctrl+Shift+3",
+                "Super+Ctrl+Shift+4",
+                "Super+Ctrl+Shift+5"
             ]
         );
         assert_eq!(stored.actions.len(), 1);
@@ -871,6 +978,10 @@ mod tests {
                 "Super+Shift+S: free",
                 "Shift+Print: free",
                 "Alt+Print: free",
+                "Ctrl+Super+Shift+S: free",
+                "Ctrl+Print: free",
+                "Ctrl+Shift+Print: free",
+                "Ctrl+Alt+Print: free",
                 "Screenshot action (Print Screen): not set",
                 "Undo record: none"
             ]
@@ -882,8 +993,12 @@ mod tests {
                 "Super+Shift+S: runs Astrograph",
                 "Shift+Print: runs Astrograph",
                 "Alt+Print: runs Astrograph",
+                "Ctrl+Super+Shift+S: runs Astrograph",
+                "Ctrl+Print: runs Astrograph",
+                "Ctrl+Shift+Print: runs Astrograph",
+                "Ctrl+Alt+Print: runs Astrograph",
                 "Screenshot action (Print Screen): runs Astrograph",
-                "Undo record: 3 keys and 1 actions stored"
+                "Undo record: 7 keys and 1 actions stored"
             ]
         );
         e.put(&e.setup.paths.user.join("custom"), OTHER_S);
@@ -1125,7 +1240,10 @@ mod tests {
         e.put(&e.setup.paths.user.join("custom"), OTHER_S);
         let second = install(&e.setup, false, false).unwrap();
         assert!(second.refused);
-        assert_eq!(e.custom(), other_s_with_extra_keys());
+        assert_eq!(
+            e.custom(),
+            with(&other_s_with_extra_keys(), &[CTRL_ENTRIES])
+        );
         let lines = remove(&e.setup).unwrap();
         assert_eq!(e.custom(), OTHER_S, "{lines:?}");
         assert!(!e.actions().contains("Screenshot"));
@@ -1171,7 +1289,7 @@ mod tests {
         let lines = status(&e.setup, false).unwrap();
         assert_eq!(lines[0], "Super+Shift+S: runs Astrograph");
         assert_eq!(
-            lines[3],
+            lines[7],
             "Screenshot action (Print Screen): runs Astrograph"
         );
         assert!(!is_set_up(&e.setup), "the key points at the old path");
@@ -1318,7 +1436,10 @@ mod tests {
         install(&e.setup, true, false).unwrap();
         assert_eq!(
             e.custom(),
-            "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"if command -v cosmic-ext-astrograph >/dev/null; then exec cosmic-ext-astrograph region; else someone-else\\nfi\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n"
+            with(
+                "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"if command -v cosmic-ext-astrograph >/dev/null; then exec cosmic-ext-astrograph region; else someone-else\\nfi\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n",
+                &[CTRL_ENTRIES]
+            )
         );
         let again = install(&e.setup, true, false).unwrap();
         assert!(again.lines[0].contains("already runs"), "{:?}", again.lines);
@@ -1337,7 +1458,7 @@ mod tests {
     // ---- a crash between steps, and a user write between plan and apply ----
 
     fn install_until(e: &Env, replace: bool, stop: Step) {
-        let result = install_with(&e.setup, replace, false, &mut |step| {
+        let result = install_with(&e.setup, replace, wanted(false), true, &mut |step| {
             if step == stop {
                 Err("crash".into())
             } else {
@@ -1397,7 +1518,7 @@ mod tests {
     #[test]
     fn a_key_the_user_binds_between_the_plan_and_the_write_is_what_remove_gives_back() {
         let e = env();
-        install_with(&e.setup, true, false, &mut |step| {
+        install_with(&e.setup, true, wanted(false), true, &mut |step| {
             if step == Step::RecordStored {
                 e.put(&e.setup.paths.user.join("custom"), OTHER_S);
             }
@@ -1417,5 +1538,61 @@ mod tests {
         assert!(remove(&e.setup).is_err());
         assert_eq!(e.custom(), custom, "the key was not put back half way");
         assert!(e.setup.receipt.exists());
+    }
+
+    #[test]
+    fn a_taken_ctrl_key_is_refused_and_the_other_keys_are_still_set() {
+        let e = env();
+        e.put(
+            &e.setup.paths.user.join("custom"),
+            "{\n    (modifiers: [Ctrl], key: \"Print\"): Spawn(\"their-shot\"),\n}\n",
+        );
+        let report = install(&e.setup, false, false).unwrap();
+        assert!(report.refused);
+        assert!(e.custom().contains("Spawn(\"their-shot\")"));
+        assert!(e.custom().contains("desktop --other"));
+        assert!(e.custom().contains("window --active --other"));
+    }
+
+    /// The keys as an install made them before there were Ctrl keys.
+    fn without_ctrl(e: &Env, mac: bool) {
+        let wants = wanted(mac).into_iter().filter(|w| !is_ctrl(w)).collect();
+        install_with(&e.setup, false, wants, true, &mut |_| Ok(())).unwrap();
+    }
+
+    #[test]
+    fn older_keys_get_the_ctrl_keys_alone_and_remove_takes_all_of_them() {
+        let e = env();
+        without_ctrl(&e, false);
+        assert!(lacks_ctrl_keys(&e.setup));
+        // A key the user gave up stays given up.
+        cosmic_shortcuts::unbind(
+            &e.setup.paths,
+            &Binding::parse("Alt+Print").unwrap(),
+            "cosmic-ext-astrograph window --active",
+        )
+        .unwrap();
+        let report = install_ctrl(&e.setup).unwrap();
+        assert_eq!(report.lines.len(), 4, "{:?}", report.lines);
+        assert!(!e.custom().contains("window --active\""), "{}", e.custom());
+        assert!(e.custom().contains("region --other"));
+        assert!(!e.custom().contains("key: \"3\""));
+        assert!(!lacks_ctrl_keys(&e.setup));
+        remove(&e.setup).unwrap();
+        assert!(!e.custom().contains("Spawn"), "{}", e.custom());
+        assert!(!e.actions().contains("Screenshot"), "{}", e.actions());
+    }
+
+    #[test]
+    fn older_keys_with_the_number_keys_get_those_with_ctrl_too() {
+        let e = env();
+        without_ctrl(&e, true);
+        install_ctrl(&e.setup).unwrap();
+        assert!(e.custom().contains(CTRL_NUMBER_ENTRIES), "{}", e.custom());
+    }
+
+    #[test]
+    fn nothing_is_asked_about_ctrl_keys_when_no_keys_are_set_up() {
+        assert!(!lacks_ctrl_keys(&env().setup));
     }
 }

@@ -50,7 +50,7 @@ pub const HELP: &[(&str, &str)] = &[
         "Shift, Alt while dragging",
         "Lock a direction, size from center",
     ),
-    ("Ctrl on release", "Copy only, save no file"),
+    ("Ctrl on release or click", "The other place (With Ctrl)"),
     ("Arrows, Shift+arrows", "Nudge by 1 or 10 pixels"),
     ("Enter", "Whole screen or drawn region"),
     ("Tab", "Next window under the pointer"),

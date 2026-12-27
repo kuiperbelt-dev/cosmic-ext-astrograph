@@ -3,7 +3,8 @@
 cosmic-ext-astrograph \- screenshots for the COSMIC desktop
 .SH SYNOPSIS
 .B cosmic-ext-astrograph
-.RB [ serve | region | window " [" \-\-active " [" \-\-copy "]] | screen [" \fINAME\fP "] | desktop [" \-\-copy "] | edit " \fIFILE\fP " | cancel | status | quit ]"
+.RB [ serve | region | window " [" \-\-active "] | screen [" \fINAME\fP "] | desktop | edit " \fIFILE\fP " | cancel | status | quit ]"
+.RB [ \-\-other | \-\-copy | \-\-save ]
 .br
 .B cosmic-ext-astrograph keys
 .RB ( install " [" \-\-replace "] [" \-\-mac "] | " remove " | " status )
@@ -35,13 +36,22 @@ Saving writes the marks into the picture and replaces the file. A WebP or GIF fi
 Capture a whole screen without showing a selection, and print what was saved.
 Without a name it takes the screen of the active window.
 .TP
-.BR desktop " [" \-\-copy ]
-Capture every screen in one picture, at once. With
-.B \-\-copy
-it is copied to the clipboard and no file is saved.
+.B desktop
+Capture every screen in one picture, at once.
 .TP
-.BR "window \-\-active" " [" \-\-copy ]
+.B window \-\-active
 Capture the window that has the focus, at once.
+.PP
+.BR region ", " window ", " "window \-\-active" ", " screen " and " desktop " take one of:"
+.TP
+.B \-\-other
+Send the picture to the place "With Ctrl" names instead of "Save to". In a selection, holding Ctrl goes back.
+.TP
+.B \-\-copy
+Copy it to the clipboard and save no file.
+.TP
+.B \-\-save
+Save it into a folder even if "Save to" is Clipboard only.
 .TP
 .B cancel
 Close the selection. Does nothing if none is open.
@@ -67,8 +77,11 @@ A key that is already bound is left alone unless
 is given.
 Both shortcut files and the record are read before anything is written; if a write fails the
 files are put back.
+Each of these is also bound with Ctrl, for
+.BR \-\-other :
+Ctrl+Super+Shift+S and Ctrl+Print Screen (region), Ctrl+Shift+Print Screen and Ctrl+Alt+Print Screen.
 .B \-\-mac
-adds Super+Shift+3 (every screen), 4 (region) and 5 (region).
+adds Super+Shift+3 (every screen), 4 (region) and 5 (region), and the same with Ctrl.
 .TP
 .B keys remove
 Give the keys back as they were before the first
