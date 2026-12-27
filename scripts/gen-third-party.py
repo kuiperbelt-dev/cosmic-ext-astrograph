@@ -57,7 +57,7 @@ def modified_copies(pkgs):
     lines, missing = [], []
     for p in pkgs:
         folder = os.path.dirname(p["manifest_path"])
-        if os.path.dirname(folder) != os.path.join(ROOT, "vendor"):
+        if p["name"] in OWN_CRATES or os.path.dirname(folder) != os.path.join(ROOT, "vendor"):
             continue
         notice = ""
         patch = os.path.join(folder, "PATCH.md")

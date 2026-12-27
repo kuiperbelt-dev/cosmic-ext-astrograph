@@ -910,7 +910,7 @@ version = "0.2.0"
 source = "git+https://github.com/pop-os/cosmic-protocols#7410f60f26c711ee4b69e42453cb913fbfeb1922"
 dependencies = [
  "bitflags 2.13.2",
- "cosmic-protocols 0.2.0 (git+https://github.com/pop-os/cosmic-protocols)",
+ "cosmic-protocols",
  "libc",
  "smithay-client-toolkit",
  "wayland-client",
@@ -949,12 +949,12 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-astrograph"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "ab_glyph",
  "anyhow",
  "chrono",
- "cosmic-protocols 0.2.0 (git+https://github.com/pop-os/cosmic-protocols?rev=32283d7)",
+ "cosmic-protocols",
  "cosmic-shortcuts",
  "image",
  "libc",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-astrograph-editor"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "chrono",
  "cosmic-ext-astrograph",
@@ -1027,19 +1027,6 @@ dependencies = [
  "tracing",
  "which",
  "zbus 6.7.0",
-]
-
-[[package]]
-name = "cosmic-protocols"
-version = "0.2.0"
-source = "git+https://github.com/pop-os/cosmic-protocols?rev=32283d7#32283d76a8d0342da74c4cc022a533c52dcf378f"
-dependencies = [
- "bitflags 2.13.2",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "wayland-scanner",
 ]
 
 [[package]]
