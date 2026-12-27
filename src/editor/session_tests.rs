@@ -736,3 +736,45 @@ fn redactions_are_reported_once_a_drag_ends_and_follow_move_and_undo() {
     s.undo();
     assert_eq!(s.redactions().unwrap(), drawn);
 }
+
+#[test]
+fn a_new_mark_stays_selected_for_color_and_delete_and_the_next_drag_still_draws() {
+    let mut s = session();
+    s.set_tool(Tool::Rect);
+    drag(&mut s, (10.0, 10.0), (60.0, 40.0), NONE);
+    let first = s.doc.marks[0].id;
+    assert_eq!(s.selected, Some(first));
+    s.restyle(|st| st.color = [1, 2, 3]);
+    assert_eq!(s.doc.marks[0].style.color, [1, 2, 3]);
+    // A drag that starts on the first mark's corner draws a second one and leaves the first as it was.
+    drag(&mut s, (60.0, 40.0), (90.0, 70.0), NONE);
+    assert_eq!(s.doc.marks.len(), 2);
+    assert_eq!(
+        s.doc.marks[0].shape,
+        Shape::Rect {
+            a: p(10.0, 10.0),
+            b: p(60.0, 40.0)
+        }
+    );
+    assert_eq!(s.selected, Some(s.doc.marks[1].id));
+    s.key(NONE, Key::Delete);
+    assert_eq!(s.doc.marks.len(), 1);
+    assert_eq!(s.doc.marks[0].id, first);
+    // A step is a mark too.
+    s.set_tool(Tool::Step);
+    assert_eq!(s.selected, None);
+    s.press(100.0, 50.0, Button::Left);
+    s.release(100.0, 50.0, NONE);
+    assert_eq!(s.selected, Some(s.doc.marks[1].id));
+}
+
+#[test]
+fn a_click_too_small_to_make_a_mark_deselects_the_last_one() {
+    let mut s = session();
+    s.set_tool(Tool::Rect);
+    drag(&mut s, (10.0, 10.0), (60.0, 40.0), NONE);
+    s.press(150.0, 80.0, Button::Left);
+    s.release(150.0, 80.0, NONE);
+    assert_eq!(s.doc.marks.len(), 1);
+    assert_eq!(s.selected, None);
+}

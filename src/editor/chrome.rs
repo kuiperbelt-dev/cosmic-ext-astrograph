@@ -29,7 +29,14 @@ fn whole_pixels(l: f32, t: f32, r: f32, b: f32) -> Option<resvg::tiny_skia::Rect
 }
 
 /// Outlines `mark` and draws its handles, in the `accent` color.
-pub fn selection(layer: &mut Pixmap, mark: &Mark, view: View, m: &dyn Measure, accent: [u8; 3]) {
+pub fn selection(
+    layer: &mut Pixmap,
+    mark: &Mark,
+    view: View,
+    m: &dyn Measure,
+    accent: [u8; 3],
+    with_handles: bool,
+) {
     let b = mark.bounds(m);
     let pad = mark.stroke_width() / 2.0 + 3.0 / view.scale;
     let g = b.grow(pad);
@@ -50,7 +57,8 @@ pub fn selection(layer: &mut Pixmap, mark: &Mark, view: View, m: &dyn Measure, a
             None,
         );
     }
-    for (_, at) in handles(mark, m) {
+    // A drawing tool draws where it is pressed, so it shows no handles to pull.
+    for (_, at) in handles(mark, m).into_iter().filter(|_| with_handles) {
         let p = view.to_layer(at);
         if let Some(r) = ltrb(p.x - HANDLE, p.y - HANDLE, p.x + HANDLE, p.y + HANDLE) {
             let path = PathBuilder::from_rect(r);

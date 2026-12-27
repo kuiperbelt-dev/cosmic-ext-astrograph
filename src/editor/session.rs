@@ -327,6 +327,10 @@ impl Session {
         }
         let before = self.doc.clone();
         let style = self.style;
+        // A drawing tool draws here; the mark made last is left alone from now.
+        if self.tool != Tool::Select {
+            self.selected = None;
+        }
         match self.tool {
             Tool::Select => self.press_select(p, before),
             Tool::Arrow | Tool::Line => {
@@ -370,7 +374,7 @@ impl Session {
                 });
             }
             Tool::Step => {
-                self.doc.add(Shape::Step { at: p }, style);
+                self.selected = Some(self.doc.add(Shape::Step { at: p }, style));
                 self.history.record(before);
             }
             Tool::Text => self.press_text(p, before),
@@ -584,6 +588,8 @@ impl Session {
                         .get(id)
                         .is_some_and(|m| matches!(m.shape, Shape::Redact { .. }));
                     self.history.record(before);
+                    // The new mark stays selected: color, thickness and Delete act on it.
+                    self.selected = Some(id);
                 } else {
                     self.doc.remove(id);
                 }
@@ -740,6 +746,8 @@ impl Session {
         let empty = matches!(self.doc.get(e.id).map(|m| &m.shape), Some(Shape::Text { text, .. }) if text.is_empty());
         if empty {
             self.doc.remove(e.id);
+        } else {
+            self.selected = Some(e.id);
         }
         if self.doc != e.before {
             self.history.record(e.before);
@@ -795,7 +803,8 @@ impl Session {
             chrome::grab(&mut layer, area, view, self.accent);
         }
         if let Some(m) = self.selected.and_then(|id| self.doc.get(id)) {
-            chrome::selection(&mut layer, m, view, &self.font, self.accent);
+            let handles = self.tool == Tool::Select;
+            chrome::selection(&mut layer, m, view, &self.font, self.accent, handles);
         }
         if let Some((e, m)) = self
             .editing
