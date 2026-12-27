@@ -52,7 +52,13 @@ fn saving_in_the_middle_of_a_crop_does_not_crop_twice() {
     s.motion(120.0, 80.0, NONE);
     s.save(None).unwrap();
     s.release(120.0, 80.0, NONE);
-    assert_eq!(s.doc.crop, None);
+    let saved = image::image_dimensions(&path).unwrap();
+    assert_eq!(saved, (100, 60));
+    s.save(None).unwrap();
+    assert_eq!(image::image_dimensions(&path).unwrap(), saved);
+    s.undo();
+    s.save(None).unwrap();
+    assert_eq!(image::image_dimensions(&path).unwrap(), (200, 100));
 }
 
 #[test]
