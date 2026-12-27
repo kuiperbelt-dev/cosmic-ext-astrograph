@@ -5,6 +5,7 @@ cosmic-ext-astrograph (0.2.4) UNRELEASED; urgency=medium
   * Quit (Ctrl+Q) ends the File menu. Ctrl+W still closes the window.
   * The color dots follow the desktop's Square style.
   * About has a link to send feedback.
+  * A new icon, and a new ID: dev.kuiperbelt.Astrograph.
 
  -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sun, 27 Dec 2026 00:00:00 -0500
 

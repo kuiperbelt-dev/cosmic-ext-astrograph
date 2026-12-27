@@ -36,7 +36,7 @@ use crate::holders::{cover_within_limit, hand_over_within_limit};
 use crate::panel;
 use crate::surface::{Input, LINE, Surface, redraw_summary};
 
-pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-astrograph.editor";
+pub const APP_ID: &str = cosmic_ext_astrograph::carried::EDITOR_ID;
 /// Below this window width the style controls move into a popover.
 pub const NARROW: f32 = 700.0;
 /// Below this width the tools and the actions take a row each.

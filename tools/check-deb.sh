@@ -35,11 +35,13 @@ dpkg-query -W -f="\${Conffiles}" cosmic-ext-astrograph | awk "NF {print \$1}" > 
 echo "conffiles: $(tr "\n" " " < /tmp/conffiles)"
 for f in /usr/bin/cosmic-ext-astrograph \
     /usr/bin/cosmic-ext-astrograph-editor \
+    /usr/share/applications/dev.kuiperbelt.Astrograph.Editor.desktop \
+    /usr/share/applications/dev.kuiperbelt.Astrograph.desktop \
     /usr/share/applications/io.github.prestonbrown.cosmic-ext-astrograph.editor.desktop \
     /usr/share/applications/io.github.prestonbrown.cosmic-ext-astrograph.desktop \
-    /etc/xdg/autostart/io.github.prestonbrown.cosmic-ext-astrograph.desktop \
-    /usr/share/icons/hicolor/scalable/apps/io.github.prestonbrown.cosmic-ext-astrograph.svg \
-    /usr/share/metainfo/io.github.prestonbrown.cosmic-ext-astrograph.metainfo.xml \
+    /etc/xdg/autostart/dev.kuiperbelt.Astrograph.desktop \
+    /usr/share/icons/hicolor/scalable/apps/dev.kuiperbelt.Astrograph.svg \
+    /usr/share/metainfo/dev.kuiperbelt.Astrograph.metainfo.xml \
     /usr/share/doc/cosmic-ext-astrograph/copyright; do
     test -e "$f" || { echo "missing $f"; exit 1; }
 done

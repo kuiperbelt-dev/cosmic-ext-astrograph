@@ -18,7 +18,7 @@ mod say;
 use std::process::ExitCode;
 
 use cosmic_ext_astrograph::service::protocol::Request;
-use cosmic_ext_astrograph::{client, edit, keys, serve};
+use cosmic_ext_astrograph::{carried, client, edit, keys, serve};
 
 const USAGE: &str = "usage: cosmic-ext-astrograph serve | region | window | window --active [--copy] | screen [NAME] | desktop [--copy] | edit FILE | cancel | status | quit | keys install [--replace] [--mac] | keys remove | keys status | --version | --help";
 
@@ -32,6 +32,9 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if !carried::take_over(&args) {
+        return ExitCode::SUCCESS;
+    }
     let code = match args.as_slice() {
         ["serve"] => serve::run(),
         ["region"] => client::run(Request::Region),

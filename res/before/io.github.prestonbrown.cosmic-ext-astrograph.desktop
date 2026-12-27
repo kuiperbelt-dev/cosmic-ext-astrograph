@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Astrograph
+Comment=Take a picture of a region, a window or a screen
+Exec=cosmic-ext-astrograph region
+Icon=dev.kuiperbelt.Astrograph
+Terminal=false
+NoDisplay=true
+StartupNotify=false

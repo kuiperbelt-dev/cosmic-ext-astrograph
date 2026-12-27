@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
 <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="#2f8f5b"/>
-<stop offset="1" stop-color="#0f4630"/>
+<stop offset="0" stop-color="#bc8a24"/>
+<stop offset="1" stop-color="#52410c"/>
 </linearGradient>
     <radialGradient id="glow" cx="64" cy="56" r="56" gradientUnits="userSpaceOnUse">
-<stop offset="0" stop-color="#a8f0c4" stop-opacity=".3"/>
-<stop offset="1" stop-color="#a8f0c4" stop-opacity="0"/>
+<stop offset="0" stop-color="#f0d8a8" stop-opacity=".3"/>
+<stop offset="1" stop-color="#f0d8a8" stop-opacity="0"/>
 </radialGradient>
     <clipPath id="clip">
 <rect x="6" y="6" width="116" height="116" rx="28"/>
@@ -30,11 +30,11 @@
 <path d="M-46 -84 L-28 -112 H28 L46 -84 H104 Q124 -84 124 -64 V64 Q124 84 104 84 H-104 Q-124 84 -124 64 V-64 Q-124 -84 -104 -84Z" fill="#f4f7fd" stroke="#131b3a" stroke-width="16" stroke-linejoin="round"/>
 <path d="M-117 10 H117 V62 Q117 77 102 77 H-102 Q-117 77 -117 62Z" fill="#c3cde6"/>
 <circle r="54" cy="2" fill="#131b3a"/>
-<circle r="36" cy="2" fill="#a8f0c4"/>
+<circle r="36" cy="2" fill="#f0d8a8"/>
 <circle r="17" cy="2" fill="#131b3a"/>
 <circle cx="-12" cy="-12" r="9" fill="#f4f7fd"/>
 <circle cx="92" cy="-52" r="11" fill="#131b3a"/>
 </g>
 </g>
-<circle cx="105" cy="27" r="5.5" fill="#a8f0c4"/>
+<circle cx="105" cy="27" r="5.5" fill="#f0d8a8"/>
 </svg>

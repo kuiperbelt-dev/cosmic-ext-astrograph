@@ -21,7 +21,7 @@ It does not record the screen.
 ## Install
 
 Download `cosmic-ext-astrograph_0.2.3_amd64.deb` from the
-[releases page](https://github.com/prestonbrown/cosmic-ext-astrograph/releases) and install it:
+[releases page](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/releases) and install it:
 
 ```sh
 sudo apt install ./cosmic-ext-astrograph_0.2.3_amd64.deb
@@ -84,7 +84,7 @@ You need a Rust toolchain that supports edition 2024, `just`, `pkg-config`, `lib
 `libwayland-dev`.
 
 ```sh
-git clone https://github.com/prestonbrown/cosmic-ext-astrograph
+git clone https://github.com/kuiperbelt-dev/cosmic-ext-astrograph
 cd cosmic-ext-astrograph
 just package                       # builds ../cosmic-ext-astrograph_<version>_amd64.deb
 ```

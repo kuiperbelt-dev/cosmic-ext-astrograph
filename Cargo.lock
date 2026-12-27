@@ -954,6 +954,7 @@ dependencies = [
  "ab_glyph",
  "anyhow",
  "chrono",
+ "cosmic-ext-new-id",
  "cosmic-protocols",
  "cosmic-shortcuts",
  "image",
@@ -980,6 +981,7 @@ dependencies = [
  "cosmic-ext-astrograph",
  "cosmic-ext-parts",
  "libcosmic",
+ "tempfile",
  "tokio",
 ]
 

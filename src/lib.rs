@@ -5,6 +5,7 @@
 #[macro_use]
 mod say;
 pub mod capture;
+pub mod carried;
 pub mod client;
 pub mod clipboard;
 pub mod compose;

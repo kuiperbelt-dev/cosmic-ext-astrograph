@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
-  <id>io.github.prestonbrown.cosmic-ext-astrograph</id>
+  <id>dev.kuiperbelt.Astrograph</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
@@ -33,32 +33,32 @@
     </p>
   </description>
 
-  <launchable type="desktop-id">io.github.prestonbrown.cosmic-ext-astrograph.desktop</launchable>
+  <launchable type="desktop-id">dev.kuiperbelt.Astrograph.desktop</launchable>
 
-  <url type="homepage">https://github.com/prestonbrown/cosmic-ext-astrograph</url>
-  <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-astrograph/issues</url>
-  <url type="vcs-browser">https://github.com/prestonbrown/cosmic-ext-astrograph</url>
+  <url type="homepage">https://github.com/kuiperbelt-dev/cosmic-ext-astrograph</url>
+  <url type="bugtracker">https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/issues</url>
+  <url type="vcs-browser">https://github.com/kuiperbelt-dev/cosmic-ext-astrograph</url>
 
   <screenshots>
     <screenshot type="default">
       <caption>A region selected, with the toolbar</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-astrograph/main/docs/images/region.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/region.png</image>
     </screenshot>
     <screenshot>
       <caption>Window mode</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-astrograph/main/docs/images/window.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/window.png</image>
     </screenshot>
     <screenshot>
       <caption>Options</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-astrograph/main/docs/images/options.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/options.png</image>
     </screenshot>
     <screenshot>
       <caption>The thumbnail after a picture</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-astrograph/main/docs/images/thumbnail.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/thumbnail.png</image>
     </screenshot>
     <screenshot>
       <caption>Marking up a picture</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-astrograph/main/docs/images/editor.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/editor.png</image>
     </screenshot>
   </screenshots>
 
@@ -69,7 +69,12 @@
     <control>pointing</control>
   </supports>
 
+  <replaces>
+    <id>io.github.prestonbrown.cosmic-ext-astrograph</id>
+  </replaces>
+
   <provides>
+    <id>io.github.prestonbrown.cosmic-ext-astrograph</id>
     <id>com.system76.CosmicApplication</id>
     <binary>cosmic-ext-astrograph</binary>
   </provides>
@@ -82,6 +87,7 @@
           <li>Quit (Ctrl+Q) ends the File menu, and Ctrl+W still closes the window</li>
           <li>The color dots follow the desktop's Square style</li>
           <li>About has a link to send feedback</li>
+          <li>A new icon and a new ID, dev.kuiperbelt.Astrograph; your settings and keys stay as they are</li>
         </ul>
       </description>
     </release>

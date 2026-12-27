@@ -1,5 +1,7 @@
 name := 'cosmic-ext-astrograph'
-export APPID := 'io.github.prestonbrown.cosmic-ext-astrograph'
+export APPID := 'dev.kuiperbelt.Astrograph'
+# The ID up to 0.2.3. Its hidden entries keep old pins and file choices working for two releases.
+OLDID := 'io.github.prestonbrown.cosmic-ext-astrograph'
 
 rootdir := ''
 prefix := '/usr'
@@ -15,8 +17,11 @@ editor-dst := base-dir / 'bin' / (name + '-editor')
 desktop-src := 'res' / (APPID + '.desktop')
 desktop-dst := base-dir / 'share' / 'applications' / (APPID + '.desktop')
 # The markup window: not in the app list, but offered by "Open with" for pictures.
-editor-desktop-src := 'res' / (APPID + '.editor.desktop')
-editor-desktop-dst := base-dir / 'share' / 'applications' / (APPID + '.editor.desktop')
+editor-desktop-src := 'res' / (APPID + '.Editor.desktop')
+editor-desktop-dst := base-dir / 'share' / 'applications' / (APPID + '.Editor.desktop')
+
+before-dst := base-dir / 'share' / 'applications' / (OLDID + '.desktop')
+before-editor-dst := base-dir / 'share' / 'applications' / (OLDID + '.editor.desktop')
 
 # The resident service starts with the session, so the first capture key press is instant.
 autostart-src := 'res' / (APPID + '.autostart.desktop')
@@ -72,6 +77,8 @@ install:
     install -Dm0755 {{editor-src}} {{editor-dst}}
     install -Dm0644 {{editor-desktop-src}} {{editor-desktop-dst}}
     install -Dm0644 {{desktop-src}} {{desktop-dst}}
+    install -Dm0644 res/before/{{OLDID}}.desktop {{before-dst}}
+    install -Dm0644 res/before/{{OLDID}}.editor.desktop {{before-editor-dst}}
     install -Dm0644 {{metainfo-src}} {{metainfo-dst}}
     install -Dm0644 {{man-src}} {{man-dst}}
     install -Dm0644 {{editor-man-src}} {{editor-man-dst}}
@@ -80,7 +87,7 @@ install:
     install -Dm0644 {{icon-symbolic-src}} {{icon-symbolic-dst}}
 
 uninstall:
-    rm -f {{bin-dst}} {{editor-dst}} {{editor-desktop-dst}} {{desktop-dst}} {{metainfo-dst}} {{man-dst}} {{editor-man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
+    rm -f {{bin-dst}} {{editor-dst}} {{editor-desktop-dst}} {{desktop-dst}} {{before-dst}} {{before-editor-dst}} {{metainfo-dst}} {{man-dst}} {{editor-man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
 
 vendor:
     #!/usr/bin/env bash
