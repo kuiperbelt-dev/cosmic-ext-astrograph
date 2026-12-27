@@ -442,15 +442,20 @@ pub fn layout(
         .min(max_w.max(160)));
     let inner_w = panel_w - 2 * m.panel_pad;
     let heading_h = 24;
-    let panel_h = m.panel_pad
-        + heading_h
-        + 5 * m.row_h
-        + m.stack_gap
-        + heading_h
-        + m.row_h
-        + m.stack_gap
-        + toggles.len() as i32 * m.row_h
-        + m.panel_pad;
+    let places_h = heading_h + 5 * m.row_h + m.stack_gap + heading_h + m.row_h;
+    let switches_h = toggles.len() as i32 * m.row_h;
+    let tall_h = 2 * m.panel_pad + places_h + m.stack_gap + switches_h;
+    // On a screen too short for one column above the bar, the switches go in a second one.
+    let columns = if tall_h > bar.y - m.stack_gap && 2 * panel_w <= max_w {
+        2
+    } else {
+        1
+    };
+    let panel_h = if columns == 2 {
+        2 * m.panel_pad + places_h.max(heading_h + switches_h)
+    } else {
+        tall_h
+    };
     // The list of keys: a heading and one line a key, in two columns.
     let help_key_w = HELP.iter().map(|(k, _)| small(k)).max().unwrap_or(0);
     let help_what_w = HELP.iter().map(|(_, w)| small(w)).max().unwrap_or(0);
@@ -469,9 +474,9 @@ pub fn layout(
         bar.y
     };
     let panel_rect = IRect::new(
-        (plain_right - panel_w).clamp(0, (sw - panel_w).max(0)) / 4 * 4,
+        (plain_right - columns * panel_w).clamp(0, (sw - columns * panel_w).max(0)) / 4 * 4,
         (stack_top - m.stack_gap - panel_h).max(0),
-        panel_w,
+        columns * panel_w,
         panel_h,
     );
     let mut panel_items = Vec::new();
@@ -495,14 +500,18 @@ pub fn layout(
         panel_items.push((Item::CtrlMenu, IRect::new(px, y, inner_w, m.row_h)));
         y += m.row_h;
         if input.ctrl_list {
-            let list = IRect::new(px, y, inner_w, rows.len() as i32 * m.row_h + 2 * m.inner);
+            let list_h = rows.len() as i32 * m.row_h + 2 * m.inner;
+            // Over its row instead where the panel ends before the list does.
+            let under = y + list_h <= panel_rect.bottom();
+            let top = if under { y } else { y - m.row_h - list_h };
+            let list = IRect::new(px, top, inner_w, list_h);
             popup = Some(list);
             for (i, d) in rows.iter().enumerate() {
                 popup_items.push((
                     Item::CtrlTo(*d),
                     IRect::new(
                         px + m.inner,
-                        y + m.inner + i as i32 * m.row_h,
+                        top + m.inner + i as i32 * m.row_h,
                         inner_w - 2 * m.inner,
                         m.row_h,
                     ),
@@ -534,6 +543,11 @@ pub fn layout(
             ));
         }
         y += m.row_h + m.stack_gap;
+        let mut x = px;
+        if columns == 2 {
+            x += panel_w;
+            y = panel_rect.y + m.panel_pad + heading_h;
+        }
         for item in [
             Item::ShowPointer,
             Item::Remember,
@@ -543,7 +557,7 @@ pub fn layout(
             Item::ShutterSound,
             Item::KeysSwitch,
         ] {
-            panel_items.push((item, IRect::new(px, y, inner_w, m.row_h)));
+            panel_items.push((item, IRect::new(x, y, inner_w, m.row_h)));
             y += m.row_h;
         }
         // The list of keys opens from the corner beside the first heading.
