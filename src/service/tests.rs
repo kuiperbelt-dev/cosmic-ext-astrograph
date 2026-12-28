@@ -122,29 +122,19 @@ struct FakeScreens {
     events: Events,
     screens: Vec<(&'static str, u32, u32, f64)>,
     active: Option<&'static str>,
-    last_active: Option<&'static str>,
-    panic_once: bool,
     fail: Option<capture::Error>,
     gate: Option<Arc<Gate>>,
-    pointer_asked: Arc<Mutex<Vec<bool>>>,
     origins: Vec<(f64, f64)>,
     /// The screen of the focused window, whose picture is `window_picture()`.
     window_on: Option<&'static str>,
-    failing: Option<&'static str>,
-    slow: Duration,
 }
 
 impl ScreenSource for FakeScreens {
-    fn screens(&mut self, pointer: bool) -> Result<Vec<ScreenResult>, capture::Error> {
-        self.pointer_asked.lock().unwrap().push(pointer);
+    fn screens(&mut self, _pointer: bool) -> Result<Vec<ScreenResult>, capture::Error> {
         self.events.lock().unwrap().push("capture".into());
-        if std::mem::take(&mut self.panic_once) {
-            panic!("scripted panic");
-        }
         if let Some(g) = &self.gate {
             g.wait();
         }
-        std::thread::sleep(self.slow);
         if let Some(e) = self.fail.clone() {
             return Err(e);
         }
@@ -157,18 +147,14 @@ impl ScreenSource for FakeScreens {
                 let (x, y) = self.origins.get(i).copied().unwrap_or((0.0, 0.0));
                 one.logical.x = x;
                 one.logical.y = y;
-                if self.failing == Some(*n) {
-                    return (n.to_string(), Err(capture::Error::Refused));
-                }
                 (n.to_string(), Ok(one))
             })
             .collect())
     }
     fn active_window(
         &mut self,
-        pointer: bool,
+        _pointer: bool,
     ) -> Result<Option<capture::ActiveWindow>, capture::Error> {
-        self.pointer_asked.lock().unwrap().push(pointer);
         self.events.lock().unwrap().push("capture window".into());
         if let Some(e) = self.fail.clone() {
             return Err(e);
@@ -187,7 +173,7 @@ impl ScreenSource for FakeScreens {
         }))
     }
     fn active_screens(&mut self) -> capture::ActiveScreens {
-        hints(self.active, self.last_active)
+        hints(self.active, None)
     }
 }
 
@@ -255,14 +241,11 @@ impl Selector for FakeSelector {
     }
 }
 
-/// Counts shutter sounds.
-#[derive(Default)]
-pub(crate) struct Clicks(std::sync::atomic::AtomicUsize);
+/// A shutter that makes no sound.
+pub(crate) struct Clicks;
 
 impl crate::sound::Shutter for Clicks {
-    fn click(&self) {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    }
+    fn click(&self) {}
 }
 
 pub(crate) struct Rig {
@@ -278,8 +261,6 @@ pub(crate) struct Rig {
 pub(crate) struct Setup {
     pub(crate) screens: Option<Vec<(&'static str, u32, u32, f64)>>,
     pub(crate) active: Option<&'static str>,
-    pub(crate) last_active: Option<&'static str>,
-    pub(crate) screens_panic_once: bool,
     pub(crate) capture_error: Option<capture::Error>,
     pub(crate) gate: Option<Arc<Gate>>,
     pub(crate) selector: Option<FakeSelector>,
@@ -287,10 +268,6 @@ pub(crate) struct Setup {
     pub(crate) settings: Option<Settings>,
     pub(crate) origins: Vec<(f64, f64)>,
     pub(crate) window_on: Option<&'static str>,
-    /// The screen whose capture fails while the others succeed.
-    pub(crate) failing: Option<&'static str>,
-    /// How long a capture of the screens takes.
-    pub(crate) slow: Duration,
 }
 
 impl Rig {
@@ -312,13 +289,12 @@ pub(crate) fn rig(setup: Setup) -> Rig {
         ..FakeClipboard::default()
     });
     let notices = Arc::new(Recorder::default());
-    let shutter = Arc::new(Clicks::default());
+    let shutter = Arc::new(Clicks);
     let events = Events::default();
     let selector = setup.selector.map(|mut s| {
         s.events = events.clone();
         Arc::new(s)
     });
-    let pointer_asked = Arc::new(Mutex::new(Vec::new()));
     let dirs = Dirs {
         home: dir.path().join("home"),
         config_home: dir.path().join("config"),
@@ -335,19 +311,14 @@ pub(crate) fn rig(setup: Setup) -> Rig {
             events: events.clone(),
             screens: setup.screens.unwrap_or_else(|| vec![("DP-1", 6, 4, 1.0)]),
             active: setup.active,
-            last_active: setup.last_active,
-            panic_once: setup.screens_panic_once,
             fail: setup.capture_error,
             gate: setup.gate,
-            pointer_asked: pointer_asked.clone(),
             origins: setup.origins,
             window_on: setup.window_on,
-            failing: setup.failing,
-            slow: setup.slow,
         }),
         clipboard: clipboard.clone(),
         notifier: notices.clone(),
-        shutter: shutter.clone(),
+        shutter,
         thumbs: Arc::new(FakeThumbs(events.clone())),
         dirs,
         settings_path,

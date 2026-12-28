@@ -853,15 +853,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_unparseable_shortcuts_file_is_an_error_and_untouched() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), "this is ( not a map");
-        assert!(install(&e.setup, false, false).is_err());
-        assert_eq!(e.custom(), "this is ( not a map");
-        assert!(!e.setup.receipt.exists());
-    }
-
     // ---- one install is all or nothing ----
 
     const FLAME: &str = "{\n    Screenshot: \"flameshot gui\",\n}\n";

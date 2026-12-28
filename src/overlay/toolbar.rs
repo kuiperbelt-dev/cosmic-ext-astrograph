@@ -209,11 +209,6 @@ impl Toolbar {
     }
 
     #[cfg(test)]
-    pub fn offer(&self) -> &Offer {
-        &self.offer
-    }
-
-    #[cfg(test)]
     pub fn panel_open(&self) -> bool {
         self.panel
     }

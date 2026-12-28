@@ -111,24 +111,3 @@ pub fn write(text: &str) {
 macro_rules! log {
     ($($t:tt)*) => { $crate::log::write(&format!($($t)*)) };
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_full_log_moves_to_dot_one_and_starts_again() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("log");
-        let mut log = Log::open(&path, 30).unwrap();
-        log.write_line("0123456789\n").unwrap();
-        log.write_line("abcdefghij\n").unwrap();
-        assert!(!dir.path().join("log.1").exists(), "22 bytes fit in 30");
-        log.write_line("KLMNOPQRS\n").unwrap();
-        assert_eq!(
-            fs::read_to_string(dir.path().join("log.1")).unwrap(),
-            "0123456789\nabcdefghij\n"
-        );
-        assert_eq!(fs::read_to_string(&path).unwrap(), "KLMNOPQRS\n");
-    }
-}

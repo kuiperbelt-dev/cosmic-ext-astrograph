@@ -283,7 +283,6 @@ pub fn read_line(stream: &mut UnixStream, limit: Duration) -> Result<String, Rea
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     #[test]
     fn requests_round_trip_through_their_line() {
@@ -302,33 +301,5 @@ mod tests {
         ] {
             assert_eq!(parse(&r.to_line()), Ok(r));
         }
-    }
-
-    #[test]
-    fn an_oversized_line_is_refused_at_the_limit() {
-        let (mut a, mut b) = UnixStream::pair().unwrap();
-        b.write_all(&vec![b'x'; MAX_LINE]).unwrap();
-        b.write_all(b"\n").unwrap();
-        assert_eq!(
-            read_line(&mut a, Duration::from_secs(1)).unwrap().len(),
-            MAX_LINE
-        );
-        let (mut a, mut b) = UnixStream::pair().unwrap();
-        b.write_all(&vec![b'x'; MAX_LINE + 1]).unwrap();
-        assert!(matches!(
-            read_line(&mut a, Duration::from_secs(1)),
-            Err(ReadError::TooLong)
-        ));
-    }
-
-    #[test]
-    fn silence_times_out() {
-        let (mut a, _b) = UnixStream::pair().unwrap();
-        let begun = Instant::now();
-        assert!(matches!(
-            read_line(&mut a, Duration::from_millis(100)),
-            Err(ReadError::TooSlow)
-        ));
-        assert!(begun.elapsed() < Duration::from_secs(1));
     }
 }

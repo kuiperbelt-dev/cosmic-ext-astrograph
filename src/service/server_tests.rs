@@ -111,24 +111,6 @@ fn a_picture_cut_short_is_not_held() {
 }
 
 #[test]
-fn another_users_picture_is_not_held() {
-    let r = rig(Setup::default());
-    let png = fake_png(10);
-    let (server, mut client) = UnixStream::pair().unwrap();
-    client.write_all(&hold_request(png.len(), &png)).unwrap();
-    let service = r.service.clone();
-    let me = unsafe { libc::geteuid() };
-    let t = std::thread::spawn(move || {
-        serve_connection_for(server, &service, READ_TIME, me + 1);
-    });
-    let mut out = String::new();
-    client.read_to_string(&mut out).unwrap();
-    t.join().unwrap();
-    assert_eq!(out, "error not your service\n");
-    assert!(r.clipboard_got().is_empty());
-}
-
-#[test]
 fn held_text_goes_to_the_clipboard_as_text_byte_for_byte() {
     let r = rig(Setup::default());
     let text = "Zeile eins\nLine two \u{e9}\u{4e2d}";

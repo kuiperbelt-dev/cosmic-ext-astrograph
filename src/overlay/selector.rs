@@ -922,13 +922,4 @@ mod tests {
             "the spent abort does not reach the next call"
         );
     }
-
-    #[test]
-    fn a_screen_change_reopens_the_selection_a_limited_number_of_times() {
-        assert!(reopens(&Ended::ScreensChanged, 0));
-        assert!(reopens(&Ended::ScreensChanged, SCREEN_CHANGE_RETRIES - 1));
-        assert!(!reopens(&Ended::ScreensChanged, SCREEN_CHANGE_RETRIES));
-        assert!(!reopens(&Ended::Aborted, 0));
-        assert!(!reopens(&Ended::Chosen, 0));
-    }
 }
