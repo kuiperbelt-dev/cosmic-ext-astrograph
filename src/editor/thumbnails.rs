@@ -126,5 +126,11 @@ mod tests {
             assert!(!cache.join("thumbnails").join(size).join(&name).exists());
         }
         assert_eq!(forget(&file, &cache), 0);
+        // The names file managers use, worked out with md5sum.
+        assert_eq!(md5_hex(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(
+            file_uri(Path::new("/home/a b/ü.png")),
+            "file:///home/a%20b/%C3%BC.png"
+        );
     }
 }

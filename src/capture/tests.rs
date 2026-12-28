@@ -205,6 +205,8 @@ fn upright_pixel_reads_each_letter_through_every_transform() {
     for (rows, transform) in cases {
         let picture = letters(rows, transform);
         let map = picture.map().unwrap();
+        let whole: Vec<u8> = "ABCDEF".chars().flat_map(rgb_of).collect();
+        assert_eq!(to_rgb(&picture).unwrap().data, whole, "{transform:?}");
         for (i, letter) in "ABCDEF".chars().enumerate() {
             let (x, y) = (i as u32 % 3, i as u32 / 3);
             let [r, g, b] = rgb_of(letter);

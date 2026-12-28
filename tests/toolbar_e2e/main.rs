@@ -26,7 +26,7 @@ struct Rig {
     s: Scratch,
     svc: Child,
     input: Input,
-    _window: TestWindow,
+    window: TestWindow,
 }
 
 impl Rig {
@@ -46,15 +46,15 @@ impl Rig {
         let mut s = Scratch::new();
         s.set_settings(settings);
         let svc = s.serve();
-        let _window = TestWindow::open(window);
-        _window.wait_drawn(None);
+        let window = TestWindow::open(window);
+        window.wait_drawn(None);
         // The window is drawn; give the compositor a moment to show it before the first capture.
         std::thread::sleep(Duration::from_millis(300));
         Rig {
             s,
             svc,
             input: Input::start(),
-            _window,
+            window,
         }
     }
 
@@ -172,6 +172,12 @@ fn a_region_drag_saves_exactly_those_pixels_and_copies_them() {
     let pasted = rig.s.paste().expect("the clipboard has the picture");
     assert_eq!(pasted, rig.newest());
     rig.wait_idle();
+    // The thumbnail is up, and typing still goes to the window.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        rig.window.has_keyboard(),
+        "the thumbnail took the keyboard from the window"
+    );
     rig.finish();
 }
 

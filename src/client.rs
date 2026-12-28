@@ -224,5 +224,6 @@ mod tests {
         assert!(!should_replace("0.1.0", "0.2.0", "working"));
         assert!(!should_replace("0.1.0", "0.2.0", "selecting"));
         assert!(!should_replace("0.2.0", "0.2.0", "idle"));
+        assert!(should_replace("0.1.0", "0.2.0", "idle"));
     }
 }

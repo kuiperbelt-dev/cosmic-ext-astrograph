@@ -26,3 +26,14 @@ macro_rules! answer {
         $crate::say::line(&mut std::io::stdout().lock(), format_args!($($text)*))
     };
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_does_not_end_the_program() {
+        let mut full = std::fs::File::create("/dev/full").unwrap();
+        line(&mut full, format_args!("lost {}", 1));
+    }
+}

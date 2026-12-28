@@ -264,6 +264,7 @@ mod tests {
             digests_to_clear(None, &copies, true, true),
             vec![super::super::io::digest(b"abc")]
         );
+        assert_eq!(digests_to_clear(Some(1), &[2, 3], true, true), [1, 2, 3]);
     }
 
     #[test]

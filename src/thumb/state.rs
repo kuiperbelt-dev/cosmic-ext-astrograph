@@ -689,6 +689,20 @@ mod tests {
     }
 
     #[test]
+    fn the_hovered_card_does_not_move_when_the_cards_below_expire() {
+        // The pointer rests on the upper of two settled cards while the lower one expires.
+        let mut s = Stack::new();
+        s.add(0);
+        let (b, _) = s.add(1000);
+        s.tick(2000);
+        s.pointer_move(2000, 2000, at(1, 100.0, 30.0));
+        s.tick(SHOW_MS + 1);
+        s.tick(SHOW_MS + 1 + SLIDE_MS);
+        let v = s.views(SHOW_MS + 1 + SLIDE_MS);
+        assert_eq!((v.len(), v[0].id, v[0].card), (1, b, card_rect(1)));
+    }
+
+    #[test]
     fn a_second_capture_stacks_above_and_a_fourth_pushes_the_first_off() {
         let mut s = Stack::new();
         let (a, _) = s.add(0);
