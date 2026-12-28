@@ -42,7 +42,7 @@ start() {
   kill -0 "$COMP_PID" 2> /dev/null || fail "cosmic-comp is not running (see $V/comp.log)"
 }
 env_for() {   # $1 = WxH
-  echo "ASTROGRAPH_COMP_PID=$COMP_PID OVERLAY_VINPUT_SOCKET=$V/vinput.sock OVERLAY_OUTER_SIZE=$1"
+  echo "OVERLAY_VINPUT_SOCKET=$V/vinput.sock OVERLAY_OUTER_SIZE=$1"
 }
 
 start 1920x1080

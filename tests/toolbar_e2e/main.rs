@@ -4,7 +4,7 @@
 //! runs this binary with `--ignored`, and fails if fewer tests ran than exist. Without that environment they fail;
 //! they never skip.
 //!
-//! Environment: `OVERLAY_VINPUT_SOCKET`, `OVERLAY_OUTER_SIZE` (`WxH`), `ASTROGRAPH_COMP_PID`.
+//! Environment: `OVERLAY_VINPUT_SOCKET`, `OVERLAY_OUTER_SIZE` (`WxH`).
 
 mod client;
 mod input;
