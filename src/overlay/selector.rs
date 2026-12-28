@@ -163,7 +163,7 @@ impl Chooser {
                             crate::log!("settings were not saved: {:?}", e.kind());
                             notifier.failure(
                                 "Could not keep the folder",
-                                "The settings could not be saved. Check that your config folder is writable.",
+                                "The settings could not be saved. The disk may be full, or your settings folder is write-protected.",
                             );
                         }
                     }
@@ -172,7 +172,7 @@ impl Chooser {
                         crate::log!("the folder chooser failed: {e}");
                         notifier.failure(
                             "Could not choose a folder",
-                            "The folder chooser did not open. Install xdg-desktop-portal-cosmic, then log out and in.",
+                            "The folder window did not open. Install the “xdg-desktop-portal-cosmic” package, then log out and back in.",
                         );
                     }
                 }

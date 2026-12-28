@@ -758,7 +758,7 @@ impl Shell {
                 log(&format!("the editor did not start: {:?}", e.kind()));
                 self.notify_failure(
                     "Could not open the editor",
-                    "The editor did not start. Reinstall the cosmic-ext-astrograph package.",
+                    "The editor did not start. Install Astrograph again.",
                 );
             }
         }
@@ -847,7 +847,7 @@ impl Shell {
                                 log(&format!("the editor did not start: {:?}", e.kind()));
                                 self.notify_failure(
                                     "Could not open the editor",
-                                    "The editor did not start. Reinstall the cosmic-ext-astrograph package.",
+                                    "The editor did not start. Install Astrograph again.",
                                 );
                             }
                         }

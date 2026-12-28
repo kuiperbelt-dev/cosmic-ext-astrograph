@@ -40,12 +40,12 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Missing => f.write_str(
-                "Copy text needs Tesseract. Install the package tesseract-ocr, then try again.",
+                "Copy text needs one more part. Install the “tesseract-ocr” package, then try again.",
             ),
             Error::NoText => f.write_str("No text was found in the picture."),
             Error::Canceled => f.write_str("Reading the text was canceled."),
             Error::MissingLanguage => f.write_str(
-                "Copy text needs the English language data for Tesseract. Install the package tesseract-ocr-eng, then try again.",
+                "Copy text can’t read English yet. Install the “tesseract-ocr-eng” package, then try again.",
             ),
             Error::Failed(_) => f.write_str("The text could not be read."),
         }

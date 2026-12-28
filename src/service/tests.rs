@@ -529,14 +529,14 @@ fn a_refused_capture_notifies_with_a_plain_sentence_and_saves_nothing() {
     assert_eq!(
         reply,
         Reply::Error(
-            "The compositor refused to share the screen. Run Astrograph outside a sandbox.".into()
+            "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again.".into()
         )
     );
     assert_eq!(
         r.notices(),
         vec![(
             "Could not take the screenshot".to_owned(),
-            "The compositor refused to share the screen. Run Astrograph outside a sandbox."
+            "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again."
                 .to_owned()
         )]
     );
@@ -554,7 +554,7 @@ fn a_missing_compositor_feature_is_named_in_the_notification() {
     r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(
         r.notices()[0].1,
-        "The compositor does not offer ext-image-copy-capture, which screenshots need. Update COSMIC, then try again."
+        "This version of the desktop can’t take screenshots with Astrograph. Update COSMIC, then try again."
     );
 }
 
@@ -947,7 +947,7 @@ fn a_failed_selection_notifies_and_the_service_keeps_working() {
     assert_eq!(n.len(), 2);
     assert_eq!(
         n[0].1,
-        "The compositor refused to share the screen. Run Astrograph outside a sandbox."
+        "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again."
     );
     assert_eq!(
         n[1].1,

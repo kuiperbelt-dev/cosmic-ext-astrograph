@@ -49,7 +49,7 @@ const DEFAULT_WIDTH: f32 = 1200.0;
 const CHOOSER_LIMIT: std::time::Duration = std::time::Duration::from_secs(3600);
 /// What a read that the document outran says.
 const STALE_READ: &str = "The picture changed, so no text was copied";
-const NO_CHOOSER: &str = "The file chooser did not open. Install xdg-desktop-portal-cosmic.";
+const NO_CHOOSER: &str = "The file window did not open. Install the “xdg-desktop-portal-cosmic” package, then log out and back in.";
 /// The buttons of the question before closing, in the order Tab visits them.
 pub static CLOSE_DISCARD: std::sync::LazyLock<widget::Id> =
     std::sync::LazyLock::new(|| widget::Id::new("close-discard"));

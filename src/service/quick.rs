@@ -140,7 +140,7 @@ impl Worker {
             crate::log!("active window: no window has the focus");
             self.deps.notifier.failure(
                 "Nothing to capture",
-                "No window has the focus. Click a window, then press the key again.",
+                "No window is active. Click a window, then press the key again.",
             );
             return Reply::Error("no window has the focus".into());
         };

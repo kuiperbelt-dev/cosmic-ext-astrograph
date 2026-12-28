@@ -688,7 +688,12 @@ impl Worker {
     }
 
     fn capture_failed(&self, e: &capture::Error) -> Reply {
-        crate::log!("capture failed: {}", capture_code(e));
+        match e {
+            capture::Error::MissingProtocol(p) => {
+                crate::log!("capture failed: missing-protocol {p}")
+            }
+            _ => crate::log!("capture failed: {}", capture_code(e)),
+        }
         self.deps
             .notifier
             .failure("Could not take the screenshot", &describe_capture(e));
@@ -723,7 +728,7 @@ impl Worker {
                 crate::log!("encoding failed: {:?}", e.kind());
                 self.deps.notifier.failure(
                     "Could not take the screenshot",
-                    "The picture could not be encoded. Take it again.",
+                    "The picture could not be made. Take it again.",
                 );
                 return Reply::Error("the picture could not be encoded".into());
             }
