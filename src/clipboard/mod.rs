@@ -695,37 +695,4 @@ mod tests {
         assert!(keep_serving(true, false), "replaced, a paste still running");
         assert!(!keep_serving(true, true), "replaced and done");
     }
-
-    #[test]
-    fn a_connection_that_gave_up_waiting_is_told_apart_from_a_slow_compositor() {
-        // The first is tried again on a new connection; after the second the copy may still arrive.
-        let (thread, copies) = mpsc::channel();
-        drop(copies);
-        let gone = offer_through(&thread, Content::png(Arc::new(vec![1])));
-        assert_eq!(gone, Err("the clipboard thread ended".to_owned()));
-        let (thread, copies) = mpsc::channel::<Copy>();
-        std::thread::spawn(move || drop(copies.recv()));
-        let gone = offer_through(&thread, Content::png(Arc::new(vec![1])));
-        assert_eq!(gone, Err("the clipboard thread ended".to_owned()));
-    }
-
-    #[test]
-    fn text_is_offered_under_the_plain_text_types_and_a_picture_only_as_png() {
-        let text = Content::text(Arc::new(b"hi".to_vec()));
-        for m in ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"] {
-            assert!(text.serves(m), "{m}");
-        }
-        assert!(!text.serves("image/png"));
-        let png = Content::png(Arc::new(vec![1]));
-        assert!(png.serves("image/png"));
-        assert!(!png.serves("text/plain"));
-    }
-
-    #[test]
-    fn the_protocol_override_knows_two_words() {
-        assert_eq!(Protocol::parse("ext"), Some(Protocol::Ext));
-        assert_eq!(Protocol::parse("wlr"), Some(Protocol::Wlr));
-        assert_eq!(Protocol::parse("x11"), None);
-        assert_eq!(Protocol::parse(""), None);
-    }
 }

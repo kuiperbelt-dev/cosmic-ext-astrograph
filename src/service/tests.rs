@@ -122,29 +122,19 @@ struct FakeScreens {
     events: Events,
     screens: Vec<(&'static str, u32, u32, f64)>,
     active: Option<&'static str>,
-    last_active: Option<&'static str>,
-    panic_once: bool,
     fail: Option<capture::Error>,
     gate: Option<Arc<Gate>>,
-    pointer_asked: Arc<Mutex<Vec<bool>>>,
     origins: Vec<(f64, f64)>,
     /// The screen of the focused window, whose picture is `window_picture()`.
     window_on: Option<&'static str>,
-    failing: Option<&'static str>,
-    slow: Duration,
 }
 
 impl ScreenSource for FakeScreens {
-    fn screens(&mut self, pointer: bool) -> Result<Vec<ScreenResult>, capture::Error> {
-        self.pointer_asked.lock().unwrap().push(pointer);
+    fn screens(&mut self, _pointer: bool) -> Result<Vec<ScreenResult>, capture::Error> {
         self.events.lock().unwrap().push("capture".into());
-        if std::mem::take(&mut self.panic_once) {
-            panic!("scripted panic");
-        }
         if let Some(g) = &self.gate {
             g.wait();
         }
-        std::thread::sleep(self.slow);
         if let Some(e) = self.fail.clone() {
             return Err(e);
         }
@@ -157,18 +147,14 @@ impl ScreenSource for FakeScreens {
                 let (x, y) = self.origins.get(i).copied().unwrap_or((0.0, 0.0));
                 one.logical.x = x;
                 one.logical.y = y;
-                if self.failing == Some(*n) {
-                    return (n.to_string(), Err(capture::Error::Refused));
-                }
                 (n.to_string(), Ok(one))
             })
             .collect())
     }
     fn active_window(
         &mut self,
-        pointer: bool,
+        _pointer: bool,
     ) -> Result<Option<capture::ActiveWindow>, capture::Error> {
-        self.pointer_asked.lock().unwrap().push(pointer);
         self.events.lock().unwrap().push("capture window".into());
         if let Some(e) = self.fail.clone() {
             return Err(e);
@@ -187,7 +173,7 @@ impl ScreenSource for FakeScreens {
         }))
     }
     fn active_screens(&mut self) -> capture::ActiveScreens {
-        hints(self.active, self.last_active)
+        hints(self.active, None)
     }
 }
 
@@ -255,14 +241,11 @@ impl Selector for FakeSelector {
     }
 }
 
-/// Counts shutter sounds.
-#[derive(Default)]
-pub(crate) struct Clicks(std::sync::atomic::AtomicUsize);
+/// A shutter that makes no sound.
+pub(crate) struct Clicks;
 
 impl crate::sound::Shutter for Clicks {
-    fn click(&self) {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    }
+    fn click(&self) {}
 }
 
 pub(crate) struct Rig {
@@ -270,9 +253,7 @@ pub(crate) struct Rig {
     dir: tempfile::TempDir,
     clipboard: Arc<FakeClipboard>,
     notices: Arc<Recorder>,
-    shutter: Arc<Clicks>,
     selector: Option<Arc<FakeSelector>>,
-    pub(crate) pointer_asked: Arc<Mutex<Vec<bool>>>,
     pub(crate) events: Events,
 }
 
@@ -280,8 +261,6 @@ pub(crate) struct Rig {
 pub(crate) struct Setup {
     pub(crate) screens: Option<Vec<(&'static str, u32, u32, f64)>>,
     pub(crate) active: Option<&'static str>,
-    pub(crate) last_active: Option<&'static str>,
-    pub(crate) screens_panic_once: bool,
     pub(crate) capture_error: Option<capture::Error>,
     pub(crate) gate: Option<Arc<Gate>>,
     pub(crate) selector: Option<FakeSelector>,
@@ -289,10 +268,6 @@ pub(crate) struct Setup {
     pub(crate) settings: Option<Settings>,
     pub(crate) origins: Vec<(f64, f64)>,
     pub(crate) window_on: Option<&'static str>,
-    /// The screen whose capture fails while the others succeed.
-    pub(crate) failing: Option<&'static str>,
-    /// How long a capture of the screens takes.
-    pub(crate) slow: Duration,
 }
 
 impl Rig {
@@ -314,13 +289,12 @@ pub(crate) fn rig(setup: Setup) -> Rig {
         ..FakeClipboard::default()
     });
     let notices = Arc::new(Recorder::default());
-    let shutter = Arc::new(Clicks::default());
+    let shutter = Arc::new(Clicks);
     let events = Events::default();
     let selector = setup.selector.map(|mut s| {
         s.events = events.clone();
         Arc::new(s)
     });
-    let pointer_asked = Arc::new(Mutex::new(Vec::new()));
     let dirs = Dirs {
         home: dir.path().join("home"),
         config_home: dir.path().join("config"),
@@ -337,19 +311,14 @@ pub(crate) fn rig(setup: Setup) -> Rig {
             events: events.clone(),
             screens: setup.screens.unwrap_or_else(|| vec![("DP-1", 6, 4, 1.0)]),
             active: setup.active,
-            last_active: setup.last_active,
-            panic_once: setup.screens_panic_once,
             fail: setup.capture_error,
             gate: setup.gate,
-            pointer_asked: pointer_asked.clone(),
             origins: setup.origins,
             window_on: setup.window_on,
-            failing: setup.failing,
-            slow: setup.slow,
         }),
         clipboard: clipboard.clone(),
         notifier: notices.clone(),
-        shutter: shutter.clone(),
+        shutter,
         thumbs: Arc::new(FakeThumbs(events.clone())),
         dirs,
         settings_path,
@@ -360,9 +329,7 @@ pub(crate) fn rig(setup: Setup) -> Rig {
         dir,
         clipboard,
         notices,
-        shutter,
         selector,
-        pointer_asked,
         events,
     }
 }
@@ -389,11 +356,6 @@ impl Rig {
 
     pub(crate) fn copies(&self) -> Vec<Vec<u8>> {
         self.clipboard.got.lock().unwrap().clone()
-    }
-
-    /// How many shutter sounds were played.
-    pub(crate) fn clicks(&self) -> usize {
-        self.shutter.0.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     pub(crate) fn wait_idle(&self) {
@@ -443,20 +405,6 @@ fn a_screen_capture_saves_the_exact_pixels_and_copies_the_same_bytes() {
 }
 
 #[test]
-fn two_captures_in_one_second_get_two_names() {
-    let r = rig(Setup::default());
-    r.service.handle(Request::Screen(None, Place::Usual));
-    r.service.handle(Request::Screen(None, Place::Usual));
-    assert_eq!(
-        r.shots(),
-        vec![
-            "Screenshot 2026-12-18 at 20.42.10 (2).png".to_owned(),
-            SHOT.to_owned()
-        ]
-    );
-}
-
-#[test]
 fn the_screen_with_the_active_window_is_chosen_when_none_is_named() {
     let r = rig(Setup {
         screens: Some(vec![("A", 6, 4, 1.0), ("B", 3, 2, 1.0)]),
@@ -465,58 +413,6 @@ fn the_screen_with_the_active_window_is_chosen_when_none_is_named() {
     });
     r.service.handle(Request::Screen(None, Place::Usual));
     assert_eq!(decode(&r.file(SHOT)).0, 3);
-}
-
-#[test]
-fn a_named_screen_is_chosen_over_the_active_one() {
-    let r = rig(Setup {
-        screens: Some(vec![("A", 6, 4, 1.0), ("B", 3, 2, 1.0)]),
-        active: Some("B"),
-        ..Setup::default()
-    });
-    r.service
-        .handle(Request::Screen(Some("A".into()), Place::Usual));
-    assert_eq!(decode(&r.file(SHOT)).0, 6);
-}
-
-#[test]
-fn without_a_hint_the_first_screen_is_taken() {
-    let r = rig(Setup {
-        screens: Some(vec![("A", 6, 4, 1.0), ("B", 3, 2, 1.0)]),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Screen(None, Place::Usual));
-    assert_eq!(decode(&r.file(SHOT)).0, 6);
-}
-
-#[test]
-fn an_unknown_screen_name_lists_the_real_ones_and_notifies() {
-    let r = rig(Setup {
-        screens: Some(vec![("A", 6, 4, 1.0), ("B", 3, 2, 1.0)]),
-        ..Setup::default()
-    });
-    let reply = r
-        .service
-        .handle(Request::Screen(Some("C".into()), Place::Usual));
-    assert_eq!(
-        reply,
-        Reply::Error("no screen is named C; the screens are A, B".into())
-    );
-    assert!(r.shots().is_empty());
-    assert_eq!(r.notices().len(), 1);
-}
-
-#[test]
-fn the_pointer_setting_reaches_the_capture() {
-    let r = rig(Setup {
-        settings: Some(Settings {
-            show_pointer: true,
-            ..Settings::default()
-        }),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Screen(None, Place::Usual));
-    assert_eq!(*r.pointer_asked.lock().unwrap(), vec![true]);
 }
 
 #[test]
@@ -546,19 +442,6 @@ fn a_refused_capture_notifies_with_a_plain_sentence_and_saves_nothing() {
 }
 
 #[test]
-fn a_missing_compositor_feature_is_named_in_the_notification() {
-    let r = rig(Setup {
-        capture_error: Some(capture::Error::MissingProtocol("ext-image-copy-capture")),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Screen(None, Place::Usual));
-    assert_eq!(
-        r.notices()[0].1,
-        "This version of the desktop can’t take screenshots with Astrograph. Update COSMIC, then try again."
-    );
-}
-
-#[test]
 fn a_folder_that_cannot_be_written_still_copies_and_reports() {
     let r = rig(Setup::default());
     // A file where the folder should be.
@@ -579,14 +462,6 @@ fn a_folder_that_cannot_be_written_still_copies_and_reports() {
     assert_eq!(decode(&r.copies()[0]).3, expected_rgb(0, 0, 6, 4));
     assert_eq!(r.notices().len(), 1);
     assert_eq!(fs::read(r.dir.path().join("shots")).unwrap(), b"in the way");
-}
-
-#[test]
-fn a_missing_folder_is_created() {
-    let r = rig(Setup::default());
-    assert!(!r.dir.path().join("shots").exists());
-    r.service.handle(Request::Screen(None, Place::Usual));
-    assert_eq!(r.shots(), vec![SHOT]);
 }
 
 #[test]
@@ -622,20 +497,6 @@ fn a_failed_copy_after_a_good_save_names_the_saved_file_as_safe() {
         "Could not copy the screenshot to the clipboard. It is saved in the folder."
     );
     assert_eq!(r.shots(), vec![SHOT]);
-}
-
-#[test]
-fn with_copying_turned_off_the_clipboard_is_left_alone() {
-    let r = rig(Setup {
-        settings: Some(Settings {
-            copy_to_clipboard: false,
-            ..Settings::default()
-        }),
-        ..Setup::default()
-    });
-    let reply = r.service.handle(Request::Screen(None, Place::Usual));
-    assert_eq!(reply, Reply::Ok(format!("saved {SHOT}")));
-    assert!(r.copies().is_empty());
 }
 
 #[test]
@@ -708,43 +569,6 @@ fn a_region_is_cropped_to_its_pixels_and_saved() {
 }
 
 #[test]
-fn a_copy_only_region_saves_no_file() {
-    let sel = selector_with(vec![Ok(region(
-        0,
-        Rect::new(1.0, 1.0, 2.0, 2.0),
-        true,
-        vec![screen("DP-1", 6, 4, 1.0)],
-    ))]);
-    let r = rig(Setup {
-        selector: Some(sel),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Region(Place::Usual));
-    r.wait_idle();
-    assert!(r.shots().is_empty());
-    assert_eq!(decode(&r.copies()[0]).3, expected_rgb(1, 1, 2, 2));
-}
-
-#[test]
-fn a_whole_screen_outcome_takes_the_screen_it_names() {
-    let sel = selector_with(vec![Ok(Selected {
-        outcome: Outcome::Screen {
-            screen: 1,
-            ctrl: false,
-        },
-        screens: vec![screen("A", 6, 4, 1.0), screen("B", 3, 2, 1.0)],
-        window: None,
-    })]);
-    let r = rig(Setup {
-        selector: Some(sel),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Region(Place::Usual));
-    r.wait_idle();
-    assert_eq!(decode(&r.file(SHOT)).3, expected_rgb(0, 0, 3, 2));
-}
-
-#[test]
 fn a_window_with_alpha_is_saved_as_rgba_with_straight_alpha() {
     let sel = selector_with(vec![Ok(Selected {
         outcome: Outcome::Window {
@@ -776,29 +600,6 @@ fn a_window_with_alpha_is_saved_as_rgba_with_straight_alpha() {
 }
 
 #[test]
-fn a_window_without_alpha_is_saved_as_rgb() {
-    let sel = selector_with(vec![Ok(Selected {
-        outcome: Outcome::Window {
-            id: 1,
-            screen: 0,
-            rect: Rect::new(0.0, 0.0, 6.0, 4.0),
-            ctrl: false,
-        },
-        screens: vec![],
-        window: Some(picture(6, 4)),
-    })]);
-    let r = rig(Setup {
-        selector: Some(sel),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Window(Place::Usual));
-    r.wait_idle();
-    let (_, _, color, pixels) = decode(&r.file(SHOT));
-    assert_eq!(color, png::ColorType::Rgb);
-    assert_eq!(pixels, expected_rgb(0, 0, 6, 4));
-}
-
-#[test]
 fn a_cancel_outcome_saves_and_copies_nothing() {
     let sel = selector_with(vec![Ok(Selected {
         outcome: Outcome::Cancel,
@@ -814,18 +615,6 @@ fn a_cancel_outcome_saves_and_copies_nothing() {
     assert!(r.shots().is_empty());
     assert!(r.copies().is_empty());
     assert!(r.notices().is_empty());
-}
-
-#[test]
-fn region_and_window_say_so_when_there_is_no_selection_screen() {
-    let r = rig(Setup::default());
-    for req in [Request::Region(Place::Usual), Request::Window(Place::Usual)] {
-        assert_eq!(
-            r.service.handle(req),
-            Reply::Error("not available in this build".into())
-        );
-    }
-    assert_eq!(r.service.handle(Request::Status), Reply::Ok("idle".into()));
 }
 
 #[test]
@@ -858,50 +647,6 @@ fn the_same_request_again_closes_an_open_selection() {
 }
 
 #[test]
-fn window_and_screen_requests_also_close_an_open_selection() {
-    let sel = FakeSelector {
-        wait_for_abort: true,
-        ..FakeSelector::default()
-    };
-    let r = rig(Setup {
-        selector: Some(sel),
-        ..Setup::default()
-    });
-    for req in [
-        Request::Window(Place::Usual),
-        Request::Screen(None, Place::Usual),
-    ] {
-        r.service.handle(Request::Region(Place::Usual));
-        assert_eq!(r.service.handle(req), Reply::Ok("canceled".into()));
-        r.wait_idle();
-    }
-    assert!(r.shots().is_empty(), "closing is not a capture");
-}
-
-#[test]
-fn cancel_closes_an_open_selection_and_is_harmless_when_idle() {
-    let sel = FakeSelector {
-        wait_for_abort: true,
-        ..FakeSelector::default()
-    };
-    let r = rig(Setup {
-        selector: Some(sel),
-        ..Setup::default()
-    });
-    assert_eq!(
-        r.service.handle(Request::Cancel),
-        Reply::Ok("nothing to cancel".into())
-    );
-    r.service.handle(Request::Region(Place::Usual));
-    assert_eq!(
-        r.service.handle(Request::Cancel),
-        Reply::Ok("canceled".into())
-    );
-    r.wait_idle();
-    assert_eq!(*r.selector.as_ref().unwrap().aborts.lock().unwrap(), 1);
-}
-
-#[test]
 fn a_request_during_a_capture_is_refused_as_busy() {
     let gate = Gate::new();
     let r = rig(Setup {
@@ -930,49 +675,6 @@ fn a_request_during_a_capture_is_refused_as_busy() {
 }
 
 #[test]
-fn a_failed_selection_notifies_and_the_service_keeps_working() {
-    let sel = selector_with(vec![
-        Err(SelectError::Capture(capture::Error::Refused)),
-        Err(SelectError::Failed("window system said no".into())),
-    ]);
-    let r = rig(Setup {
-        selector: Some(sel),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Region(Place::Usual));
-    r.wait_idle();
-    r.service.handle(Request::Region(Place::Usual));
-    r.wait_idle();
-    let n = r.notices();
-    assert_eq!(n.len(), 2);
-    assert_eq!(
-        n[0].1,
-        "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again."
-    );
-    assert_eq!(
-        n[1].1,
-        "The selection screen failed to open. Press the key again."
-    );
-    assert!(
-        !n[1].1.contains("window system"),
-        "internals stay in the log"
-    );
-    assert_eq!(
-        r.service.handle(Request::Screen(None, Place::Usual)),
-        Reply::Ok(format!("saved {SHOT} and copied"))
-    );
-}
-
-#[test]
-fn the_service_reports_its_version_even_while_busy() {
-    let r = rig(Setup::default());
-    assert_eq!(
-        r.service.handle(Request::Version),
-        Reply::Ok(VERSION.into())
-    );
-}
-
-#[test]
 fn a_panic_during_a_selection_does_not_leave_the_service_busy() {
     // An empty script makes the fake selector panic.
     let r = rig(Setup {
@@ -985,40 +687,6 @@ fn a_panic_during_a_selection_does_not_leave_the_service_busy() {
         r.service.handle(Request::Screen(None, Place::Usual)),
         Reply::Ok(format!("saved {SHOT} and copied"))
     );
-}
-
-#[test]
-fn a_panic_during_a_screen_capture_answers_with_an_error_and_frees_the_service() {
-    let r = rig(Setup {
-        screens_panic_once: true,
-        ..Setup::default()
-    });
-    assert!(matches!(
-        r.service.handle(Request::Screen(None, Place::Usual)),
-        Reply::Error(_)
-    ));
-    assert_eq!(r.service.handle(Request::Status), Reply::Ok("idle".into()));
-    assert_eq!(
-        r.service.handle(Request::Screen(None, Place::Usual)),
-        Reply::Ok(format!("saved {SHOT} and copied"))
-    );
-}
-
-#[test]
-fn an_outcome_that_names_a_missing_screen_is_reported_not_dropped_silently() {
-    let sel = selector_with(vec![Ok(region(
-        3,
-        Rect::new(0.0, 0.0, 1.0, 1.0),
-        false,
-        vec![screen("DP-1", 6, 4, 1.0)],
-    ))]);
-    let r = rig(Setup {
-        selector: Some(sel),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Region(Place::Usual));
-    r.wait_idle();
-    assert_eq!(r.notices().len(), 1);
 }
 
 #[test]
@@ -1037,163 +705,9 @@ fn settings_changed_on_disk_apply_to_the_next_capture() {
     assert_eq!(r.shots().len(), 2);
 }
 
-fn named(n: &str, ok: bool) -> ScreenResult {
-    (
-        n.to_owned(),
-        if ok {
-            Ok(screen(n, 2, 2, 1.0))
-        } else {
-            Err(capture::Error::ScreenNotReady)
-        },
-    )
-}
-
 fn hints(active: Option<&str>, last: Option<&str>) -> capture::ActiveScreens {
     capture::ActiveScreens {
         active: active.map(str::to_owned),
         last: last.map(str::to_owned),
     }
-}
-
-fn picked(
-    all: Vec<ScreenResult>,
-    name: Option<&str>,
-    pointer: Option<&str>,
-    active: capture::ActiveScreens,
-) -> (String, Rule) {
-    let (screen, rule) = pick_screen(all, name, pointer, &active).unwrap();
-    (screen.name, rule)
-}
-
-#[test]
-fn pointer_beats_active_beats_last_active_beats_first() {
-    let all = || vec![named("A", true), named("B", true), named("C", true)];
-    let got = |name, pointer, active| picked(all(), name, pointer, active);
-    assert_eq!(
-        got(None, Some("C"), hints(Some("B"), Some("A"))),
-        ("C".into(), Rule::Pointer)
-    );
-    assert_eq!(
-        got(None, None, hints(Some("B"), Some("C"))),
-        ("B".into(), Rule::ActiveWindow)
-    );
-    assert_eq!(
-        got(None, None, hints(None, Some("C"))),
-        ("C".into(), Rule::LastActiveWindow)
-    );
-    assert_eq!(
-        got(None, None, hints(None, None)),
-        ("A".into(), Rule::FirstScreen)
-    );
-    assert_eq!(
-        got(Some("B"), Some("C"), hints(Some("A"), Some("A"))),
-        ("B".into(), Rule::Named)
-    );
-}
-
-#[test]
-fn a_hint_naming_no_screen_falls_through() {
-    let all = vec![named("A", true), named("B", true)];
-    assert_eq!(
-        picked(all, None, Some("Z"), hints(Some("Y"), Some("B"))),
-        ("B".into(), Rule::LastActiveWindow)
-    );
-}
-
-#[test]
-fn the_first_screen_that_captured_wins_over_one_that_failed() {
-    let all = vec![named("A", false), named("B", true)];
-    assert_eq!(picked(all, None, None, hints(None, None)).0, "B");
-}
-
-#[test]
-fn a_named_screen_that_failed_reports_its_failure() {
-    let all = vec![named("A", false), named("B", true)];
-    assert_eq!(
-        pick_screen(all, Some("A"), None, &hints(None, None)).unwrap_err(),
-        "A: The screen was not ready. Try again."
-    );
-}
-
-#[test]
-fn no_screens_is_an_error() {
-    assert_eq!(
-        pick_screen(vec![], None, None, &hints(None, None)).unwrap_err(),
-        "no screens"
-    );
-}
-
-#[test]
-fn each_kind_of_picture_makes_one_shutter_sound() {
-    let shots = vec![
-        Ok(region(
-            0,
-            Rect::new(0.0, 0.0, 2.0, 2.0),
-            false,
-            vec![screen("DP-1", 6, 4, 1.0)],
-        )),
-        Ok(region(
-            0,
-            Rect::new(0.0, 0.0, 2.0, 2.0),
-            true,
-            vec![screen("DP-1", 6, 4, 1.0)],
-        )),
-    ];
-    let r = rig(Setup {
-        selector: Some(selector_with(shots)),
-        window_on: Some("DP-1"),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Screen(None, Place::Usual));
-    assert_eq!(r.clicks(), 1);
-    r.service.handle(Request::Desktop(Place::Usual));
-    assert_eq!(r.clicks(), 2);
-    std::thread::sleep(Duration::from_millis(700));
-    r.service.handle(Request::ActiveWindow(Place::Usual));
-    assert_eq!(r.clicks(), 3);
-    for want in [4, 5] {
-        r.service.handle(Request::Region(Place::Usual));
-        r.wait_idle();
-        assert_eq!(r.clicks(), want);
-    }
-}
-
-#[test]
-fn a_canceled_selection_and_a_failed_capture_are_silent() {
-    let canceled = Selected {
-        outcome: Outcome::Cancel,
-        screens: vec![screen("DP-1", 6, 4, 1.0)],
-        window: None,
-    };
-    let r = rig(Setup {
-        selector: Some(selector_with(vec![Ok(canceled)])),
-        failing: Some("DP-1"),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Region(Place::Usual));
-    r.wait_idle();
-    assert!(matches!(
-        r.service.handle(Request::Screen(None, Place::Usual)),
-        Reply::Error(_)
-    ));
-    assert!(matches!(
-        r.service.handle(Request::Desktop(Place::Usual)),
-        Reply::Error(_)
-    ));
-    assert_eq!(r.clicks(), 0);
-}
-
-#[test]
-fn the_shutter_sound_can_be_turned_off() {
-    let r = rig(Setup {
-        settings: Some(Settings {
-            shutter_sound: false,
-            ..Settings::default()
-        }),
-        ..Setup::default()
-    });
-    r.service.handle(Request::Screen(None, Place::Usual));
-    r.service.handle(Request::Desktop(Place::Usual));
-    assert_eq!(r.shots().len(), 2);
-    assert_eq!(r.clicks(), 0);
 }

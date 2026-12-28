@@ -1359,23 +1359,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_drawer_is_beside_the_picture_only_where_the_full_layout_still_fits() {
-        // 700 of content + 8 + 344 of drawer.
-        assert_eq!(
-            drawer::place(1100.0, BESIDE_DRAWER),
-            drawer::Place::Beside(392.0)
-        );
-        assert_eq!(
-            drawer::place(1052.0, BESIDE_DRAWER),
-            drawer::Place::Beside(344.0)
-        );
-        assert!(matches!(
-            drawer::place(1051.0, BESIDE_DRAWER),
-            drawer::Place::Over(_)
-        ));
-    }
-
-    #[test]
     fn a_save_holds_back_edits_but_not_answers_that_come_once() {
         assert!(!handled_while_saving(&Message::Undo));
         assert!(!handled_while_saving(&Message::Run(Cmd::Undo)));

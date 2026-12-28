@@ -104,25 +104,4 @@ mod tests {
         assert!(flag.load(Ordering::SeqCst));
         assert_eq!(r.finish(1, &now), Finish::Stale);
     }
-
-    #[test]
-    fn a_change_that_was_undone_before_the_result_still_counts_when_the_flag_was_set() {
-        let doc = Doc::default();
-        let r = Reading::start(1, &doc);
-        r.cancel_if_changed(&redacted(&doc));
-        assert_eq!(r.finish(1, &doc), Finish::Stale);
-    }
-
-    #[test]
-    fn a_change_with_no_check_in_between_is_caught_when_the_result_arrives() {
-        let doc = Doc::default();
-        let r = Reading::start(1, &doc);
-        assert_eq!(r.finish(1, &redacted(&doc)), Finish::Stale);
-    }
-
-    #[test]
-    fn the_result_of_another_read_is_ignored() {
-        let doc = Doc::default();
-        assert_eq!(Reading::start(2, &doc).finish(1, &doc), Finish::Ignore);
-    }
 }

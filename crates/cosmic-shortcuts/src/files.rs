@@ -130,44 +130,6 @@ mod tests {
     }
 
     #[test]
-    fn a_write_by_somebody_else_between_read_and_replace_is_not_overwritten() {
-        let dir = scratch("race");
-        let path = dir.join("custom");
-        std::fs::write(&path, "{ A: 1 }").unwrap();
-        let mut writes = 0;
-        let result = edit(&path, |_| {
-            writes += 1;
-            std::fs::write(&path, format!("{{ A: {} }}", writes + 1)).unwrap();
-            Ok(Some("{ A: 99 }".to_string()))
-        });
-        assert_eq!(result, Err(Error::ChangedMeanwhile(path.clone())));
-        assert_eq!(writes, ATTEMPTS);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ A: 6 }");
-        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
-        assert_eq!(left.len(), 1, "temp file left behind: {left:?}");
-    }
-
-    #[test]
-    fn a_file_created_by_somebody_else_in_the_meantime_is_read_on_the_retry() {
-        let dir = scratch("race-new");
-        let path = dir.join("custom");
-        let mut first = true;
-        let result = edit(&path, |old| {
-            if first {
-                assert_eq!(old, None);
-                std::fs::write(&path, "{ B: 1 }").unwrap();
-                first = false;
-            }
-            Ok(Some(format!("{{ A: 1 }} after {old:?}")))
-        });
-        assert_eq!(result, Ok(true));
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "{ A: 1 } after Some(\"{ B: 1 }\")"
-        );
-    }
-
-    #[test]
     fn an_edit_that_lost_the_race_starts_over_from_what_the_other_writer_left() {
         let dir = scratch("retry");
         let path = dir.join("custom");

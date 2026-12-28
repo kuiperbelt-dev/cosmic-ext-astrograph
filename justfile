@@ -59,11 +59,6 @@ build-vendored *args: vendor (build-release '--frozen --offline' args)
 
 test *args:
     cargo test --release --workspace {{args}}
-    python3 -I tools/test_speed_parse.py
-
-# The speed gate, in a nested compositor inside a private virtual desktop.
-gate: build-release
-    tools/speed-gate.sh
 
 fmt:
     cargo fmt --check

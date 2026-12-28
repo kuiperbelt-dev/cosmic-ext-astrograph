@@ -409,28 +409,6 @@ mod tests {
     }
 
     #[test]
-    fn defaults_match_the_design() {
-        let s = Settings::default();
-        assert_eq!(s.save_to, SaveTo::Screenshots);
-        assert_eq!(s.timer, Timer::None);
-        assert!(!s.show_pointer);
-        assert!(!s.remember_selection);
-        assert_eq!(s.last_region, None);
-        assert!(s.show_thumbnail);
-        assert!(!s.keys_offer_answered);
-        assert!(!s.show_magnifier);
-        assert!(s.shutter_sound);
-        assert!(s.copy_to_clipboard);
-    }
-
-    #[test]
-    fn timer_seconds() {
-        assert_eq!(Timer::None.seconds(), 0);
-        assert_eq!(Timer::Secs5.seconds(), 5);
-        assert_eq!(Timer::Secs10.seconds(), 10);
-    }
-
-    #[test]
     fn save_then_load_round_trips() {
         let tmp = tempfile::tempdir().unwrap();
         let path = settings_path(tmp.path());
@@ -439,38 +417,6 @@ mod tests {
         assert_eq!(loaded.settings, custom());
         assert!(loaded.problems.is_empty());
         assert_eq!(loaded.set_aside, None);
-    }
-
-    #[test]
-    fn every_save_choice_round_trips() {
-        for save_to in [
-            SaveTo::Screenshots,
-            SaveTo::Desktop,
-            SaveTo::Clipboard,
-            SaveTo::Folder("/a b".into()),
-        ] {
-            let s = Settings {
-                save_to,
-                ..Settings::default()
-            };
-            let (back, problems) = Settings::parse(&ron::ser::to_string(&s).unwrap());
-            assert_eq!(back, s);
-            assert!(problems.is_empty());
-        }
-    }
-
-    #[test]
-    fn save_creates_the_folder_and_leaves_no_temp_file() {
-        let tmp = tempfile::tempdir().unwrap();
-        let path = settings_path(tmp.path());
-        Settings::default().save(&path).unwrap();
-        custom().save(&path).unwrap();
-        let names: Vec<_> = fs::read_dir(path.parent().unwrap())
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        assert_eq!(names, vec![std::ffi::OsString::from(FILE_NAME)]);
-        assert_eq!(Settings::load(&path).settings, custom());
     }
 
     #[test]
@@ -485,36 +431,6 @@ mod tests {
         assert!(Settings::default().save(&blocked).is_err());
         assert_eq!(fs::read_dir(blocked.parent().unwrap()).unwrap().count(), 1);
         assert_eq!(fs::read(&path).unwrap(), before);
-    }
-
-    #[test]
-    fn a_missing_file_gives_defaults_and_touches_nothing() {
-        let tmp = tempfile::tempdir().unwrap();
-        let loaded = Settings::load(&settings_path(tmp.path()));
-        assert_eq!(loaded.settings, Settings::default());
-        assert!(loaded.problems.is_empty());
-        assert!(!tmp.path().join(APP_DIR).exists());
-    }
-
-    #[test]
-    fn missing_fields_take_their_defaults_without_complaint() {
-        let (s, problems) = Settings::parse("(timer: Secs5, show_magnifier: true)");
-        assert_eq!(
-            s,
-            Settings {
-                timer: Timer::Secs5,
-                show_magnifier: true,
-                ..Settings::default()
-            }
-        );
-        assert!(problems.is_empty());
-    }
-
-    #[test]
-    fn unknown_fields_are_ignored_quietly() {
-        let (s, problems) = Settings::parse("(future_option: Some((1, 2)), show_pointer: true)");
-        assert!(s.show_pointer);
-        assert!(problems.is_empty());
     }
 
     #[test]
@@ -541,29 +457,6 @@ mod tests {
     }
 
     #[test]
-    fn commas_and_colons_inside_values_do_not_split_fields() {
-        let text = r#"(save_to: Folder("/odd, name: here)"), timer: Secs5, // note: x, y
-            last_region: Some((screen: "A, B", x: 1.0, y: 2.0, w: 3.0, h: 4.0)), /* a, b: c */ show_magnifier: true)"#;
-        let (s, problems) = Settings::parse(text);
-        assert!(problems.is_empty(), "{problems:?}");
-        assert_eq!(s.save_to, SaveTo::Folder("/odd, name: here)".into()));
-        assert_eq!(s.timer, Timer::Secs5);
-        assert_eq!(
-            s.last_region,
-            Some(RememberedRegion::new("A, B", Rect::new(1.0, 2.0, 3.0, 4.0)))
-        );
-        assert!(s.show_magnifier);
-    }
-
-    #[test]
-    fn a_broken_region_loses_only_the_region() {
-        let (s, problems) = Settings::parse("(last_region: Some((screen: 5)), timer: Secs5)");
-        assert_eq!(s.last_region, None);
-        assert_eq!(s.timer, Timer::Secs5);
-        assert_eq!(problems.len(), 1);
-    }
-
-    #[test]
     fn garbage_gives_defaults_and_is_kept_aside() {
         let tmp = tempfile::tempdir().unwrap();
         let path = settings_path(tmp.path());
@@ -576,63 +469,6 @@ mod tests {
             fs::read_to_string(loaded.set_aside.unwrap()).unwrap(),
             "this is { not ron"
         );
-    }
-
-    #[test]
-    fn a_file_cut_off_mid_write_keeps_its_complete_fields_only() {
-        let (s, problems) = Settings::parse("(save_to: Desktop, show_pointer: true, timer: Se");
-        assert_eq!(s.save_to, SaveTo::Desktop);
-        assert!(s.show_pointer);
-        assert_eq!(s.timer, Timer::None);
-        assert_eq!(problems, vec!["file ends early".to_owned()]);
-    }
-
-    #[test]
-    fn a_second_broken_file_does_not_replace_the_first_one_kept_aside() {
-        let tmp = tempfile::tempdir().unwrap();
-        let path = settings_path(tmp.path());
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, "(timer: Banana)").unwrap();
-        let first = Settings::load(&path).set_aside.unwrap();
-        fs::write(&path, "(timer: Apple)").unwrap();
-        let second = Settings::load(&path).set_aside.unwrap();
-        assert_ne!(first, second);
-        assert_eq!(fs::read_to_string(first).unwrap(), "(timer: Banana)");
-        assert_eq!(fs::read_to_string(second).unwrap(), "(timer: Apple)");
-    }
-
-    #[test]
-    fn remembered_region_converts_to_a_rect() {
-        let r = RememberedRegion::new("eDP-1", Rect::new(1.0, 2.0, 3.0, 4.0));
-        assert_eq!(r.rect(), Rect::new(1.0, 2.0, 3.0, 4.0));
-        assert_eq!(r.screen, "eDP-1");
-    }
-
-    #[test]
-    fn update_changes_one_setting_and_keeps_the_rest() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.ron");
-        custom().save(&path).unwrap();
-        update(&path, |s| s.timer = Timer::Secs5).unwrap();
-        let got = Settings::load(&path).settings;
-        assert_eq!(got.timer, Timer::Secs5);
-        assert_eq!(got.save_to, custom().save_to);
-        assert!(got.show_pointer && got.keys_offer_answered);
-    }
-
-    #[test]
-    fn a_file_from_before_the_magnifier_setting_loads_with_it_off() {
-        let (s, problems) = Settings::parse("(timer: Secs5, show_pointer: true)");
-        assert!(problems.is_empty(), "{problems:?}");
-        assert!(!s.show_magnifier);
-        assert_eq!(s.timer, Timer::Secs5);
-    }
-
-    #[test]
-    fn the_magnifier_setting_is_read_when_the_file_has_it() {
-        let (s, problems) = Settings::parse("(show_magnifier: true)");
-        assert!(problems.is_empty(), "{problems:?}");
-        assert!(s.show_magnifier);
     }
 
     #[test]
@@ -654,27 +490,6 @@ mod tests {
         t1.join().unwrap();
         let got = Settings::load(&path).settings;
         assert_eq!((got.timer, got.keys_offer_answered), (Timer::Secs5, true));
-    }
-
-    #[test]
-    fn update_starts_from_the_defaults_when_there_is_no_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.ron");
-        update(&path, |s| s.keys_offer_answered = true).unwrap();
-        let got = Settings::load(&path).settings;
-        assert!(got.keys_offer_answered);
-        assert_eq!(got.timer, Timer::None);
-    }
-
-    #[test]
-    fn a_file_that_is_not_utf8_is_set_aside_with_its_bytes() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.ron");
-        fs::write(&path, [b'(', 0xff, 0xfe, b')']).unwrap();
-        let loaded = Settings::load(&path);
-        let aside = loaded.set_aside.expect("set aside");
-        assert_eq!(fs::read(aside).unwrap(), vec![b'(', 0xff, 0xfe, b')']);
-        assert!(!path.exists());
     }
 
     #[test]

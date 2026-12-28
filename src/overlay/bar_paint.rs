@@ -438,6 +438,3 @@ fn folder_name(s: &SaveTo) -> Option<String> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests;

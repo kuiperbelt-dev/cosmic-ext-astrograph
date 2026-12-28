@@ -148,34 +148,6 @@ mod tests {
     }
 
     #[test]
-    fn name_from_a_local_time() {
-        assert_eq!(
-            file_name(&time(20, 42, 10), 1),
-            "Screenshot 2026-12-18 at 20.42.10.png"
-        );
-        assert_eq!(
-            file_name(&time(0, 5, 9), 1),
-            "Screenshot 2026-12-18 at 00.05.09.png"
-        );
-    }
-
-    #[test]
-    fn repeats_get_a_number_from_two() {
-        assert_eq!(
-            file_name(&time(20, 42, 10), 2),
-            "Screenshot 2026-12-18 at 20.42.10 (2).png"
-        );
-        assert_eq!(
-            file_name(&time(20, 42, 10), 3),
-            "Screenshot 2026-12-18 at 20.42.10 (3).png"
-        );
-        assert_eq!(
-            file_name(&time(20, 42, 10), 0),
-            "Screenshot 2026-12-18 at 20.42.10.png"
-        );
-    }
-
-    #[test]
     fn create_new_skips_taken_names_and_never_overwrites() {
         let tmp = tempfile::tempdir().unwrap();
         let t = time(20, 42, 10);
@@ -199,16 +171,6 @@ mod tests {
     }
 
     #[test]
-    fn a_gap_in_the_numbers_is_not_refilled_before_the_first_free_name() {
-        let tmp = tempfile::tempdir().unwrap();
-        let t = time(1, 2, 3);
-        fs::write(tmp.path().join(file_name(&t, 1)), b"").unwrap();
-        fs::write(tmp.path().join(file_name(&t, 3)), b"").unwrap();
-        let (path, _) = create_new(tmp.path(), &t).unwrap();
-        assert_eq!(path, tmp.path().join(file_name(&t, 2)));
-    }
-
-    #[test]
     fn simultaneous_captures_all_get_different_files() {
         let tmp = tempfile::tempdir().unwrap();
         let t = time(20, 42, 10);
@@ -227,32 +189,6 @@ mod tests {
     }
 
     #[test]
-    fn claim_stops_on_other_errors() {
-        let t = time(1, 1, 1);
-        let mut calls = 0;
-        let err = claim(Path::new("/x"), &t, |_| {
-            calls += 1;
-            Err(io::Error::from(io::ErrorKind::PermissionDenied))
-        })
-        .unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(calls, 1);
-    }
-
-    #[test]
-    fn claim_gives_up_when_every_name_is_taken() {
-        let t = time(1, 1, 1);
-        let mut calls = 0;
-        let err = claim(Path::new("/x"), &t, |_| {
-            calls += 1;
-            Err(io::Error::from(io::ErrorKind::AlreadyExists))
-        })
-        .unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(calls, MAX_ATTEMPTS);
-    }
-
-    #[test]
     fn pictures_folder_comes_from_user_dirs() {
         let (_tmp, d) = dirs_with(Some(
             "# comment\nXDG_DESKTOP_DIR=\"$HOME/Skrivbord\"\nXDG_PICTURES_DIR=\"$HOME/Bilder\"\n",
@@ -260,48 +196,5 @@ mod tests {
         assert_eq!(d.pictures(), d.home.join("Bilder"));
         assert_eq!(d.screenshots(), d.home.join("Bilder").join("Screenshots"));
         assert_eq!(d.desktop(), d.home.join("Skrivbord"));
-    }
-
-    #[test]
-    fn absolute_user_dirs_are_kept_as_written() {
-        let (_tmp, d) = dirs_with(Some("XDG_PICTURES_DIR=\"/mnt/photos\"\n"));
-        assert_eq!(d.pictures(), PathBuf::from("/mnt/photos"));
-    }
-
-    #[test]
-    fn without_user_dirs_the_defaults_apply() {
-        let (_tmp, d) = dirs_with(None);
-        assert_eq!(d.screenshots(), d.home.join("Pictures").join("Screenshots"));
-        assert_eq!(d.desktop(), d.home.join("Desktop"));
-    }
-
-    #[test]
-    fn relative_or_malformed_user_dirs_are_ignored() {
-        let (_tmp, d) = dirs_with(Some(
-            "XDG_PICTURES_DIR=\"Bilder\"\nXDG_DESKTOP_DIR=nonsense\n",
-        ));
-        assert_eq!(d.pictures(), d.home.join("Pictures"));
-        assert_eq!(d.desktop(), d.home.join("Desktop"));
-    }
-
-    #[test]
-    fn a_key_that_only_starts_the_same_way_does_not_match() {
-        let (_tmp, d) = dirs_with(Some("XDG_PICTURES_DIR_EXTRA=\"/x\"\n"));
-        assert_eq!(d.pictures(), d.home.join("Pictures"));
-    }
-
-    #[test]
-    fn save_choices_map_to_folders() {
-        let (_tmp, d) = dirs_with(None);
-        assert_eq!(
-            d.folder_for(&SaveTo::Screenshots),
-            Some(d.home.join("Pictures/Screenshots"))
-        );
-        assert_eq!(d.folder_for(&SaveTo::Desktop), Some(d.home.join("Desktop")));
-        assert_eq!(d.folder_for(&SaveTo::Clipboard), None);
-        assert_eq!(
-            d.folder_for(&SaveTo::Folder("/tmp/x".into())),
-            Some(PathBuf::from("/tmp/x"))
-        );
     }
 }

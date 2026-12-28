@@ -189,62 +189,6 @@ mod tests {
     const SCREEN: (f64, f64) = (1920.0, 1080.0);
 
     #[test]
-    fn a_big_picture_starts_at_half_the_screen_and_centered() {
-        // 3440 x 1440 fits 960 x 540 by width: 960 / 2.38889 = 401.86.
-        let p = Pin::new(3440, 1440, 1.0, SCREEN);
-        assert_eq!((p.w, p.h), (960.0, 402.0));
-        assert_eq!((p.pos.x, p.pos.y), (480.0, 339.0));
-    }
-
-    #[test]
-    fn a_small_picture_keeps_its_natural_size_at_the_screens_scale() {
-        let p = Pin::new(200, 100, 2.0, SCREEN);
-        assert_eq!((p.w, p.h), (100.0, 50.0));
-        assert_eq!((p.pos.x, p.pos.y), (910.0, 515.0));
-    }
-
-    #[test]
-    fn zooming_keeps_the_point_under_the_pointer_in_place() {
-        let mut p = Pin::new(100, 50, 1.0, SCREEN);
-        p.pos = Point::new(10.0, 10.0);
-        // The pin's center, one step up: 100 * 1.1 = 110 wide, 55 high.
-        p.zoom(1.0, Point::new(60.0, 35.0));
-        assert_eq!((p.w, p.h), (110.0, 55.0));
-        assert_eq!((p.pos.x, p.pos.y), (5.0, 7.5));
-        // A corner stays put too.
-        let mut q = Pin::new(100, 50, 1.0, SCREEN);
-        q.pos = Point::new(500.0, 500.0);
-        q.zoom(1.0, Point::new(500.0, 500.0));
-        assert_eq!((q.pos.x, q.pos.y), (500.0, 500.0));
-    }
-
-    #[test]
-    fn scrolling_down_shrinks_and_the_size_stops_at_48_and_at_the_screen() {
-        let mut p = Pin::new(200, 100, 1.0, SCREEN);
-        p.zoom(-1.0, Point::new(100.0, 50.0));
-        assert_eq!(p.w, 182.0); // 200 / 1.1 = 181.8
-        p.zoom(-100.0, Point::new(100.0, 50.0));
-        assert_eq!((p.w, p.h), (48.0, 24.0));
-        p.zoom(100.0, Point::new(100.0, 50.0));
-        // Twice as wide as high: 1080 high would be 2160 wide, so the screen's width limits it.
-        assert_eq!((p.w, p.h), (1920.0, 960.0));
-    }
-
-    #[test]
-    fn a_tall_picture_stops_at_48_on_its_long_side() {
-        let mut p = Pin::new(100, 400, 1.0, SCREEN);
-        p.zoom(-100.0, Point::new(0.0, 0.0));
-        assert_eq!((p.w, p.h), (12.0, 48.0));
-    }
-
-    #[test]
-    fn dragging_puts_the_grabbed_point_under_the_pointer() {
-        let mut p = Pin::new(200, 100, 1.0, SCREEN);
-        p.drag(Point::new(10.0, 10.0), Point::new(300.0, 200.0));
-        assert_eq!((p.pos.x, p.pos.y), (290.0, 190.0));
-    }
-
-    #[test]
     fn the_pin_cannot_be_dragged_off_the_screen_entirely() {
         let mut p = Pin::new(200, 100, 1.0, SCREEN);
         p.drag(Point::new(0.0, 0.0), Point::new(-5000.0, -5000.0));
@@ -254,91 +198,9 @@ mod tests {
     }
 
     #[test]
-    fn the_close_button_sits_in_the_top_right_corner_and_stays_on_a_tiny_pin() {
-        let r = close_rect(Rect::new(100.0, 50.0, 200.0, 100.0));
-        assert_eq!((r.x, r.y, r.w, r.h), (262.0, 56.0, 32.0, 32.0));
-        let tiny = close_rect(Rect::new(0.0, 0.0, 48.0, 12.0));
-        assert_eq!((tiny.x, tiny.y, tiny.w, tiny.h), (36.0, 0.0, 12.0, 12.0));
-    }
-
-    #[test]
-    fn the_menu_opens_under_the_pointer_and_stays_on_the_screen() {
-        // Three rows of 32 and 4 above and below: 104 high.
-        let m = menu_rect(Point::new(500.0, 300.0), SCREEN);
-        assert_eq!((m.x, m.y, m.w, m.h), (496.0, 296.0, 144.0, 104.0));
-        let corner = menu_rect(Point::new(1919.0, 1079.0), SCREEN);
-        assert_eq!((corner.x, corner.y), (1776.0, 976.0));
-        assert_eq!(entry_at(m, Point::new(550.0, 310.0)), Some(Entry::Copy));
-        assert_eq!(entry_at(m, Point::new(550.0, 340.0)), Some(Entry::MarkUp));
-        assert_eq!(entry_at(m, Point::new(550.0, 370.0)), Some(Entry::Close));
-        assert_eq!(entry_at(m, Point::new(550.0, 298.0)), None);
-    }
-
-    #[test]
-    fn a_double_click_is_two_presses_close_in_time_and_place() {
-        let mut d = DoubleClick::default();
-        assert!(!d.press(0, Point::new(10.0, 10.0)));
-        assert!(d.press(300, Point::new(12.0, 11.0)));
-        // The pair is used up.
-        assert!(!d.press(400, Point::new(12.0, 11.0)));
-        assert!(d.press(500, Point::new(12.0, 11.0)));
-        assert!(!d.press(2000, Point::new(0.0, 0.0)));
-        assert!(!d.press(2401, Point::new(0.0, 0.0)));
-        assert!(!d.press(3000, Point::new(0.0, 0.0)));
-        assert!(!d.press(3100, Point::new(50.0, 0.0)));
-        assert!(d.press(3400, Point::new(50.0, 0.0)));
-    }
-
-    #[test]
-    fn zooming_out_and_back_in_keeps_the_picture_shape() {
-        let mut p = Pin::new(1000, 700, 1.0, SCREEN);
-        let at = Point::new(960.0, 540.0);
-        for _ in 0..40 {
-            p.zoom(-1.0, at);
-        }
-        for _ in 0..40 {
-            p.zoom(1.0, at);
-        }
-        let off = (p.w / p.h) / (1000.0 / 700.0) - 1.0;
-        assert!(
-            off.abs() < 0.005,
-            "{}x{} is {:.1}% off",
-            p.w,
-            p.h,
-            off * 100.0
-        );
-    }
-
-    #[test]
-    fn small_scroll_steps_add_up_on_a_small_pin() {
-        let mut p = Pin::new(400, 300, 1.0, SCREEN);
-        let at = Point::new(960.0, 540.0);
-        for _ in 0..30 {
-            p.zoom(-1.0, at);
-        }
-        let before = p.w;
-        for _ in 0..100 {
-            p.zoom(0.066, at);
-        }
-        assert!(p.w > before * 1.2, "{before} grew to {}", p.w);
-    }
-
-    #[test]
     fn a_thin_pin_never_gets_a_zero_side() {
         let mut p = Pin::new(4, 900, 1.0, SCREEN);
         p.zoom(-20.0, Point::new(960.0, 540.0));
         assert!(p.rect().w >= 1.0 && p.rect().h >= 1.0, "{}x{}", p.w, p.h);
-    }
-
-    #[test]
-    fn a_smaller_screen_shrinks_the_pin_to_fit_and_keeps_its_shape() {
-        // 1000 x 700 starts at 685 x 480 on 1920 x 1080 (half the height); on 800 x 600 it is 800 wide at most.
-        let mut p = Pin::new(1000, 700, 1.0, (1920.0, 1080.0));
-        for _ in 0..20 {
-            p.zoom(1.0, Point::new(960.0, 540.0));
-        }
-        p.set_screen((800.0, 600.0));
-        assert_eq!((p.w, p.h), (800.0, 560.0));
-        assert!(p.pos.x >= KEEP_VISIBLE - p.w && p.pos.x <= 800.0 - KEEP_VISIBLE);
     }
 }

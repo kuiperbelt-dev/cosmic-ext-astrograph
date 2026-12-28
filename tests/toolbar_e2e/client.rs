@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 use wayland_client::protocol::{
     wl_buffer::WlBuffer,
     wl_compositor::WlCompositor,
+    wl_keyboard::{self, WlKeyboard},
     wl_registry::{self, WlRegistry},
+    wl_seat::WlSeat,
     wl_shm::{self, WlShm},
     wl_shm_pool::WlShmPool,
     wl_surface::WlSurface,
@@ -83,11 +85,11 @@ pub struct Drawn {
 }
 
 pub struct TestWindow {
-    fullscreen: Arc<Mutex<Option<bool>>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     drawn: Arc<Mutex<Option<Drawn>>>,
     updates: Receiver<Drawn>,
+    keyboard: Arc<AtomicBool>,
 }
 
 impl TestWindow {
@@ -95,23 +97,23 @@ impl TestWindow {
         let stop = Arc::new(AtomicBool::new(false));
         let drawn = Arc::new(Mutex::new(None));
         let (tx, updates) = channel();
-        let fullscreen = Arc::new(Mutex::new(None));
+        let keyboard = Arc::new(AtomicBool::new(false));
         let thread = {
-            let (stop, drawn, fullscreen) = (stop.clone(), drawn.clone(), fullscreen.clone());
-            std::thread::spawn(move || run(options, stop, drawn, tx, fullscreen))
+            let (stop, drawn, keyboard) = (stop.clone(), drawn.clone(), keyboard.clone());
+            std::thread::spawn(move || run(options, stop, drawn, tx, keyboard))
         };
         TestWindow {
-            fullscreen,
             stop,
             thread: Some(thread),
             drawn,
             updates,
+            keyboard,
         }
     }
 
-    /// Moves the window into or out of fullscreen, which changes its size.
-    pub fn set_fullscreen(&self, on: bool) {
-        *self.fullscreen.lock().unwrap() = Some(on);
+    /// Whether the keyboard is with this window.
+    pub fn has_keyboard(&self) -> bool {
+        self.keyboard.load(Ordering::SeqCst)
     }
 
     /// Waits for a first draw whose pixel size is `pixels` (or any, when `None`).
@@ -163,6 +165,7 @@ struct St {
     buffers: Vec<WlBuffer>,
     shared: Arc<Mutex<Option<Drawn>>>,
     tx: std::sync::mpsc::Sender<Drawn>,
+    keyboard: Arc<AtomicBool>,
 }
 
 fn run(
@@ -170,7 +173,7 @@ fn run(
     stop: Arc<AtomicBool>,
     shared: Arc<Mutex<Option<Drawn>>>,
     tx: std::sync::mpsc::Sender<Drawn>,
-    fullscreen: Arc<Mutex<Option<bool>>>,
+    keyboard: Arc<AtomicBool>,
 ) {
     cosmic_ext_astrograph::testing::require_private_compositor();
     let connection = Connection::connect_to_env().expect("test window: no compositor");
@@ -195,6 +198,7 @@ fn run(
         buffers: Vec::new(),
         shared,
         tx,
+        keyboard,
     };
     queue.roundtrip(&mut st).unwrap();
     queue.roundtrip(&mut st).unwrap();
@@ -219,15 +223,6 @@ fn run(
     st.toplevel = Some(toplevel);
 
     while !stop.load(Ordering::SeqCst) {
-        if let Some(on) = fullscreen.lock().unwrap().take()
-            && let Some(toplevel) = &st.toplevel
-        {
-            if on {
-                toplevel.set_fullscreen(None);
-            } else {
-                toplevel.unset_fullscreen();
-            }
-        }
         queue.dispatch_pending(&mut st).unwrap();
         queue.flush().unwrap();
         let Some(guard) = queue.prepare_read() else {
@@ -360,6 +355,10 @@ impl Dispatch<WlRegistry, ()> for St {
         {
             match interface.as_str() {
                 "wl_compositor" => st.compositor = Some(r.bind(name, 4, qh, ())),
+                "wl_seat" => {
+                    let seat: WlSeat = r.bind(name, 5, qh, ());
+                    seat.get_keyboard(qh, ());
+                }
                 "wl_shm" => st.shm = Some(r.bind(name, 1, qh, ())),
                 "xdg_wm_base" => st.wm = Some(r.bind(name, 1, qh, ())),
                 "wp_viewporter" => st.viewporter = Some(r.bind(name, 1, qh, ())),
@@ -368,6 +367,23 @@ impl Dispatch<WlRegistry, ()> for St {
                 }
                 _ => {}
             }
+        }
+    }
+}
+
+impl Dispatch<WlKeyboard, ()> for St {
+    fn event(
+        st: &mut Self,
+        _: &WlKeyboard,
+        e: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match e {
+            wl_keyboard::Event::Enter { .. } => st.keyboard.store(true, Ordering::SeqCst),
+            wl_keyboard::Event::Leave { .. } => st.keyboard.store(false, Ordering::SeqCst),
+            _ => {}
         }
     }
 }
@@ -438,6 +454,7 @@ impl Dispatch<WpFractionalScaleV1, ()> for St {
 
 delegate_noop!(St: ignore WlCompositor);
 delegate_noop!(St: ignore WlShm);
+delegate_noop!(St: ignore WlSeat);
 delegate_noop!(St: ignore WlSurface);
 delegate_noop!(St: ignore WlBuffer);
 delegate_noop!(St: WlShmPool);

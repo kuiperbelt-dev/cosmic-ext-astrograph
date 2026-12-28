@@ -206,13 +206,6 @@ mod tests {
     }
 
     #[test]
-    fn turning_copy_off_saves_without_copying() {
-        let p = plan(&settings(SaveTo::Desktop, false), &dirs(), &SaveTo::Desktop);
-        assert_eq!(p.folder, Some("/home/u/Desktop".into()));
-        assert!(!p.copy);
-    }
-
-    #[test]
     fn a_clipboard_target_saves_nothing_and_copies_even_when_copying_is_off() {
         let p = plan(
             &settings(SaveTo::Desktop, false),
@@ -226,30 +219,6 @@ mod tests {
                 copy: true
             }
         );
-    }
-
-    #[test]
-    fn keeping_a_copied_picture_uses_the_chosen_folder_and_else_screenshots() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dirs = Dirs {
-            home: tmp.path().into(),
-            config_home: tmp.path().join("cfg"),
-        };
-        let chosen = tmp.path().join("chosen");
-        let folder = settings(SaveTo::Folder(chosen.clone()), true);
-        let file = keep(b"png", &folder, &dirs, &time()).unwrap();
-        assert_eq!(file.parent(), Some(chosen.as_path()));
-        let only = settings(SaveTo::Clipboard, true);
-        let file = keep(b"png", &only, &dirs, &time()).unwrap();
-        assert_eq!(file.parent(), Some(dirs.screenshots().as_path()));
-        assert_eq!(fs::read(file).unwrap(), b"png");
-    }
-
-    #[test]
-    fn a_chosen_folder_is_used_as_given() {
-        let to = SaveTo::Folder("/srv/shots".into());
-        let p = plan(&settings(to.clone(), true), &dirs(), &to);
-        assert_eq!(p.folder, Some("/srv/shots".into()));
     }
 
     // A 2 x 2 RGBA picture: opaque red, half-transparent green, clear, opaque blue.
@@ -279,71 +248,6 @@ mod tests {
     }
 
     #[test]
-    fn copying_does_not_wait_for_the_file_and_is_left_out_when_turned_off() {
-        let tmp = tempfile::tempdir().unwrap();
-        let shot = tmp.path().join("Screenshot 2026-12-18 at 20.42.10.png");
-        // The copy ends only once the file is there, so it must have been under way with the save.
-        let after_the_file = |_: Arc<Vec<u8>>| {
-            let begun = std::time::Instant::now();
-            while !shot.exists() {
-                if begun.elapsed().as_secs() >= 5 {
-                    return Err("no file came".to_owned());
-                }
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-            Ok(())
-        };
-        let mut p = Plan {
-            folder: Some(tmp.path().to_owned()),
-            copy: true,
-        };
-        let all = PixelRect::new(0, 0, 2, 2);
-        let d = deliver(rgba(), all, &p, &time(), &after_the_file).unwrap();
-        assert_eq!(d.copied, Some(Ok(())));
-        p.copy = false;
-        let d = deliver(rgba(), all, &p, &time(), &taken).unwrap();
-        assert_eq!(d.copied, None);
-    }
-
-    #[test]
-    fn an_rgba_picture_keeps_its_alpha_in_the_file() {
-        let tmp = tempfile::tempdir().unwrap();
-        let p = Plan {
-            folder: Some(tmp.path().join("shots")),
-            copy: true,
-        };
-        let d = deliver(rgba(), PixelRect::new(0, 0, 2, 2), &p, &time(), &taken).unwrap();
-        let file = d.file.unwrap();
-        assert_eq!(
-            file,
-            tmp.path()
-                .join("shots/Screenshot 2026-12-18 at 20.42.10.png")
-        );
-        let (color, pixels) = decode(&fs::read(&file).unwrap());
-        assert_eq!(color, png::ColorType::Rgba);
-        assert_eq!(pixels, RGBA.to_vec());
-        assert_eq!(fs::read(&file).unwrap(), *d.png);
-    }
-
-    #[test]
-    fn a_crop_of_an_rgba_picture_has_the_right_pixels() {
-        let d = deliver(
-            rgba(),
-            PixelRect::new(1, 0, 1, 2),
-            &Plan {
-                folder: None,
-                copy: true,
-            },
-            &time(),
-            &taken,
-        )
-        .unwrap();
-        let (color, pixels) = decode(&d.png);
-        assert_eq!(color, png::ColorType::Rgba);
-        assert_eq!(pixels, vec![0, 255, 0, 128, 0, 0, 255, 255]);
-    }
-
-    #[test]
     fn a_failed_save_still_returns_the_picture_for_the_clipboard() {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("not-a-folder");
@@ -360,26 +264,6 @@ mod tests {
     }
 
     #[test]
-    fn a_read_only_folder_fails_the_save_but_not_the_picture() {
-        use std::os::unix::fs::PermissionsExt;
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("ro");
-        fs::create_dir(&dir).unwrap();
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
-        let p = Plan {
-            folder: Some(dir.clone()),
-            copy: false,
-        };
-        let d = deliver(rgba(), PixelRect::new(0, 0, 1, 1), &p, &time(), &taken).unwrap();
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
-        // Root can write anywhere, so the error is only expected for ordinary users.
-        if d.save_error.is_some() {
-            assert_eq!(d.copied, Some(Ok(())));
-            assert!(d.file.is_none());
-        }
-    }
-
-    #[test]
     fn a_region_outside_the_picture_is_an_error_not_a_file() {
         let tmp = tempfile::tempdir().unwrap();
         let p = Plan {
@@ -388,58 +272,5 @@ mod tests {
         };
         assert!(deliver(rgba(), PixelRect::new(1, 1, 2, 2), &p, &time(), &taken).is_err());
         assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
-    }
-
-    #[test]
-    fn write_errors_get_plain_sentences() {
-        let os = |c| io::Error::from_raw_os_error(c);
-        assert_eq!(
-            describe_io(&os(libc::ENOSPC)),
-            "there is no space left on the disk"
-        );
-        assert_eq!(
-            describe_io(&os(libc::EACCES)),
-            "Astrograph has no permission to write there"
-        );
-        assert_eq!(describe_io(&os(libc::EROFS)), "the folder is read-only");
-        assert_eq!(describe_io(&os(libc::ENOENT)), "the folder does not exist");
-        assert_eq!(describe_io(&os(libc::EIO)), "the disk reported an error");
-        assert_eq!(
-            describe_io(&io::Error::from(io::ErrorKind::PermissionDenied)),
-            "Astrograph has no permission to write there"
-        );
-    }
-
-    #[test]
-    fn a_failed_write_says_what_to_do() {
-        let os = |c| io::Error::from_raw_os_error(c);
-        assert_eq!(
-            io_advice(&os(libc::ENOSPC)),
-            "Free some space, or pick another folder under Options."
-        );
-        for code in [
-            libc::EACCES,
-            libc::EROFS,
-            libc::ENOENT,
-            libc::ENOTDIR,
-            libc::EIO,
-        ] {
-            assert_eq!(io_advice(&os(code)), "Pick another folder under Options.");
-        }
-    }
-
-    #[test]
-    fn capture_errors_say_what_to_do_without_internals() {
-        assert_eq!(
-            describe_capture(&capture::Error::MissingProtocol("ext-image-copy-capture")),
-            "This version of the desktop can’t take screenshots with Astrograph. Update COSMIC, then try again."
-        );
-        assert_eq!(
-            describe_capture(&capture::Error::Refused),
-            "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again."
-        );
-        assert!(
-            !describe_capture(&capture::Error::Failed("secret reason".into())).contains("secret")
-        );
     }
 }

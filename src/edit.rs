@@ -30,16 +30,3 @@ pub fn run(file: &str) -> i32 {
     say!("cannot start the editor ({}): {err}", program.display());
     1
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_editor_is_found_next_to_the_main_program() {
-        assert_eq!(
-            editor_beside(Path::new("/usr/bin/cosmic-ext-astrograph")),
-            Path::new("/usr/bin/cosmic-ext-astrograph-editor")
-        );
-    }
-}

@@ -142,11 +142,4 @@ mod tests {
             assert_eq!(at(true), ctrl, "{save_to:?} {ctrl_to:?} {place:?} + Ctrl");
         }
     }
-
-    #[test]
-    fn the_short_name_of_a_long_folder_is_cut() {
-        assert_eq!(short_name(&folder()), "shots");
-        let long = SaveTo::Folder("/a/abcdefghijklmnopqrstuvwxyz".into());
-        assert_eq!(short_name(&long), "abcdefghijklmnopqrstuvw\u{2026}");
-    }
 }

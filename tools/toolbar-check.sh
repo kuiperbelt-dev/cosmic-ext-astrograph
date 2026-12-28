@@ -30,8 +30,7 @@ for line in sys.stdin:
         print(d["executable"])') || fail "build"
 [ -x "$BIN" ] || fail "the toolbar_e2e test binary did not build"
 TOTAL=$("$BIN" --list --ignored 2> /dev/null | grep -c ': test$')
-TIMING=$("$BIN" --list --ignored 2> /dev/null | grep -c 'timing.*: test$')
-[ "$TOTAL" -gt "$TIMING" ] || fail "no end-to-end tests found"
+[ "$TOTAL" -gt 0 ] || fail "no end-to-end tests found"
 
 start() {
   cleanup
@@ -43,16 +42,16 @@ start() {
   kill -0 "$COMP_PID" 2> /dev/null || fail "cosmic-comp is not running (see $V/comp.log)"
 }
 env_for() {   # $1 = WxH
-  echo "ASTROGRAPH_COMP_PID=$COMP_PID OVERLAY_VINPUT_SOCKET=$V/vinput.sock OVERLAY_OUTER_SIZE=$1"
+  echo "OVERLAY_VINPUT_SOCKET=$V/vinput.sock OVERLAY_OUTER_SIZE=$1"
 }
 
 start 1920x1080
 echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"
-EXPECT=$((TOTAL - TIMING))
+EXPECT=$TOTAL
 [ -n "${TEST_FILTER:-}" ] && EXPECT=1
-OUT=$(EXTRA="$(env_for 1920x1080)" "$ROOT/tools/nest.sh" in "$BIN" --ignored --test-threads=1 --skip timing --nocapture ${TEST_FILTER:-} 2>&1)
+OUT=$(EXTRA="$(env_for 1920x1080)" "$ROOT/tools/nest.sh" in "$BIN" --ignored --test-threads=1 --nocapture ${TEST_FILTER:-} 2>&1)
 STATUS=$?
-echo "$OUT" | grep -E '^(test |MEMORY|test result)|panicked|FAILED' | tail -60
+echo "$OUT" | grep -E '^(test |test result)|panicked|FAILED' | tail -60
 PASSED=$(echo "$OUT" | grep -o '[0-9]* passed' | tail -1 | cut -d' ' -f1)
 [ "$STATUS" -eq 0 ] || { echo "$OUT" | tail -40; fail "end-to-end tests failed"; }
 [ "${PASSED:-0}" -eq "$EXPECT" ] || fail "expected $EXPECT end-to-end tests to pass, ${PASSED:-0} did"

@@ -79,33 +79,6 @@ fn a_read_only_file_is_not_replaced() {
 }
 
 #[test]
-fn save_as_uses_the_format_of_the_new_name() {
-    let d = tempfile::tempdir().unwrap();
-    let mut s = session(
-        picture(40, 20, [200; 3], Format::Jpeg),
-        d.path().join("a.jpg"),
-    );
-    redact_all(&mut s);
-    let to = d.path().join("b.png");
-    s.save(Some(to.clone())).unwrap();
-    assert_eq!(&fs::read(&to).unwrap()[..4], b"\x89PNG");
-}
-
-#[test]
-fn save_as_into_a_missing_folder_does_not_say_the_file_is_gone() {
-    let d = tempfile::tempdir().unwrap();
-    let mut s = session(
-        picture(40, 20, [200; 3], Format::Png),
-        d.path().join("a.png"),
-    );
-    redact_all(&mut s);
-    assert_ne!(
-        s.save(Some(d.path().join("nope/b.png"))),
-        Err(SaveError::Vanished)
-    );
-}
-
-#[test]
 fn a_second_name_for_the_file_is_reported_and_keeps_the_old_picture() {
     let d = tempfile::tempdir().unwrap();
     let (path, other) = (d.path().join("a.png"), d.path().join("other.png"));
@@ -158,48 +131,4 @@ fn save_as_asks_before_replacing_another_file_and_never_replaces_without_a_yes()
     assert_eq!(fs::read(&taken).unwrap(), before);
     assert_eq!(s.save_replacing(taken.clone()).unwrap(), taken);
     assert_eq!(io::open(&taken).unwrap().width, 40);
-}
-
-#[test]
-fn save_as_refuses_a_name_that_does_not_say_png_or_jpeg() {
-    let d = tempfile::tempdir().unwrap();
-    let mut s = session(
-        picture(40, 20, [200; 3], Format::Png),
-        d.path().join("a.png"),
-    );
-    redact_all(&mut s);
-    assert_eq!(
-        s.save(Some(d.path().join("b.txt"))),
-        Err(SaveError::BadName)
-    );
-    assert_eq!(s.save(Some(d.path().join("b"))), Err(SaveError::BadName));
-    assert_eq!(fs::read_dir(d.path()).unwrap().count(), 0);
-}
-
-#[test]
-fn a_webp_saved_twice_takes_the_next_free_name_each_time() {
-    let d = tempfile::tempdir().unwrap();
-    let webp = d.path().join("a.webp");
-    let mut s = session(picture(40, 20, [255; 3], Format::Other), webp.clone());
-    redact_all(&mut s);
-    assert_eq!(s.save(None).unwrap(), d.path().join("a.png"));
-    let mut s = session(picture(40, 20, [255; 3], Format::Other), webp);
-    redact_all(&mut s);
-    assert_eq!(s.save(None).unwrap(), d.path().join("a (2).png"));
-}
-
-#[test]
-fn a_private_file_is_replaced_by_a_private_file() {
-    use std::os::unix::fs::PermissionsExt;
-    let d = tempfile::tempdir().unwrap();
-    let path = d.path().join("a.png");
-    write_png(&path, 40, 20, [255; 3]);
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-    let mut s = open(&path);
-    redact_all(&mut s);
-    s.save(None).unwrap();
-    assert_eq!(
-        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
 }

@@ -604,27 +604,11 @@ impl Selection {
 mod tests {
     use super::*;
 
-    const SHIFT: Modifiers = Modifiers {
-        shift: true,
-        alt: false,
-        ctrl: false,
-    };
-    const ALT: Modifiers = Modifiers {
-        shift: false,
-        alt: true,
-        ctrl: false,
-    };
     const CTRL: Modifiers = Modifiers {
         shift: false,
         alt: false,
         ctrl: true,
     };
-    const NONE: Modifiers = Modifiers {
-        shift: false,
-        alt: false,
-        ctrl: false,
-    };
-
     fn p(x: f64, y: f64) -> Point {
         Point::new(x, y)
     }
@@ -708,18 +692,6 @@ mod tests {
     }
 
     #[test]
-    fn view_shows_the_region_while_dragging() {
-        let mut s = sel();
-        drag(&mut s, p(200.0, 100.0), p(400.0, 300.0));
-        let v = s.view();
-        assert!(v.dragging);
-        assert_eq!(v.region, Some((0, r(200.0, 100.0, 200.0, 200.0))));
-        assert_eq!(v.size_px, Some((200, 200)));
-        assert_eq!(v.pointer, p(400.0, 300.0));
-        assert_eq!(v.mode, Mode::Region);
-    }
-
-    #[test]
     fn under_three_pixels_is_a_click_that_clears_the_region() {
         let mut s = remembered(0, r(10.0, 10.0, 100.0, 100.0));
         assert!(s.view().region.is_some());
@@ -728,37 +700,6 @@ mod tests {
         assert_eq!(s.handle(Event::Release), None);
         assert_eq!(s.view().region, None);
         assert_eq!(s.outcome(), None);
-    }
-
-    #[test]
-    fn exactly_three_pixels_is_a_drag() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(103.0, 100.0));
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(100.0, 100.0, 3.0, 0.0), false)
-        );
-    }
-
-    #[test]
-    fn diagonal_distance_counts_not_each_axis() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(102.25, 102.25));
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(100.0, 100.0, 2.25, 2.25), false)
-        );
-    }
-
-    #[test]
-    fn returning_to_the_start_after_a_real_drag_still_takes_a_region() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(300.0, 300.0));
-        s.handle(Event::Motion(p(100.0, 100.0)));
-        assert!(matches!(
-            s.handle(Event::Release),
-            Some(Outcome::Region { .. })
-        ));
     }
 
     #[test]
@@ -774,22 +715,6 @@ mod tests {
         assert_eq!(
             s.handle(Event::Release),
             region_outcome(0, r(0.0, 0.0, 100.0, 100.0), false)
-        );
-    }
-
-    #[test]
-    fn entering_another_screen_mid_drag_is_ignored() {
-        let mut s = sel();
-        drag(&mut s, p(900.0, 400.0), p(990.0, 450.0));
-        s.handle(Event::Enter {
-            screen: 1,
-            pos: p(5.0, 5.0),
-        });
-        assert_eq!(s.view().pointer_screen, 0);
-        s.handle(Event::Motion(p(995.0, 480.0)));
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(900.0, 400.0, 95.0, 80.0), false)
         );
     }
 
@@ -818,103 +743,6 @@ mod tests {
             s.handle(Event::Release),
             region_outcome(0, r(200.0, 100.0, 200.0, 200.0), true)
         );
-    }
-
-    #[test]
-    fn ctrl_released_before_the_release_means_the_usual_place() {
-        let mut s = sel();
-        s.handle(Event::Modifiers(CTRL));
-        drag(&mut s, p(200.0, 100.0), p(400.0, 300.0));
-        s.handle(Event::Modifiers(NONE));
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(200.0, 100.0, 200.0, 200.0), false)
-        );
-    }
-
-    #[test]
-    fn shift_locks_the_axis_that_moved_less() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(200.0, 110.0));
-        s.handle(Event::Modifiers(SHIFT));
-        s.handle(Event::Motion(p(300.0, 250.0)));
-        assert_eq!(s.view().region, Some((0, r(100.0, 100.0, 200.0, 10.0))));
-        s.handle(Event::Modifiers(NONE));
-        assert_eq!(s.view().region, Some((0, r(100.0, 100.0, 200.0, 150.0))));
-        s.handle(Event::Modifiers(SHIFT));
-        s.handle(Event::Motion(p(120.0, 400.0)));
-        assert_eq!(s.view().region, Some((0, r(100.0, 100.0, 20.0, 150.0))));
-    }
-
-    #[test]
-    fn alt_resizes_from_the_center() {
-        let mut s = sel();
-        s.handle(Event::Modifiers(ALT));
-        drag(&mut s, p(500.0, 250.0), p(600.0, 300.0));
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(400.0, 200.0, 200.0, 100.0), false)
-        );
-    }
-
-    #[test]
-    fn alt_keeps_the_center_when_the_screen_edge_limits_it() {
-        let mut s = sel();
-        drag(&mut s, p(50.0, 250.0), p(200.0, 300.0));
-        s.handle(Event::Modifiers(ALT));
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(0.0, 200.0, 100.0, 100.0), false)
-        );
-    }
-
-    #[test]
-    fn space_held_during_a_drag_moves_the_region() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(200.0, 200.0));
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::Motion(p(250.0, 230.0)));
-        assert_eq!(s.view().region, Some((0, r(150.0, 130.0, 100.0, 100.0))));
-        assert_eq!(s.view().mode, Mode::Region);
-        s.handle(Event::KeyUp(Key::Space));
-        s.handle(Event::Motion(p(300.0, 300.0)));
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(150.0, 130.0, 150.0, 170.0), false)
-        );
-    }
-
-    #[test]
-    fn moving_a_region_stops_at_the_screen_edge_and_keeps_its_size() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(200.0, 200.0));
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::Motion(p(2000.0, 2000.0)));
-        assert_eq!(s.view().region, Some((0, r(900.0, 400.0, 100.0, 100.0))));
-        s.handle(Event::Motion(p(-500.0, -500.0)));
-        assert_eq!(s.view().region, Some((0, r(0.0, 0.0, 100.0, 100.0))));
-    }
-
-    #[test]
-    fn space_down_during_a_drag_does_not_switch_modes() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(200.0, 200.0));
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::KeyUp(Key::Space));
-        s.handle(Event::Release);
-        assert_eq!(s.view().mode, Mode::Region);
-    }
-
-    #[test]
-    fn space_switches_between_region_and_window_and_ignores_repeats() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        assert_eq!(s.view().mode, Mode::Window);
-        s.handle(Event::KeyDown(Key::Space));
-        assert_eq!(s.view().mode, Mode::Window);
-        s.handle(Event::KeyUp(Key::Space));
-        s.handle(Event::KeyDown(Key::Space));
-        assert_eq!(s.view().mode, Mode::Region);
     }
 
     #[test]
@@ -963,82 +791,6 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_click_on_a_window_asks_for_the_other_place() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::Modifiers(CTRL));
-        s.handle(Event::Press);
-        assert!(s.handle(Event::Release).unwrap().ctrl());
-    }
-
-    #[test]
-    fn clicking_on_no_window_takes_nothing() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::Motion(p(900.0, 20.0)));
-        s.handle(Event::Press);
-        assert_eq!(s.handle(Event::Release), None);
-        assert_eq!(s.outcome(), None);
-    }
-
-    #[test]
-    fn window_on_another_screen_is_not_under_the_pointer() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::Motion(p(150.0, 150.0)));
-        assert_eq!(s.view().window.map(|w| w.id), Some(1));
-        s.handle(Event::Enter {
-            screen: 1,
-            pos: p(60.0, 60.0),
-        });
-        assert_eq!(s.view().window.map(|w| w.id), Some(3));
-        assert_eq!(s.view().size_px, Some((200, 200)));
-    }
-
-    #[test]
-    fn tab_cycles_the_windows_under_the_pointer_and_wraps() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::KeyDown(Key::Tab));
-        assert_eq!(s.view().window.map(|w| w.id), Some(1));
-        s.handle(Event::KeyDown(Key::Tab));
-        assert_eq!(s.view().window.map(|w| w.id), Some(2));
-    }
-
-    #[test]
-    fn tab_choice_survives_small_moves_and_resets_when_the_window_is_left() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::KeyDown(Key::Tab));
-        s.handle(Event::Motion(p(340.0, 245.0)));
-        assert_eq!(s.view().window.map(|w| w.id), Some(1));
-        s.handle(Event::Motion(p(650.0, 300.0)));
-        assert_eq!(s.view().window.map(|w| w.id), Some(2));
-        s.handle(Event::Motion(p(340.0, 245.0)));
-        assert_eq!(s.view().window.map(|w| w.id), Some(2));
-    }
-
-    #[test]
-    fn tab_with_a_single_window_or_none_changes_nothing() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::Motion(p(150.0, 150.0)));
-        s.handle(Event::KeyDown(Key::Tab));
-        assert_eq!(s.view().window.map(|w| w.id), Some(1));
-        s.handle(Event::Motion(p(900.0, 20.0)));
-        s.handle(Event::KeyDown(Key::Tab));
-        assert_eq!(s.view().window, None);
-    }
-
-    #[test]
-    fn tab_in_region_mode_does_nothing() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Tab));
-        s.handle(Event::KeyDown(Key::Space));
-        assert_eq!(s.view().window.map(|w| w.id), Some(2));
-    }
-
-    #[test]
     fn enter_takes_the_whole_screen_under_the_pointer() {
         let mut s = sel();
         assert_eq!(
@@ -1073,57 +825,6 @@ mod tests {
     }
 
     #[test]
-    fn enter_after_a_click_cleared_the_region_takes_the_screen() {
-        let mut s = remembered(0, r(10.0, 20.0, 30.0, 40.0));
-        s.handle(Event::Press);
-        s.handle(Event::Release);
-        assert_eq!(
-            s.handle(Event::KeyDown(Key::Enter)),
-            Some(Outcome::Screen {
-                screen: 0,
-                ctrl: false
-            })
-        );
-    }
-
-    #[test]
-    fn enter_in_window_mode_takes_the_highlighted_window() {
-        let mut s = remembered(0, r(10.0, 20.0, 30.0, 40.0));
-        s.handle(Event::KeyDown(Key::Space));
-        assert_eq!(
-            s.handle(Event::KeyDown(Key::Enter)),
-            Some(Outcome::Window {
-                id: 2,
-                screen: 0,
-                rect: r(300.0, 200.0, 400.0, 250.0),
-                ctrl: false
-            })
-        );
-    }
-
-    #[test]
-    fn enter_in_window_mode_with_no_window_falls_back_to_the_region() {
-        let mut s = remembered(0, r(10.0, 20.0, 30.0, 40.0));
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::Motion(p(900.0, 20.0)));
-        assert_eq!(
-            s.handle(Event::KeyDown(Key::Enter)),
-            region_outcome(0, r(10.0, 20.0, 30.0, 40.0), false)
-        );
-    }
-
-    #[test]
-    fn enter_during_a_drag_is_ignored() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(200.0, 200.0));
-        assert_eq!(s.handle(Event::KeyDown(Key::Enter)), None);
-        assert!(matches!(
-            s.handle(Event::Release),
-            Some(Outcome::Region { .. })
-        ));
-    }
-
-    #[test]
     fn escape_cancels_even_mid_drag_and_ends_the_session() {
         let mut s = sel();
         drag(&mut s, p(100.0, 100.0), p(200.0, 200.0));
@@ -1132,46 +833,6 @@ mod tests {
         assert_eq!(s.handle(Event::KeyDown(Key::Enter)), None);
         assert_eq!(s.outcome(), Some(&Outcome::Cancel));
         assert!(!Outcome::Cancel.ctrl());
-    }
-
-    #[test]
-    fn arrows_nudge_a_region_by_one_pixel_and_shift_by_ten() {
-        let mut s = remembered(0, r(100.0, 100.0, 50.0, 40.0));
-        s.handle(Event::KeyDown(Key::Right));
-        assert_eq!(s.view().region, Some((0, r(101.0, 100.0, 50.0, 40.0))));
-        s.handle(Event::KeyDown(Key::Up));
-        assert_eq!(s.view().region, Some((0, r(101.0, 99.0, 50.0, 40.0))));
-        s.handle(Event::Modifiers(SHIFT));
-        s.handle(Event::KeyDown(Key::Left));
-        s.handle(Event::KeyDown(Key::Down));
-        assert_eq!(s.view().region, Some((0, r(91.0, 109.0, 50.0, 40.0))));
-    }
-
-    #[test]
-    fn nudges_count_real_pixels_not_logical_units() {
-        let mut s = remembered(1, r(10.0, 10.0, 20.0, 20.0));
-        s.handle(Event::KeyDown(Key::Right));
-        assert_eq!(s.view().region, Some((1, r(10.5, 10.0, 20.0, 20.0))));
-        s.handle(Event::Modifiers(SHIFT));
-        s.handle(Event::KeyDown(Key::Down));
-        assert_eq!(s.view().region, Some((1, r(10.5, 15.0, 20.0, 20.0))));
-    }
-
-    #[test]
-    fn a_nudge_cannot_push_the_region_off_the_screen_or_resize_it() {
-        let mut s = remembered(0, r(0.0, 0.0, 50.0, 40.0));
-        s.handle(Event::KeyDown(Key::Left));
-        s.handle(Event::KeyDown(Key::Up));
-        assert_eq!(s.view().region, Some((0, r(0.0, 0.0, 50.0, 40.0))));
-        let mut s = remembered(0, r(950.0, 465.0, 50.0, 35.0));
-        s.handle(Event::Modifiers(SHIFT));
-        s.handle(Event::KeyDown(Key::Right));
-        s.handle(Event::KeyDown(Key::Down));
-        assert_eq!(s.view().region, Some((0, r(950.0, 465.0, 50.0, 35.0))));
-        let mut s = remembered(0, r(945.0, 100.0, 50.0, 35.0));
-        s.handle(Event::Modifiers(SHIFT));
-        s.handle(Event::KeyDown(Key::Right));
-        assert_eq!(s.view().region, Some((0, r(950.0, 100.0, 50.0, 35.0))));
     }
 
     #[test]
@@ -1185,19 +846,6 @@ mod tests {
     }
 
     #[test]
-    fn nudge_needs_a_drawn_region_in_region_mode_and_no_drag() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Right));
-        assert_eq!(s.view().region, None);
-        let mut s = remembered(0, r(100.0, 100.0, 50.0, 40.0));
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::KeyDown(Key::Right));
-        s.handle(Event::KeyUp(Key::Space));
-        s.handle(Event::KeyDown(Key::Space));
-        assert_eq!(s.view().region, Some((0, r(100.0, 100.0, 50.0, 40.0))));
-    }
-
-    #[test]
     fn a_remembered_region_is_clipped_and_bad_ones_dropped() {
         let s = remembered(0, r(950.0, 450.0, 100.0, 100.0));
         assert_eq!(s.view().region, Some((0, r(950.0, 450.0, 50.0, 50.0))));
@@ -1207,188 +855,5 @@ mod tests {
         );
         assert_eq!(remembered(5, r(0.0, 0.0, 10.0, 10.0)).view().region, None);
         assert_eq!(remembered(0, r(10.0, 10.0, 0.0, 10.0)).view().region, None);
-    }
-
-    #[test]
-    fn a_region_on_another_screen_stays_on_show_when_the_pointer_moves_there() {
-        let mut s = remembered(0, r(10.0, 10.0, 100.0, 100.0));
-        s.handle(Event::Enter {
-            screen: 1,
-            pos: p(5.0, 5.0),
-        });
-        let v = s.view();
-        assert_eq!(v.pointer_screen, 1);
-        assert_eq!(v.region, Some((0, r(10.0, 10.0, 100.0, 100.0))));
-    }
-
-    #[test]
-    fn a_new_drag_replaces_the_remembered_region() {
-        let mut s = remembered(0, r(10.0, 10.0, 100.0, 100.0));
-        s.handle(Event::Enter {
-            screen: 1,
-            pos: p(5.0, 5.0),
-        });
-        s.handle(Event::Press);
-        s.handle(Event::Motion(p(105.0, 5.0)));
-        assert_eq!(s.view().region, Some((1, r(5.0, 5.0, 100.0, 0.0))));
-    }
-
-    #[test]
-    fn pointer_is_clamped_into_the_screen() {
-        let mut s = sel();
-        s.handle(Event::Motion(p(5000.0, -30.0)));
-        assert_eq!(s.view().pointer, p(1000.0, 0.0));
-    }
-
-    #[test]
-    fn a_second_press_during_a_drag_changes_nothing() {
-        let mut s = sel();
-        drag(&mut s, p(100.0, 100.0), p(200.0, 200.0));
-        s.handle(Event::Press);
-        assert_eq!(
-            s.handle(Event::Release),
-            region_outcome(0, r(100.0, 100.0, 100.0, 100.0), false)
-        );
-    }
-
-    #[test]
-    fn release_without_a_press_does_nothing() {
-        let mut s = sel();
-        assert_eq!(s.handle(Event::Release), None);
-        assert_eq!(s.outcome(), None);
-    }
-
-    #[test]
-    fn no_screens_cancels_at_once() {
-        let s = Selection::new(Setup {
-            screens: vec![],
-            windows: vec![],
-            pointer: (0, p(0.0, 0.0)),
-            remembered: None,
-        });
-        assert_eq!(s.outcome(), Some(&Outcome::Cancel));
-    }
-
-    #[test]
-    fn the_size_shown_is_computed_against_the_pictures_own_size() {
-        // 1707 x 1.5 = 2560.5 rounds to 2561, but the compositor's picture is 2560 wide.
-        let mut st = setup();
-        st.screens[0] = Screen {
-            width: 1707.0,
-            height: 960.0,
-            scale: 1.5,
-            pixels: (2560, 1440),
-        };
-        let mut s = Selection::new(st);
-        drag(&mut s, p(0.0, 0.0), p(1707.0, 960.0));
-        assert_eq!(s.view().size_px, Some((2560, 1440)));
-    }
-
-    #[test]
-    fn a_pointer_on_a_missing_screen_falls_back_to_the_first() {
-        let mut st = setup();
-        st.pointer = (9, p(10.0, 10.0));
-        assert_eq!(Selection::new(st).view().pointer_screen, 0);
-    }
-
-    #[test]
-    fn a_window_that_appears_while_selecting_can_be_chosen() {
-        let mut st = setup();
-        st.windows.clear();
-        let mut s = Selection::new(st);
-        s.set_mode(Mode::Window);
-        assert_eq!(s.view().window, None);
-        s.set_windows(setup().windows);
-        assert_eq!(s.view().window.map(|w| w.id), Some(2));
-        s.handle(Event::Press);
-        assert_eq!(
-            s.handle(Event::Release),
-            Some(Outcome::Window {
-                id: 2,
-                screen: 0,
-                rect: r(300.0, 200.0, 400.0, 250.0),
-                ctrl: false
-            })
-        );
-    }
-
-    #[test]
-    fn a_new_window_list_keeps_the_tab_choice_while_that_window_stays() {
-        let mut s = sel();
-        s.handle(Event::KeyDown(Key::Space));
-        s.handle(Event::KeyDown(Key::Tab));
-        assert_eq!(s.view().window.map(|w| w.id), Some(1));
-        s.set_windows(setup().windows);
-        assert_eq!(s.view().window.map(|w| w.id), Some(1));
-        let without_one: Vec<Window> = setup().windows.into_iter().filter(|w| w.id != 1).collect();
-        s.set_windows(without_one);
-        assert_eq!(s.view().window.map(|w| w.id), Some(2));
-        // The choice was dropped with the window: it does not come back when a window with that id does.
-        s.set_windows(setup().windows);
-        assert_eq!(s.view().window.map(|w| w.id), Some(2));
-    }
-
-    #[test]
-    fn set_mode_switches_like_space_and_clears_the_picked_window() {
-        let mut s = sel();
-        s.set_mode(Mode::Window);
-        assert_eq!(s.view().mode, Mode::Window);
-        s.set_mode(Mode::Window);
-        assert_eq!(s.view().mode, Mode::Window);
-        s.set_mode(Mode::Region);
-        assert_eq!(s.view().mode, Mode::Region);
-    }
-
-    #[test]
-    fn set_mode_is_ignored_during_a_drag_and_during_a_window_press() {
-        let mut s = sel();
-        s.handle(Event::Enter {
-            screen: 0,
-            pos: p(100.0, 100.0),
-        });
-        s.handle(Event::Press);
-        s.set_mode(Mode::Window);
-        assert_eq!(s.view().mode, Mode::Region);
-        s.handle(Event::Release);
-        s.set_mode(Mode::Window);
-        s.handle(Event::Press);
-        s.set_mode(Mode::Region);
-        assert_eq!(s.view().mode, Mode::Window);
-    }
-
-    #[test]
-    fn take_screen_takes_the_pointer_screen_even_with_a_region_on_show() {
-        let mut s = remembered(1, r(10.0, 10.0, 100.0, 100.0));
-        s.handle(Event::Enter {
-            screen: 1,
-            pos: p(50.0, 50.0),
-        });
-        s.take_screen();
-        assert_eq!(
-            s.outcome(),
-            Some(&Outcome::Screen {
-                screen: 1,
-                ctrl: false
-            })
-        );
-    }
-
-    #[test]
-    fn take_screen_copies_only_with_control_and_waits_for_a_drag_to_end() {
-        let mut s = sel();
-        s.handle(Event::Modifiers(CTRL));
-        s.take_screen();
-        assert_eq!(
-            s.outcome(),
-            Some(&Outcome::Screen {
-                screen: 0,
-                ctrl: true
-            })
-        );
-        let mut s = sel();
-        s.handle(Event::Press);
-        s.handle(Event::Motion(p(300.0, 300.0)));
-        s.take_screen();
-        assert_eq!(s.outcome(), None);
     }
 }

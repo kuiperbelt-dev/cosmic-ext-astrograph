@@ -220,14 +220,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_idle_service_of_another_version_is_replaced() {
-        assert!(should_replace("0.1.0", "0.2.0", "idle"));
-    }
-
-    #[test]
     fn a_busy_service_or_the_same_version_is_left_alone() {
         assert!(!should_replace("0.1.0", "0.2.0", "working"));
         assert!(!should_replace("0.1.0", "0.2.0", "selecting"));
         assert!(!should_replace("0.2.0", "0.2.0", "idle"));
+        assert!(should_replace("0.1.0", "0.2.0", "idle"));
     }
 }

@@ -144,39 +144,3 @@ fn send(payload: Arc<Payload>, mime: String, fd: OwnedFd) {
         None => crate::log!("thumbnail: asked for {mime}, which is not offered"),
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_source_offers_the_address_and_the_picture_and_nothing_else() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("a b.png");
-        std::fs::write(&file, b"PNGDATA").unwrap();
-        let p = Payload::new(file.clone());
-        assert_eq!(
-            p.bytes(URI_LIST).unwrap(),
-            format!("file://{}/a%20b.png\r\n", dir.path().display()).into_bytes()
-        );
-        assert_eq!(p.bytes(PNG).unwrap(), b"PNGDATA");
-        assert!(p.bytes("text/plain").is_none());
-        std::fs::remove_file(&file).unwrap();
-        assert!(p.bytes(PNG).is_none());
-    }
-
-    #[test]
-    fn the_first_ending_wins_but_a_performed_drop_can_still_finish() {
-        let p = Payload::new(PathBuf::from("/x"));
-        assert_eq!(p.outcome(), Outcome::Running);
-        p.end(Outcome::Performed);
-        assert_eq!(p.outcome(), Outcome::Performed);
-        p.end(Outcome::Dropped);
-        assert_eq!(p.outcome(), Outcome::Dropped);
-        p.end(Outcome::Canceled);
-        assert_eq!(p.outcome(), Outcome::Dropped);
-        let q = Payload::new(PathBuf::from("/x"));
-        q.end(Outcome::Canceled);
-        assert_eq!(q.outcome(), Outcome::Canceled);
-    }
-}

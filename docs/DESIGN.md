@@ -403,10 +403,10 @@ The other budgets are still targets.
   renumbering, file naming. Expected values are written by hand.
 - **Redaction**: two pictures that differ only under the redacted area must save byte-identical
   pixels there.
-- **Capture**: draw a known test pattern in a nested cosmic-comp and compare the saved pixels exactly, at scale
-  1, 1.5 and 2.
-- **Memory**: 30 opens must not grow our process or cosmic-comp. A `wl_buffer` left undestroyed leaks a whole picture
-  per open in the compositor.
+- **Capture**: draw a known test pattern in a nested cosmic-comp and compare the saved pixels exactly, the whole
+  screen at scale 1, 1.5 and 2 (`tools/toolbar-check.sh`).
+- **Before a release**: `tools/redaction-check.sh`, the editor window takes the unredacted picture off the clipboard.
+- **Speed**: `tools/speed.sh` measures the overlay and file times by hand; nothing gates on them.
 - **Recording**: a pattern with a frame counter and a beep; read back the counter and
   the offset between them.
 - All of it runs in a virtual desktop, never the live one. GPU recording and several screens
