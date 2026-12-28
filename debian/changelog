@@ -1,4 +1,4 @@
-cosmic-ext-astrograph (0.2.4) UNRELEASED; urgency=medium
+cosmic-ext-astrograph (0.2.4) unstable; urgency=medium
 
   * Markup window: Keyboard shortcuts and About open beside the picture when
     the window is wide enough.
@@ -7,7 +7,7 @@ cosmic-ext-astrograph (0.2.4) UNRELEASED; urgency=medium
   * About has a link to send feedback.
   * A new icon, and a new ID: dev.kuiperbelt.Astrograph.
 
- -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sun, 27 Dec 2026 00:00:00 -0500
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Sun, 27 Dec 2026 23:31:50 -0500
 
 cosmic-ext-astrograph (0.2.3) unstable; urgency=medium
 
