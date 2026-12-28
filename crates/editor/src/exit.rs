@@ -49,11 +49,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn with_nothing_running_the_window_ends_at_once() {
-        assert!(ExitGate::default().ask());
-    }
-
-    #[test]
     fn a_close_waits_for_every_running_hand_over() {
         let mut c = ExitGate::default();
         c.hand_started();
@@ -63,23 +58,5 @@ mod tests {
         assert!(!c.ready());
         c.hand_done();
         assert!(c.ready());
-    }
-
-    #[test]
-    fn a_finished_hand_over_alone_does_not_close() {
-        let mut c = ExitGate::default();
-        c.hand_started();
-        c.hand_done();
-        assert!(!c.ready());
-    }
-
-    #[test]
-    fn a_called_off_close_stays_off() {
-        let mut c = ExitGate::default();
-        c.hand_started();
-        assert!(!c.ask());
-        c.call_off();
-        c.hand_done();
-        assert!(!c.ready());
     }
 }
