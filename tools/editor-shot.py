@@ -139,8 +139,11 @@ class Rig:
 
     def calibrate(self):
         """Finds where the picture area's top left is on screen from the editor's own pointer trace."""
-        self.send("move 300 300", "move 310 320")
-        self.wait_log(r"Move\(", timeout=30)
+        # A move made before the window has the pointer is lost, so it is made until the editor reports one.
+        for _ in range(30):
+            self.send("move 300 300", "move 310 320")
+            if self.wait_log(r"Move\(", timeout=1):
+                break
         time.sleep(0.3)
         m = re.findall(r"Move\(Point \{ x: ([\d.]+), y: ([\d.]+) \}\)", self.log())
         x, y = float(m[-1][0]), float(m[-1][1])
@@ -247,4 +250,5 @@ def picture():
         rig.stop()
 
 
-picture()
+if __name__ == "__main__":
+    picture()
