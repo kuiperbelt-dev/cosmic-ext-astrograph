@@ -2,6 +2,7 @@
 //! hides. No Wayland and no drawing; the overlay feeds it events and acts on the effects it returns.
 
 use super::bar_layout::{self, Dest, Inputs, Item, Layout, Metrics, Offer};
+use super::layout::IRect;
 use crate::geometry::Point;
 use crate::place::other_place;
 use crate::select::Mode;
@@ -289,6 +290,14 @@ impl Toolbar {
             _ => None,
         };
         std::mem::replace(&mut self.hover, item) != item
+    }
+
+    /// The visible parts of the toolbar; none while it hides.
+    pub fn boxes(&self) -> Vec<IRect> {
+        if self.hidden {
+            return Vec::new();
+        }
+        self.layout.boxes().collect()
     }
 
     /// Whether the pointer is over any visible part of the toolbar.

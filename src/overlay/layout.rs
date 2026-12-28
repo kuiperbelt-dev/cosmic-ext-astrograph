@@ -41,7 +41,6 @@ impl IRect {
             && self.bottom() <= bounds.bottom()
     }
 
-    #[cfg(test)]
     pub fn overlaps(&self, other: &IRect) -> bool {
         self.x < other.right()
             && other.x < self.right()
@@ -139,12 +138,15 @@ pub struct Placement {
 /// Puts the magnifier and the label next to the pointer, in one column on the first side of the pointer where
 /// both fit on the screen: below and right, below and left, above and right, above and left. Below the pointer
 /// the magnifier comes first and the label under it; above, the label comes first and the magnifier is the
-/// nearer to the pointer. On a screen too small for the column it is pushed inside as far as it goes.
+/// nearer to the pointer. Nothing of the column goes under `avoid`, the toolbar's parts: where no side of the
+/// pointer is free, the column goes above all of them. On a screen too small for it, it is pushed inside as far as
+/// it goes.
 pub fn place(
     pointer: Point,
     screen: (i32, i32),
     loupe: Option<(i32, i32)>,
     label: Option<(i32, i32)>,
+    avoid: &[IRect],
 ) -> Placement {
     let sizes: Vec<(bool, (i32, i32))> = [loupe.map(|s| (true, s)), label.map(|s| (false, s))]
         .into_iter()
@@ -172,14 +174,16 @@ pub fn place(
             py - POINTER_GAP - column_h
         };
         let candidate = IRect::new(x, y, column_w, column_h);
-        if candidate.inside(&bounds) {
+        if candidate.inside(&bounds) && !avoid.iter().any(|a| a.overlaps(&candidate)) {
             column = Some((candidate, below, right));
             break;
         }
     }
     let (column, below, right) = column.unwrap_or_else(|| {
         let x = (px + POINTER_GAP).clamp(0, (screen.0 - column_w).max(0));
-        let y = (py + POINTER_GAP).clamp(0, (screen.1 - column_h).max(0));
+        let under = avoid.iter().map(|a| a.y - STACK_GAP - column_h).min();
+        let y = under.map_or(py + POINTER_GAP, |above| above.min(py + POINTER_GAP));
+        let y = y.clamp(0, (screen.1 - column_h).max(0));
         (IRect::new(x, y, column_w, column_h), true, true)
     });
 
@@ -314,14 +318,26 @@ mod tests {
 
     #[test]
     fn column_goes_below_and_right_of_the_pointer_by_default() {
-        let p = place(Point::new(300.0, 200.0), SCREEN, Some(LOUPE), Some(LABEL));
+        let p = place(
+            Point::new(300.0, 200.0),
+            SCREEN,
+            Some(LOUPE),
+            Some(LABEL),
+            &[],
+        );
         assert_eq!(p.loupe, Some(R(318, 218, 120, 120)));
         assert_eq!(p.label, Some(R(318, 342, 90, 24)));
     }
 
     #[test]
     fn column_flips_left_near_the_right_edge() {
-        let p = place(Point::new(950.0, 200.0), SCREEN, Some(LOUPE), Some(LABEL));
+        let p = place(
+            Point::new(950.0, 200.0),
+            SCREEN,
+            Some(LOUPE),
+            Some(LABEL),
+            &[],
+        );
         // column x = 950 - 18 - 120 = 812; the label is right-aligned with the loupe
         assert_eq!(p.loupe, Some(R(812, 218, 120, 120)));
         assert_eq!(p.label, Some(R(842, 342, 90, 24)));
@@ -329,7 +345,13 @@ mod tests {
 
     #[test]
     fn column_goes_above_near_the_bottom_with_the_loupe_nearer_the_pointer() {
-        let p = place(Point::new(300.0, 560.0), SCREEN, Some(LOUPE), Some(LABEL));
+        let p = place(
+            Point::new(300.0, 560.0),
+            SCREEN,
+            Some(LOUPE),
+            Some(LABEL),
+            &[],
+        );
         // column height 120 + 4 + 24 = 148; y = 560 - 18 - 148 = 394; label first, loupe below it
         assert_eq!(p.label, Some(R(318, 394, 90, 24)));
         assert_eq!(p.loupe, Some(R(318, 422, 120, 120)));
@@ -337,7 +359,13 @@ mod tests {
 
     #[test]
     fn bottom_right_corner_puts_the_column_above_and_left() {
-        let p = place(Point::new(990.0, 595.0), SCREEN, Some(LOUPE), Some(LABEL));
+        let p = place(
+            Point::new(990.0, 595.0),
+            SCREEN,
+            Some(LOUPE),
+            Some(LABEL),
+            &[],
+        );
         // x = 990 - 18 - 120 = 852, y = 595 - 18 - 148 = 429
         assert_eq!(p.label, Some(R(852 + 30, 429, 90, 24)));
         assert_eq!(p.loupe, Some(R(852, 457, 120, 120)));
@@ -347,21 +375,27 @@ mod tests {
 
     #[test]
     fn top_left_corner_keeps_the_default_side() {
-        let p = place(Point::new(0.0, 0.0), SCREEN, Some(LOUPE), Some(LABEL));
+        let p = place(Point::new(0.0, 0.0), SCREEN, Some(LOUPE), Some(LABEL), &[]);
         assert_eq!(p.loupe, Some(R(18, 18, 120, 120)));
     }
 
     #[test]
     fn label_alone_sits_below_right_and_flips_like_the_column() {
-        let p = place(Point::new(100.0, 100.0), SCREEN, None, Some(LABEL));
+        let p = place(Point::new(100.0, 100.0), SCREEN, None, Some(LABEL), &[]);
         assert_eq!((p.loupe, p.label), (None, Some(R(118, 118, 90, 24))));
-        let p = place(Point::new(990.0, 100.0), SCREEN, None, Some(LABEL));
+        let p = place(Point::new(990.0, 100.0), SCREEN, None, Some(LABEL), &[]);
         assert_eq!(p.label, Some(R(990 - 18 - 90, 118, 90, 24)));
     }
 
     #[test]
     fn a_screen_too_small_for_the_column_pushes_it_inside() {
-        let p = place(Point::new(50.0, 50.0), (100, 100), Some(LOUPE), Some(LABEL));
+        let p = place(
+            Point::new(50.0, 50.0),
+            (100, 100),
+            Some(LOUPE),
+            Some(LABEL),
+            &[],
+        );
         // column 120 x 148 does not fit anywhere: x clamps to 0, y clamps to 0
         assert_eq!(p.loupe, Some(R(0, 0, 120, 120)));
         assert_eq!(p.label, Some(R(0, 124, 90, 24)));
@@ -370,7 +404,7 @@ mod tests {
     #[test]
     fn nothing_to_place_gives_nothing() {
         assert_eq!(
-            place(Point::new(5.0, 5.0), SCREEN, None, None),
+            place(Point::new(5.0, 5.0), SCREEN, None, None, &[]),
             Placement::default()
         );
     }
@@ -384,7 +418,7 @@ mod tests {
             (999.0, 599.0),
             (500.0, 300.0),
         ] {
-            let p = place(Point::new(x, y), SCREEN, Some(LOUPE), Some(LABEL));
+            let p = place(Point::new(x, y), SCREEN, Some(LOUPE), Some(LABEL), &[]);
             let at = IRect::new(x as i32, y as i32, 1, 1);
             assert!(!p.loupe.unwrap().overlaps(&at), "{x},{y}");
             assert!(!p.label.unwrap().overlaps(&at), "{x},{y}");
@@ -400,5 +434,24 @@ mod tests {
         assert_eq!(snap_logical(101, 2.0), 101);
         // 121/120 has no whole result within 8 pixels: the length stays
         assert_eq!(snap_logical(101, 121.0 / 120.0), 101);
+    }
+
+    #[test]
+    fn the_label_stays_clear_of_the_toolbar() {
+        let bar = [R(300, 508, 400, 44)];
+        let at = |y| {
+            place(
+                Point::new(500.0, y),
+                (1000, 600),
+                None,
+                Some((90, 24)),
+                &bar,
+            )
+            .label
+        };
+        // Just above the bar there is no room below the pointer.
+        assert_eq!(at(480.0), Some(R(518, 438, 90, 24)));
+        // Under the bar neither side is free, so the label goes above the bar.
+        assert_eq!(at(570.0), Some(R(518, 480, 90, 24)));
     }
 }

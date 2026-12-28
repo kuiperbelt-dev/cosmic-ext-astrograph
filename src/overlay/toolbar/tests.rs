@@ -166,6 +166,26 @@ fn on_a_screen_too_short_for_both_the_first_run_line_steps_aside_while_the_panel
 }
 
 #[test]
+fn a_screen_too_short_for_the_panel_shows_it_in_two_columns_above_the_bar() {
+    // 600 high: the bar is at 496, and one column is 556. A column is 292 wide: 12 + 20 + 8 + 240 + 12.
+    // The taller column is the switches: 24 for the room beside "Keys" and seven rows of 36, in 12 of padding.
+    let mut t = bar_on((1000, 600), false);
+    t.key(Nav::Options);
+    t.relayout((1000, 600), &body, &small);
+    let panel = t.layout().panel.expect("open");
+    assert_eq!(panel, IRect::new(160, 188, 584, 300));
+    click(&mut t, Item::CtrlMenu);
+    t.relayout((1000, 600), &body, &small);
+    for (item, r) in &t.layout().items {
+        let in_bar = matches!(
+            item,
+            Item::Screen | Item::Window | Item::Region | Item::Options | Item::Cancel
+        );
+        assert!(in_bar || r.inside(&panel), "{item:?} at {r:?}");
+    }
+}
+
+#[test]
 fn on_a_short_screen_the_panel_is_pushed_down_to_the_top_edge() {
     let mut t = bar_on((1000, 300), false);
     t.key(Nav::Options);

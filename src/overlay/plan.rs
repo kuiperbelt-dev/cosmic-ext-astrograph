@@ -32,6 +32,8 @@ pub struct Show<'a> {
     pub hint: bool,
     /// Where the picture will go, in a word or two.
     pub to: Option<&'a str>,
+    /// The toolbar's parts on this screen, which the magnifier and the label stay out from under.
+    pub avoid: &'a [IRect],
 }
 
 /// What the line at the pointer says to someone who has not taken a picture yet.
@@ -85,6 +87,7 @@ pub fn plan(
         logical,
         loupe_center.map(|_| (LOGICAL_SIDE, LOGICAL_SIDE)),
         label_logical,
+        show.avoid,
     );
     Plan {
         frame,
@@ -133,6 +136,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -149,6 +153,7 @@ mod tests {
                 pointer_inside: true,
                 hint,
                 to: Some("Desktop"),
+                avoid: &[],
             };
             let p = plan(v, 0, (1000, 600), 1.0, (1000, 600), show, FIXED);
             p.label.map(|(_, text)| text)
@@ -181,6 +186,7 @@ mod tests {
             pointer_inside: true,
             hint,
             to: None,
+            avoid: &[],
         };
         let at = Point::new(300.0, 200.0);
         let said = |v: &View, hint| {
@@ -220,6 +226,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -240,6 +247,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -261,6 +269,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -287,6 +296,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -313,6 +323,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -329,6 +340,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -359,6 +371,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -390,6 +403,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -406,6 +420,7 @@ mod tests {
                 pointer_inside: true,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );
@@ -432,6 +447,7 @@ mod tests {
                 pointer_inside: false,
                 hint: false,
                 to: None,
+                avoid: &[],
             },
             FIXED,
         );

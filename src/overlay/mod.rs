@@ -748,7 +748,7 @@ impl Overlay {
         let mut view = selection.view();
         let mut inside = false;
         let mut shown_inside = false;
-        self.draw(session, &view, inside, None);
+        self.draw(session, &view, inside, &Default::default(), None);
         for screen in &session.screens {
             screen.commit(&qh, self.config.timings.then_some(Frame::Open));
         }
@@ -933,7 +933,13 @@ impl Overlay {
             }
             if let Some(outcome) = selection.outcome().cloned() {
                 let motion_at = self.state.timing.take();
-                self.draw(session, &selection.view(), inside, motion_at);
+                self.draw(
+                    session,
+                    &selection.view(),
+                    inside,
+                    &(bar.screen, bar.toolbar.boxes()),
+                    motion_at,
+                );
                 let window = match &outcome {
                     Outcome::Window { id, .. } => seen.get(*id).map(|w| w.id.clone()),
                     _ => None,
@@ -983,7 +989,8 @@ impl Overlay {
             let behind = session.screens.iter().any(|s| s.behind);
             if changed || now_view != view || bar.dirty || behind {
                 let motion_at = self.state.timing.take();
-                self.draw(session, &now_view, inside_now, motion_at);
+                let avoid = (bar.screen, bar.toolbar.boxes());
+                self.draw(session, &now_view, inside_now, &avoid, motion_at);
                 let differs = now_view != view || inside_now != shown_inside;
                 view = now_view;
                 shown_inside = inside_now;
@@ -1068,6 +1075,7 @@ impl Overlay {
         session: &mut Session,
         view: &View,
         inside: bool,
+        avoid: &(usize, Vec<IRect>),
         motion_at: Option<Instant>,
     ) {
         let qh = self.queue.handle();
@@ -1095,6 +1103,7 @@ impl Overlay {
                     pointer_inside: inside,
                     hint: session.hint,
                     to: to.as_deref(),
+                    avoid: if i == avoid.0 { &avoid.1 } else { &[] },
                 },
                 |t| text.label_size(t, scale).logical,
             );
