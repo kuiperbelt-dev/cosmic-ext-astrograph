@@ -1050,7 +1050,9 @@ def scenario_dialogs():
 def scenario_readme():
     """docs/images/editor.png: marks on the picture in README_SOURCE, the map window of tools/scene.py at 200 %, with
     20 logical pixels around it. Only
-    tools/readme-shots.sh runs this."""
+    tools/readme-shots.sh runs this. With README_NARROW set, the picture is the map alone (README_SOURCE cut to it),
+    marked with the stops and the note, and the window is narrowed to 545 x 640 before the shot."""
+    narrow = "README_NARROW" in os.environ
     print("== readme", flush=True)
     d = os.path.join(WORK, "readme")
     shutil.rmtree(d, ignore_errors=True)
@@ -1070,30 +1072,39 @@ def scenario_readme():
 
         # Points are given in the window's logical pixels; the picture is at 200 % and starts 20 pixels outside it.
         def at(x, y):
-            return ((x + 20) * 2, (y + 20) * 2)
+            # The map alone starts at (716, 144) of the whole picture.
+            left, top = (716, 144) if narrow else (0, 0)
+            return ((x + 20) * 2 - left, (y + 20) * 2 - top)
 
         # The four stops of the hike, in order.
         r.send("key n", settle=0.3)
-        slide(0.16)
+        slide(0.30 if narrow else 0.16)
         for stop in ((516, 433), (433, 262), (610, 140), (742, 287)):
             r.click(at(*stop), pic)
-        # The last ferry, highlighted; the phone number and the door code, hidden.
-        r.send("key h", settle=0.3)
-        slide(0.26)
-        r.drag(at(14, 388), at(206, 388), pic)
-        r.send("key b")
-        r.drag(at(102, 464), at(178, 480), pic)
-        r.drag(at(102, 486), at(178, 502), pic)
+        if not narrow:
+            # The last ferry, highlighted; the phone number and the door code, hidden.
+            r.send("key h", settle=0.3)
+            slide(0.26)
+            r.drag(at(14, 388), at(206, 388), pic)
+            r.send("key b")
+            r.drag(at(102, 464), at(178, 480), pic)
+            r.drag(at(102, 486), at(178, 502), pic)
         r.send("key t", settle=0.3)
-        slide(0.18)
+        slide(0.38 if narrow else 0.18)
         # White, the seventh color.
         r.send(f"move {r.w - 147} 170", "down", "up", settle=0.3)
         r.click(at(500, 345), pic)
         r.send("chord shift+s", "text wim", "key space", "text here", "key esc", settle=0.3)
         r.send("key a", settle=0.3)
-        slide(0.17)
+        slide(0.28 if narrow else 0.17)
         r.drag(at(609, 366), at(646, 400), pic)
+        # The new arrow is still selected.
+        r.send("key esc", settle=0.3)
         r.send("move 20 740", settle=0.3)
+        if narrow:
+            r.w, r.h = 545, 640
+            sh("vdesk", "sh", "swaymsg", "output", "HEADLESS-1", "resolution", f"{r.w * 2}x{r.h * 2}")
+            r.send("move 4 630", settle=1.5)
         r.shot(os.environ["README_OUT"])
         r.close_editor()
     finally:

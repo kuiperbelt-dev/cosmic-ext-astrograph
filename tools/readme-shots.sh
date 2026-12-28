@@ -3,7 +3,8 @@
 # window mode, options, the list of keys, thumbnail, pin, editor. The made-up desktop comes from tools/scene.py, on a
 # 1280x800 screen at 200 %, cut to its subject and not scaled. PROFILE picks the made-up theme (default dark, see
 # theme-profile.sh). Everything runs in a nested compositor or virtual desktop with scratch
-# folders. Never touches the live desktop or reads the user's config.
+# folders. Never touches the live desktop or reads the user's config. BINDIR=/usr/bin takes the pictures of the
+# programs there instead of building them. NARROW=FILE also takes the narrow markup window (545 x 640 at 200 %).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
@@ -13,14 +14,16 @@ export VDESK_NAME=$NEST
 V=${TMPDIR:-/tmp}/$NEST
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 fail() { echo "readme-shots: FAIL: $*" >&2; exit 1; }
-for tool in vdesk cosmic-randr cosmic-bg magick python3 cargo; do command -v $tool > /dev/null || fail "$tool is not installed"; done
+for tool in vdesk cosmic-randr cosmic-bg magick python3 $([ -n "${BINDIR:-}" ] || echo cargo); do command -v $tool > /dev/null || fail "$tool is not installed"; done
 python3 -I -c 'import cairo, gi, numpy' || fail "python3-cairo, python3-gi and python3-numpy are needed for the scene"
 mkdir -p "$OUT"
 export COMP=${COMP:-$HOME/.local/bin/cosmic-comp}
-cargo build --release 2> /dev/null || fail "build"
-cargo build --release --example toolbar_rects 2> /dev/null || fail "build"
-BIN=$ROOT/target/release/cosmic-ext-astrograph
-RECTS=$ROOT/target/release/examples/toolbar_rects
+if [ -z "${BINDIR:-}" ]; then
+  cargo build --release 2> /dev/null || fail "build"
+  BINDIR=$ROOT/target/release
+fi
+export BINDIR
+BIN=$BINDIR/cosmic-ext-astrograph
 nest() { "$ROOT/tools/nest.sh" "$@"; }
 # picture NAME [CUT]: the screen, or the part CUT of it, as docs/images has it.
 picture() {
@@ -63,13 +66,6 @@ nest bg svc "$BIN" serve
 sleep 3
 settings() { mkdir -p "$V/cfg/cosmic-ext-astrograph"; printf '%s' "$1" > "$V/cfg/cosmic-ext-astrograph/settings.ron"; }
 client() { nest in "$BIN" "$@"; }
-rect() { python3 -I - "$("$RECTS" $W $H $SCALE | grep "^$1 ")" << 'PY'
-import sys
-line = sys.argv[1].split()
-x, y, w, h = (float(v) for v in line[1:5])
-print(round(x + w / 2), round(y + h / 2))
-PY
-}
 # The map without its frame, remembered as the last region, so it is drawn when a selection opens.
 MAP_REGION="(keys_offer_answered: true, remember_selection: true, last_region: Some((screen: \"$SCREEN\", x: 552.0, y: 152.0, w: 502.0, h: 468.0, screen_size: ($W, $H))))"
 # The center of button N (0 the top one) of the lowest card: 32 wide, 36 apart, in a 274 x 188 card 16 from the corner.
@@ -123,5 +119,11 @@ sleep 1
 cleanup
 README_SOURCE=$SOURCE README_PROFILE=$PROFILE README_OUT=$OUT/editor.png \
   VDESK_NAME=${NEST}-editor "$ROOT/tools/editor-check.sh" readme || exit 1
+# The narrow markup window of the website: NARROW=FILE asks for it.
+if [ -n "${NARROW:-}" ]; then
+  magick "$SOURCE" -crop 1004x936+716+144 +repage "$SOURCE" || fail "no map"
+  README_NARROW=1 README_SOURCE=$SOURCE README_PROFILE=$PROFILE README_OUT=$NARROW \
+    VDESK_NAME=${NEST}-editor "$ROOT/tools/editor-check.sh" readme || exit 1
+fi
 rm -f "$SOURCE"
 ls -l "$OUT"
