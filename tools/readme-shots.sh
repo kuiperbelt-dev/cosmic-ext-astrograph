@@ -118,12 +118,12 @@ client quit
 sleep 1
 cleanup
 README_SOURCE=$SOURCE README_PROFILE=$PROFILE README_OUT=$OUT/editor.png \
-  VDESK_NAME=${NEST}-editor "$ROOT/tools/editor-check.sh" readme || exit 1
+  VDESK_NAME=${NEST}-editor "$ROOT/tools/editor-shot.sh" || exit 1
 # The narrow markup window of the website: NARROW=FILE asks for it.
 if [ -n "${NARROW:-}" ]; then
   magick "$SOURCE" -crop 1004x936+716+144 +repage "$SOURCE" || fail "no map"
   README_NARROW=1 README_SOURCE=$SOURCE README_PROFILE=$PROFILE README_OUT=$NARROW \
-    VDESK_NAME=${NEST}-editor "$ROOT/tools/editor-check.sh" readme || exit 1
+    VDESK_NAME=${NEST}-editor "$ROOT/tools/editor-shot.sh" || exit 1
 fi
 rm -f "$SOURCE"
 ls -l "$OUT"

@@ -1,4 +1,4 @@
-"""Writes the editor check's test picture: usage editor-fixture.py OUT.png [WIDTH HEIGHT].
+"""Writes the menu check's test picture: usage editor-fixture.py OUT.png [WIDTH HEIGHT].
 
 A blue-to-teal gradient with a white card, a black stripe pattern and four colored squares, so marks, redactions and
 crops are easy to see and every area has known pixels. Made-up data only.

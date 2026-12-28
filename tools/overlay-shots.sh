@@ -1,5 +1,5 @@
 #!/bin/bash
-# overlay-shots.sh OUTDIR: screenshots of the overlay in an already running nested compositor (tools/overlay-check.sh
+# overlay-shots.sh OUTDIR: screenshots of the overlay in an already running nested compositor (tools/toolbar-check.sh
 # style start, with the vinput daemon), at scale 1 and 1.5: idle, mid-drag, label and magnifier in a corner, window mode.
 set -u
 cd "$(dirname "$0")/.." || exit 1
