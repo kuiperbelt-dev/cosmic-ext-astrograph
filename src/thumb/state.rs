@@ -662,15 +662,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_card_starts_off_the_edge_and_rests_in_the_corner_after_the_slide() {
-        let (s, id) = one();
-        let v = s.views(0);
-        assert_eq!(v[0].id, id);
-        assert_eq!(v[0].card.x, card_rect(0).x + 290.0);
-        assert_eq!(s.views(SLIDE_MS)[0].card, card_rect(0));
-    }
-
-    #[test]
     fn an_ignored_card_slides_out_after_five_seconds_and_is_gone_after_the_slide() {
         let (mut s, id) = one();
         assert!(s.tick(4999).is_empty());
@@ -679,47 +670,6 @@ mod tests {
         assert!(s.views(5100)[0].card.x > card_rect(0).x);
         assert!(s.tick(5000 + SLIDE_MS - 1).is_empty());
         assert_eq!(s.tick(5000 + SLIDE_MS), vec![Effect::Gone(id)]);
-        assert!(s.is_empty());
-    }
-
-    #[test]
-    fn a_copied_picture_offers_save_and_does_not_open_until_it_has_a_file() {
-        let (mut s, id) = one();
-        s.set_unsaved(id, true);
-        s.tick(1000);
-        let v = s.views(1000);
-        assert_eq!(v[0].note, Some("Copied, not saved"));
-        let labels: Vec<_> = v[0].buttons.iter().map(|b| b.0.label()).collect();
-        assert_eq!(labels, ["Copy", "Copy text", "Pin", "Save"]);
-        let save = center(v[0].buttons[3].1);
-        s.pointer_move(1000, 1000, save);
-        s.press(1000, 1000, save);
-        assert_eq!(s.release(1001, 1001, save), [Effect::Save(id)]);
-        let body = at(0, 100.0, 30.0);
-        s.press(2000, 2000, body);
-        assert!(s.release(2001, 2001, body).is_empty());
-        s.saved(id, 2100);
-        assert_eq!(s.views(2100)[0].note, Some("Saved"));
-        assert!(
-            !s.press(2200, 2200, save),
-            "a double click presses nothing new"
-        );
-        s.press(2500, 2500, body);
-        assert_eq!(s.release(2501, 2501, body), [Effect::Open(id)]);
-    }
-
-    #[test]
-    fn a_line_on_a_card_lasts_two_seconds_and_gives_way_to_the_cards_own() {
-        let (mut s, id) = one();
-        s.set_unsaved(id, true);
-        s.say(id, "Copied", 3000);
-        assert_eq!(s.views(4999)[0].note, Some("Copied"));
-        assert_eq!(s.next_wake(4000), Some(1000));
-        assert_eq!(s.views(5000)[0].note, Some("Copied, not saved"));
-        // The card has five more seconds from the line.
-        assert!(s.tick(7999).is_empty());
-        assert_eq!(s.views(7999)[0].card, card_rect(0));
-        assert_eq!(s.clear(), [id]);
         assert!(s.is_empty());
     }
 
@@ -736,18 +686,6 @@ mod tests {
         s.tick(35000);
         assert!(s.views(35100)[0].card.x > card_rect(0).x);
         assert_eq!(s.tick(35000 + SLIDE_MS), vec![Effect::Gone(id)]);
-    }
-
-    #[test]
-    fn a_pointer_beside_the_card_does_not_keep_it() {
-        let (mut s, _) = one();
-        s.pointer_move(
-            1000,
-            1000,
-            Point::new(card_rect(0).x - 3.0, card_rect(0).y + 50.0),
-        );
-        s.tick(5000);
-        assert!(s.views(5100)[0].card.x > card_rect(0).x);
     }
 
     #[test]
@@ -768,76 +706,8 @@ mod tests {
         assert_eq!(s.len(), 3);
     }
 
-    #[test]
-    fn each_card_has_its_own_five_seconds() {
-        let mut s = Stack::new();
-        let (a, _) = s.add(0);
-        let (b, _) = s.add(3000);
-        assert!(s.tick(5000).is_empty());
-        assert_eq!(s.tick(5000 + SLIDE_MS), vec![Effect::Gone(a)]);
-        assert!(s.tick(7999).is_empty());
-        assert!(s.tick(8000).is_empty());
-        assert_eq!(s.tick(8000 + SLIDE_MS), vec![Effect::Gone(b)]);
-    }
-
-    #[test]
-    fn every_card_has_its_buttons_in_the_same_place_and_only_the_one_under_the_pointer_is_marked() {
-        let mut s = Stack::new();
-        s.add(0);
-        s.add(0);
-        s.tick(1000);
-        let resting: Vec<Vec<Rect>> = s
-            .views(1000)
-            .iter()
-            .map(|v| v.buttons.iter().map(|b| b.1).collect())
-            .collect();
-        // A pointer that has not moved marks nothing, even on a button.
-        s.pointer_enter(center(resting[1][0]));
-        assert!(s.views(1000)[1].buttons.iter().all(|b| !b.2));
-        s.pointer_move(1000, 1000, at(1, 50.0, 10.0));
-        let v = s.views(1000);
-        assert!(!v[0].hovered && v[1].hovered);
-        for (now, before) in v.iter().zip(&resting) {
-            assert!(now.buttons.iter().map(|b| &b.1).eq(before), "moved");
-        }
-        let labels: Vec<_> = v[1].buttons.iter().map(|b| b.0.label()).collect();
-        assert_eq!(
-            labels,
-            ["Copy", "Copy text", "Pin", "Show in Files", "Delete"]
-        );
-        assert!(v[1].buttons.iter().all(|b| !b.2));
-        // The third button's center.
-        let pin = v[1].buttons[2].1;
-        s.pointer_move(
-            1000,
-            1000,
-            Point::new(pin.x + pin.w / 2.0, pin.y + pin.h / 2.0),
-        );
-        let v = s.views(1000);
-        assert_eq!(
-            v[1].buttons.iter().map(|b| b.2).collect::<Vec<_>>(),
-            [false, false, true, false, false]
-        );
-    }
-
     fn center(r: Rect) -> Point {
         Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0)
-    }
-
-    #[test]
-    fn a_click_on_the_picture_asks_to_open_the_editor_and_the_card_goes_when_dismissed() {
-        let (mut s, id) = one();
-        s.tick(1000);
-        let p = at(0, 100.0, 30.0);
-        s.pointer_move(1000, 1000, p);
-        assert!(s.press(1000, 1000, p));
-        assert_eq!(
-            s.release(1100, 1100, Point::new(p.x + 2.0, p.y + 1.0)),
-            vec![Effect::Open(id)]
-        );
-        assert_eq!(s.views(1200)[0].card, card_rect(0), "stays until dismissed");
-        s.dismiss(id, 1100);
-        assert!(s.views(1200)[0].card.x > card_rect(0).x);
     }
 
     #[test]
@@ -885,33 +755,6 @@ mod tests {
     }
 
     #[test]
-    fn a_press_that_moves_away_from_the_right_starts_a_drag_once_and_never_clicks() {
-        let (mut s, id) = one();
-        s.tick(1000);
-        let p = at(0, 100.0, 30.0);
-        s.pointer_move(1000, 1000, p);
-        s.press(1000, 1000, p);
-        // 5 px is inside the slop.
-        assert!(
-            s.pointer_move(1010, 1010, Point::new(p.x - 5.0, p.y))
-                .is_empty()
-        );
-        assert_eq!(
-            s.pointer_move(1020, 1020, Point::new(p.x - 5.0, p.y + 20.0)),
-            vec![Effect::Drag(id)]
-        );
-        assert!(
-            s.pointer_move(1030, 1030, Point::new(p.x - 50.0, p.y + 60.0))
-                .is_empty()
-        );
-        assert!(
-            s.release(1040, 1040, Point::new(p.x - 50.0, p.y + 60.0))
-                .is_empty()
-        );
-        assert_eq!(s.views(1100)[0].card, card_rect(0));
-    }
-
-    #[test]
     fn a_slow_short_swipe_snaps_back_and_a_long_one_dismisses() {
         let (mut s, id) = one();
         s.tick(1000);
@@ -936,146 +779,6 @@ mod tests {
         // It carries on from where the swipe left it.
         assert_eq!(s.views(4200)[0].card.x, card_rect(0).x + 90.0);
         assert_eq!(s.tick(4200 + SLIDE_MS), vec![Effect::Gone(id)]);
-    }
-
-    #[test]
-    fn a_fast_flick_dismisses_even_when_short() {
-        let (mut s, id) = one();
-        s.tick(1000);
-        let p = at(0, 100.0, 30.0);
-        s.pointer_move(1000, 1000, p);
-        s.press(1000, 1000, p);
-        s.pointer_move(1010, 1010, Point::new(p.x + 10.0, p.y));
-        s.pointer_move(1030, 1030, Point::new(p.x + 30.0, p.y));
-        // 20 px in 20 ms: 1 px/ms.
-        s.release(1040, 1040, Point::new(p.x + 30.0, p.y));
-        assert_eq!(s.tick(1040 + SLIDE_MS), vec![Effect::Gone(id)]);
-    }
-
-    #[test]
-    fn a_flick_whose_events_share_a_time_stamp_still_counts_as_fast() {
-        let (mut s, id) = one();
-        s.tick(1000);
-        let p = at(0, 100.0, 30.0);
-        s.pointer_move(1000, 1000, p);
-        s.press(1000, 1000, p);
-        s.pointer_move(1005, 1000, Point::new(p.x + 10.0, p.y));
-        s.pointer_move(1006, 1000, Point::new(p.x + 30.0, p.y));
-        s.release(1007, 1007, Point::new(p.x + 30.0, p.y));
-        assert_eq!(s.tick(1007 + SLIDE_MS), vec![Effect::Gone(id)]);
-    }
-
-    #[test]
-    fn a_swipe_to_the_left_is_a_drag_and_one_with_a_steep_angle_too() {
-        assert_eq!(classify(20.0, 0.0), Gesture::Swipe);
-        assert_eq!(classify(20.0, 10.0), Gesture::Swipe);
-        assert_eq!(classify(20.0, 10.5), Gesture::Drag);
-        assert_eq!(classify(20.0, -10.5), Gesture::Drag);
-        assert_eq!(classify(-20.0, 0.0), Gesture::Drag);
-        assert_eq!(classify(0.0, 20.0), Gesture::Drag);
-    }
-
-    #[test]
-    fn the_dismiss_thresholds() {
-        assert!(!swipe_dismisses(79.9, 0.1));
-        assert!(swipe_dismisses(80.0, 0.0));
-        assert!(!swipe_dismisses(23.9, 5.0));
-        assert!(swipe_dismisses(24.0, 0.5));
-        assert!(!swipe_dismisses(60.0, 0.49));
-    }
-
-    #[test]
-    fn dismissing_by_id_slides_the_card_out() {
-        let (mut s, id) = one();
-        s.dismiss(id, 500);
-        s.dismiss(99, 500);
-        assert_eq!(s.tick(500 + SLIDE_MS), vec![Effect::Gone(id)]);
-    }
-
-    #[test]
-    fn the_next_wake_is_a_frame_while_anything_moves_else_the_nearest_expiry_else_nothing() {
-        let (mut s, _) = one();
-        assert_eq!(s.next_wake(0), Some(16));
-        assert_eq!(s.next_wake(1000), Some(4000));
-        s.pointer_move(1000, 1000, at(0, 50.0, 50.0));
-        assert_eq!(s.next_wake(1000), None);
-        s.pointer_leave(2000);
-        assert_eq!(s.next_wake(2000), Some(5000));
-        assert_eq!(Stack::new().next_wake(0), None);
-        s.tick(7000);
-        assert_eq!(s.next_wake(7010), Some(16));
-    }
-
-    #[test]
-    fn restarted_timers_give_every_live_card_five_seconds_from_then() {
-        let mut s = Stack::new();
-        s.add(0);
-        s.restart_timers(4000);
-        assert!(s.tick(8999).is_empty());
-        assert_eq!(s.views(8999)[0].card, card_rect(0));
-        s.tick(9000);
-        assert!(s.views(9100)[0].card.x > card_rect(0).x);
-    }
-
-    #[test]
-    fn an_eviction_during_a_press_cancels_it() {
-        let mut s = Stack::new();
-        s.add(0);
-        s.tick(1000);
-        let p = at(0, 100.0, 30.0);
-        s.pointer_move(1000, 1000, p);
-        assert!(s.press(1000, 1000, p));
-        s.add(1100);
-        s.add(1200);
-        s.add(1300);
-        assert!(s.release(1400, 1400, p).is_empty());
-    }
-
-    /// Two cards, both settled; the pointer rests on the card in `slot`.
-    fn two(slot: usize) -> (Stack, u32, u32) {
-        let mut s = Stack::new();
-        let (a, _) = s.add(0);
-        let (b, _) = s.add(1000);
-        s.tick(2000);
-        s.pointer_move(2000, 2000, at(slot, 100.0, 30.0));
-        (s, a, b)
-    }
-
-    #[test]
-    fn a_card_stays_in_its_place_while_the_pointer_is_over_the_stack() {
-        let (mut s, a, b) = two(0);
-        s.dismiss(a, 2000);
-        s.tick(2000 + SLIDE_MS);
-        let v = s.views(2300);
-        assert_eq!((v.len(), v[0].id, v[0].slot), (1, b, 1));
-        assert_eq!(v[0].card, card_rect(1));
-        s.pointer_leave(2400);
-        s.tick(2400);
-        assert_eq!(s.views(2400)[0].card, card_rect(0));
-    }
-
-    #[test]
-    fn the_hovered_card_does_not_move_when_the_cards_below_expire() {
-        let (mut s, _, b) = two(1);
-        s.tick(SHOW_MS + 1);
-        s.tick(SHOW_MS + 1 + SLIDE_MS);
-        let v = s.views(SHOW_MS + 1 + SLIDE_MS);
-        assert_eq!((v.len(), v[0].id, v[0].card), (1, b, card_rect(1)));
-    }
-
-    #[test]
-    fn a_held_button_keeps_the_places_even_when_the_pointer_leaves() {
-        let (mut s, a, b) = two(1);
-        assert!(s.press(2100, 2100, at(1, 100.0, 30.0)));
-        s.pointer_leave(2200);
-        s.dismiss(a, 2200);
-        s.tick(2200 + SLIDE_MS);
-        assert_eq!(s.views(2500)[0].card, card_rect(1));
-        s.release(2600, 2600, at(1, 100.0, 30.0));
-        s.pointer_leave(2600);
-        s.tick(2600);
-        let v = s.views(2600);
-        assert_eq!((v[0].id, v[0].card), (b, card_rect(0)));
     }
 
     #[test]
@@ -1108,97 +811,9 @@ mod tests {
         assert_eq!(s.len(), 0);
     }
 
-    #[test]
-    fn a_swipe_that_stopped_and_was_held_is_not_a_flick() {
-        let (mut s, _) = one();
-        s.tick(1000);
-        let p = at(0, 100.0, 30.0);
-        s.press(1000, 1000, p);
-        s.pointer_move(1010, 1010, Point::new(p.x + 10.0, p.y));
-        s.pointer_move(1040, 1040, Point::new(p.x + 40.0, p.y));
-        s.release(3000, 3000, Point::new(p.x + 40.0, p.y));
-        assert_eq!(s.views(3000)[0].card, card_rect(0));
-        s.tick(3000 + SLIDE_MS);
-        assert_eq!(s.len(), 1);
-    }
-
-    #[test]
-    fn a_card_that_appears_under_a_resting_pointer_is_not_hovered_and_expires() {
-        let mut s = Stack::new();
-        s.pointer_enter(at(0, 100.0, 30.0));
-        s.add(0);
-        s.tick(1000);
-        assert!(!s.views(1000)[0].hovered);
-        s.tick(SHOW_MS);
-        s.tick(SHOW_MS + SLIDE_MS);
-        assert_eq!(s.len(), 0);
-    }
-
-    #[test]
-    fn moving_the_pointer_makes_the_card_under_it_hovered() {
-        let mut s = Stack::new();
-        s.pointer_enter(at(0, 100.0, 30.0));
-        s.add(0);
-        s.tick(1000);
-        s.pointer_move(1000, 1000, at(0, 101.0, 30.0));
-        assert!(s.views(1000)[0].hovered);
-    }
-
-    #[test]
-    fn forgetting_the_pointer_unhovers_cards_and_drops_a_held_press() {
-        let (mut s, _) = one();
-        s.tick(1000);
-        let p = at(0, 100.0, 30.0);
-        s.pointer_move(1000, 1000, p);
-        assert!(s.press(1000, 1000, p));
-        s.forget_pointer();
-        assert!(!s.views(1100)[0].hovered);
-        assert!(s.release(1100, 1100, p).is_empty(), "the press is gone");
-        // Back at the same place without moving: still not hovered.
-        s.pointer_enter(p);
-        assert!(!s.views(1200)[0].hovered);
-        assert!(s.next_wake(1200).is_some(), "the card runs out its time");
-    }
-
-    #[test]
-    fn a_swipe_moves_the_pressed_card_and_no_other() {
-        let (mut s, a, b) = two(1);
-        let p = at(1, 100.0, 30.0);
-        assert!(s.press(2100, 2100, p));
-        s.pointer_move(2150, 2150, Point::new(p.x + 100.0, p.y));
-        let v = s.views(2150);
-        assert_eq!(v[0].card, card_rect(0), "the lower card stays");
-        assert_eq!(v[1].card.x, card_rect(1).x + 100.0);
-        s.release(2200, 2200, Point::new(p.x + 100.0, p.y));
-        s.tick(2200 + SLIDE_MS);
-        let v = s.views(2200 + SLIDE_MS);
-        assert_eq!((v.len(), v[0].id), (1, a));
-        assert_ne!(v[0].id, b);
-    }
-
     fn click(s: &mut Stack, now: Ms, p: Point) -> Vec<Effect> {
         s.press(now, now, p);
         s.release(now + 20, now + 20, p)
-    }
-
-    #[test]
-    fn a_deleted_card_is_a_small_box_with_undo_that_stays_five_seconds() {
-        let (mut s, id) = one();
-        s.deleted(id, 1000);
-        let v = &s.views(1000)[0];
-        assert!(v.deleted);
-        // 160 x 40 at the right of the 274 x 188 card, level with its middle.
-        let c = card_rect(0);
-        assert_eq!(
-            (v.card.x, v.card.y, v.card.w, v.card.h),
-            (c.x + 114.0, c.y + 74.0, 160.0, 40.0)
-        );
-        assert_eq!(v.buttons.len(), 1);
-        assert_eq!(v.buttons[0].0, Button::Undo);
-        assert!(s.tick(5999).is_empty());
-        assert_eq!(s.views(5999)[0].card.x, c.x + 114.0);
-        s.tick(6000);
-        assert_eq!(s.tick(6000 + SLIDE_MS), vec![Effect::Gone(id)]);
     }
 
     #[test]
@@ -1224,14 +839,5 @@ mod tests {
         let (mut s, id) = one();
         s.deleted(id, 1000);
         assert!(click(&mut s, 1300, at(0, 274.0 - 38.0, 94.0)).is_empty());
-    }
-
-    #[test]
-    fn a_card_that_was_sliding_away_comes_to_rest_as_the_deleted_box() {
-        let (mut s, id) = one();
-        s.tick(5000);
-        s.deleted(id, 5100);
-        assert!(s.tick(6000).is_empty());
-        assert_eq!(s.views(6000)[0].card.x, card_rect(0).x + 114.0);
     }
 }

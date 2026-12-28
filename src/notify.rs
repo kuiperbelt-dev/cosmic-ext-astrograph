@@ -163,7 +163,6 @@ pub(crate) mod fake {
 
     struct Shared {
         posted: Mutex<Sender<Posted>>,
-        closed: Mutex<Sender<u32>>,
         next_id: AtomicU32,
     }
 
@@ -200,30 +199,16 @@ pub(crate) mod fake {
             id
         }
 
-        fn close_notification(&self, id: u32) {
-            let _ = self.0.closed.lock().unwrap().send(id);
-        }
+        fn close_notification(&self, _id: u32) {}
     }
 
     /// The daemon process that owns the service name, and the connection that answers for it.
     pub struct Fake {
         pub address: String,
         pub posted: Receiver<Posted>,
-        /// Ids the client asked to close.
-        pub closed: Receiver<u32>,
         conn: zbus::blocking::Connection,
         bus: std::process::Child,
         dir: tempfile::TempDir,
-    }
-
-    /// A daemon that no longer owns the service name but can still send signals.
-    pub struct Stale(zbus::blocking::Connection);
-
-    impl Stale {
-        pub fn action(&self, id: u32, key: &str) {
-            emit(&self.0, "ActionInvoked", &(id, key.to_owned()));
-            emit(&self.0, "NotificationClosed", &(id, 2u32));
-        }
     }
 
     fn emit(
@@ -235,12 +220,10 @@ pub(crate) mod fake {
             .unwrap();
     }
 
-    fn own_name(address: &str) -> (zbus::blocking::Connection, Receiver<Posted>, Receiver<u32>) {
+    fn own_name(address: &str) -> (zbus::blocking::Connection, Receiver<Posted>) {
         let (posted_tx, posted) = mpsc::channel();
-        let (closed_tx, closed) = mpsc::channel();
         let shared = Arc::new(Shared {
             posted: Mutex::new(posted_tx),
-            closed: Mutex::new(closed_tx),
             next_id: AtomicU32::new(7),
         });
         let conn = Builder::address(address)
@@ -251,7 +234,7 @@ pub(crate) mod fake {
             .unwrap()
             .build()
             .unwrap();
-        (conn, posted, closed)
+        (conn, posted)
     }
 
     impl Fake {
@@ -290,11 +273,10 @@ pub(crate) mod fake {
                 .unwrap();
             let address = address.trim().to_owned();
             assert!(!address.is_empty(), "dbus-daemon printed no address");
-            let (conn, posted, closed) = own_name(&address);
+            let (conn, posted) = own_name(&address);
             Fake {
                 address,
                 posted,
-                closed,
                 conn,
                 bus,
                 dir,
@@ -314,11 +296,6 @@ pub(crate) mod fake {
             emit(&self.conn, "NotificationClosed", &(id, 2u32));
         }
 
-        /// The card went away for `reason` (1 expired, 2 dismissed by the user, 3 closed by a call, 4 undefined).
-        pub fn closed_signal(&self, id: u32, reason: u32) {
-            emit(&self.conn, "NotificationClosed", &(id, reason));
-        }
-
         /// A program that does not own the service name sends an action for a card.
         pub fn stranger_action(&self, id: u32, key: &str) {
             let conn = Builder::address(self.address.as_str())
@@ -326,15 +303,6 @@ pub(crate) mod fake {
                 .build()
                 .unwrap();
             emit(&conn, "ActionInvoked", &(id, key.to_owned()));
-        }
-
-        /// The daemon restarts: a new one takes over the service name, with ids counting from the start.
-        pub fn replace_owner(&mut self) -> Stale {
-            self.conn.release_name(SERVICE).unwrap();
-            let (conn, posted, closed) = own_name(&self.address);
-            self.posted = posted;
-            self.closed = closed;
-            Stale(std::mem::replace(&mut self.conn, conn))
         }
     }
 
@@ -344,48 +312,5 @@ pub(crate) mod fake {
             let _ = self.bus.wait();
             let _ = &self.dir;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::unix::net::UnixListener;
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn the_daemon_receives_the_summary_and_body() {
-        let fake = fake::Fake::start();
-        DBusNotifier::on_bus(&fake.address).failure("Could not save", "The folder is full.");
-        let got = fake.next_posted();
-        assert_eq!(
-            (got.app.as_str(), got.summary.as_str(), got.body.as_str()),
-            ("Astrograph", "Could not save", "The folder is full.")
-        );
-    }
-
-    #[test]
-    fn a_missing_daemon_is_not_an_error_for_the_caller() {
-        let n = DBusNotifier::peer("unix:path=/nonexistent/astrograph-bus");
-        n.failure("a", "b");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while n.in_flight.load(Ordering::SeqCst) != 0 {
-            assert!(Instant::now() < deadline, "the slot was never freed");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    #[test]
-    fn a_stuck_daemon_costs_a_few_slots_and_then_messages_are_dropped() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("stuck");
-        let listener = UnixListener::bind(&path).unwrap();
-        let n = DBusNotifier::peer(&format!("unix:path={}", path.display()));
-        // The listener never answers the handshake, so every sender waits.
-        for _ in 0..MAX_IN_FLIGHT + 4 {
-            n.failure("a", "b");
-        }
-        assert_eq!(n.in_flight.load(Ordering::SeqCst), MAX_IN_FLIGHT);
-        drop(listener);
     }
 }

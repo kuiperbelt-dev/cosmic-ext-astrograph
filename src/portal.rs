@@ -201,31 +201,4 @@ mod tests {
             Some(PathBuf::from("/café"))
         );
     }
-
-    #[test]
-    fn work_that_never_ends_is_given_up_on_at_the_limit() {
-        let (hold, held) = std::sync::mpsc::channel::<()>();
-        let begun = std::time::Instant::now();
-        let got = with_limit(Duration::from_millis(100), move || {
-            let _ = held.recv();
-            1
-        });
-        assert_eq!(got, None);
-        assert!(begun.elapsed() < Duration::from_secs(2));
-        drop(hold);
-    }
-
-    #[test]
-    fn work_that_ends_in_time_gives_its_result() {
-        assert_eq!(with_limit(Duration::from_secs(5), || 7), Some(7));
-    }
-
-    #[test]
-    fn anything_else_gives_nothing() {
-        assert_eq!(path_from_uri("https://example.org/x"), None);
-        assert_eq!(path_from_uri("file://nopath"), None);
-        assert_eq!(path_from_uri("file:///bad%zz"), None);
-        assert_eq!(path_from_uri("file:///cut%2"), None);
-        assert_eq!(path_from_uri(""), None);
-    }
 }

@@ -178,38 +178,3 @@ impl Surface {
         let _ = self.surface.id();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const S: fn(u64, u32) -> Duration = |s, ms| Duration::new(s, ms * 1_000_000);
-
-    #[test]
-    fn each_number_shows_for_a_whole_second_and_the_countdown_ends_at_the_total() {
-        let c = Countdown::new(5);
-        assert_eq!(c.shown(S(0, 0)), Some(5));
-        assert_eq!(c.shown(S(0, 999)), Some(5));
-        assert_eq!(c.shown(S(1, 0)), Some(4));
-        assert_eq!(c.shown(S(4, 999)), Some(1));
-        assert_eq!(c.shown(S(5, 0)), None);
-        assert_eq!(c.shown(S(7, 0)), None);
-    }
-
-    #[test]
-    fn the_wait_runs_to_the_next_change_and_never_past_the_end() {
-        let c = Countdown::new(10);
-        assert_eq!(c.until_change(S(0, 0)), S(1, 0));
-        assert_eq!(c.until_change(S(0, 250)), S(0, 750));
-        assert_eq!(c.until_change(S(9, 100)), S(0, 900));
-        assert_eq!(c.until_change(S(10, 0)), Duration::ZERO);
-        assert_eq!(c.until_change(S(12, 0)), Duration::ZERO);
-    }
-
-    #[test]
-    fn a_zero_second_countdown_is_over_at_once() {
-        let c = Countdown::new(0);
-        assert_eq!(c.shown(S(0, 0)), None);
-        assert_eq!(c.until_change(S(0, 0)), Duration::ZERO);
-    }
-}

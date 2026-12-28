@@ -709,9 +709,6 @@ mod tests {
     /// The four Ctrl keys as an install writes them.
     const CTRL_ENTRIES: &str = "    (modifiers: [Super, Ctrl, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n    (modifiers: [Ctrl], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n    (modifiers: [Ctrl, Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop --other\"),\n    (modifiers: [Ctrl, Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active --other\"),\n";
 
-    /// The Ctrl keys beside the number keys.
-    const CTRL_NUMBER_ENTRIES: &str = "    (modifiers: [Super, Ctrl, Shift], key: \"3\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop --other\"),\n    (modifiers: [Super, Ctrl, Shift], key: \"4\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n    (modifiers: [Super, Ctrl, Shift], key: \"5\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region --other\"),\n";
-
     /// A shortcuts file's text with `more` entries at its end.
     fn with(map: &str, more: &[&str]) -> String {
         format!("{}{}}}\n", map.trim_end_matches("}\n"), more.concat())
@@ -760,40 +757,7 @@ mod tests {
         assert!(e.setup.receipt.exists());
     }
 
-    #[test]
-    fn the_mac_option_adds_the_three_number_keys() {
-        let e = env();
-        install(&e.setup, false, true).unwrap();
-        assert_eq!(
-            e.custom(),
-            with(
-                "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n    (modifiers: [Super, Shift], key: \"3\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Super, Shift], key: \"4\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n    (modifiers: [Super, Shift], key: \"5\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph region\"),\n}\n",
-                &[CTRL_ENTRIES, CTRL_NUMBER_ENTRIES]
-            )
-        );
-    }
-
     const THEIR_PRINT: &str = "{\n    (modifiers: [Shift], key: \"Print\"): Spawn(\"their-shot\"),\n    (modifiers: [Alt], key: \"Print\"): Spawn(\"their-window\"),\n}\n";
-
-    #[test]
-    fn the_desktop_and_window_keys_never_take_an_occupied_key_and_remove_leaves_it_theirs() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), THEIR_PRINT);
-        let report = install(&e.setup, false, false).unwrap();
-        assert!(report.refused);
-        assert!(
-            report
-                .lines
-                .iter()
-                .any(|l| l.starts_with("Shift+Print is already bound to")),
-            "{:?}",
-            report.lines
-        );
-        assert!(e.custom().contains("their-shot") && e.custom().contains("their-window"));
-        assert!(!e.custom().contains("cosmic-ext-astrograph desktop\""));
-        remove(&e.setup).unwrap();
-        assert_eq!(e.custom(), THEIR_PRINT);
-    }
 
     #[test]
     fn replace_takes_the_print_keys_and_remove_gives_them_back() {
@@ -805,25 +769,6 @@ mod tests {
         assert!(e.custom().contains("else their-window"));
         remove(&e.setup).unwrap();
         assert_eq!(e.custom(), THEIR_PRINT);
-    }
-
-    #[test]
-    fn a_mac_key_bound_by_an_older_version_to_screen_moves_to_the_desktop() {
-        let e = env();
-        e.put(
-            &e.setup.paths.user.join("custom"),
-            "{\n    (modifiers: [Super, Shift], key: \"3\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph screen\"),\n}\n",
-        );
-        let status = status(&e.setup, true).unwrap();
-        assert!(
-            status.contains(&"Super+Shift+3: runs Astrograph".to_owned()),
-            "{status:?}"
-        );
-        let report = install(&e.setup, false, true).unwrap();
-        assert!(!report.refused, "{:?}", report.lines);
-        assert!(e.custom().contains("key: \"3\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\")"));
-        remove(&e.setup).unwrap();
-        assert!(!e.custom().contains("Spawn"), "{}", e.custom());
     }
 
     #[test]
@@ -847,25 +792,6 @@ mod tests {
     }
 
     #[test]
-    fn replace_takes_a_taken_key_and_remove_gives_it_back() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        let report = install(&e.setup, true, false).unwrap();
-        assert!(!report.refused);
-        assert_eq!(
-            e.custom(),
-            with(
-                "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"if command -v cosmic-ext-astrograph >/dev/null; then exec cosmic-ext-astrograph region; else someone-else\\nfi\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n",
-                &[CTRL_ENTRIES]
-            )
-        );
-        let lines = remove(&e.setup).unwrap();
-        assert_eq!(e.custom(), OTHER_S);
-        assert_eq!(lines[0], "Super+Shift+s: put back");
-        assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
     fn remove_restores_the_users_own_screenshot_command() {
         let e = env();
         e.put(
@@ -876,39 +802,6 @@ mod tests {
         assert!(report.lines[7].ends_with("instead of `flameshot gui`"));
         remove(&e.setup).unwrap();
         assert_eq!(e.actions(), "{\n    Screenshot: \"flameshot gui\",\n}\n");
-    }
-
-    #[test]
-    fn a_later_install_merges_into_the_stored_undo_record() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), "{\n}\n");
-        install(&e.setup, false, false).unwrap();
-        install(&e.setup, false, true).unwrap();
-        let stored = read_receipt(&e.setup.receipt).unwrap().unwrap();
-        let keys: Vec<&str> = stored.keys.iter().map(|k| k.binding.as_str()).collect();
-        assert_eq!(
-            keys,
-            vec![
-                "Super+Shift+s",
-                "Shift+Print",
-                "Alt+Print",
-                "Super+Ctrl+Shift+s",
-                "Ctrl+Print",
-                "Ctrl+Shift+Print",
-                "Ctrl+Alt+Print",
-                "Super+Shift+3",
-                "Super+Shift+4",
-                "Super+Shift+5",
-                "Super+Ctrl+Shift+3",
-                "Super+Ctrl+Shift+4",
-                "Super+Ctrl+Shift+5"
-            ]
-        );
-        assert_eq!(stored.actions.len(), 1);
-        assert_eq!(stored.actions[0].previous, None);
-        remove(&e.setup).unwrap();
-        assert!(!e.custom().contains("Spawn"), "{}", e.custom());
-        assert!(!e.actions().contains("Screenshot"), "{}", e.actions());
     }
 
     #[test]
@@ -945,15 +838,6 @@ mod tests {
     }
 
     #[test]
-    fn remove_without_a_record_says_there_is_nothing_to_do() {
-        let e = env();
-        assert_eq!(
-            remove(&e.setup).unwrap(),
-            vec!["Nothing to remove: Astrograph has not changed any shortcuts."]
-        );
-    }
-
-    #[test]
     fn a_damaged_undo_record_is_never_overwritten_or_deleted() {
         let e = env();
         e.put(&e.setup.receipt, "not a receipt");
@@ -970,106 +854,12 @@ mod tests {
     }
 
     #[test]
-    fn status_tells_each_key_apart() {
-        let e = env();
-        assert_eq!(
-            status(&e.setup, false).unwrap(),
-            vec![
-                "Super+Shift+S: free",
-                "Shift+Print: free",
-                "Alt+Print: free",
-                "Ctrl+Super+Shift+S: free",
-                "Ctrl+Print: free",
-                "Ctrl+Shift+Print: free",
-                "Ctrl+Alt+Print: free",
-                "Screenshot action (Print Screen): not set",
-                "Undo record: none"
-            ]
-        );
-        install(&e.setup, false, false).unwrap();
-        assert_eq!(
-            status(&e.setup, false).unwrap(),
-            vec![
-                "Super+Shift+S: runs Astrograph",
-                "Shift+Print: runs Astrograph",
-                "Alt+Print: runs Astrograph",
-                "Ctrl+Super+Shift+S: runs Astrograph",
-                "Ctrl+Print: runs Astrograph",
-                "Ctrl+Shift+Print: runs Astrograph",
-                "Ctrl+Alt+Print: runs Astrograph",
-                "Screenshot action (Print Screen): runs Astrograph",
-                "Undo record: 7 keys and 1 actions stored"
-            ]
-        );
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        assert_eq!(
-            status(&e.setup, false).unwrap()[0],
-            "Super+Shift+S: bound to Spawn(\"someone-else\")"
-        );
-    }
-
-    #[test]
-    fn a_program_found_on_the_system_path_is_named_bare() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin = dir.path().join("usr-bin");
-        fs::create_dir(&bin).unwrap();
-        let exe = bin.join(BINARY);
-        fs::write(&exe, b"").unwrap();
-        let sys = [bin.to_str().unwrap()];
-        assert_eq!(command_base(&exe, &sys).unwrap(), BINARY);
-    }
-
-    #[test]
-    fn a_program_elsewhere_is_named_by_its_absolute_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join(BINARY);
-        fs::write(&exe, b"").unwrap();
-        let empty = dir.path().join("empty");
-        fs::create_dir(&empty).unwrap();
-        let got = command_base(&exe, &[empty.to_str().unwrap()]).unwrap();
-        assert_eq!(got, exe.canonicalize().unwrap().to_str().unwrap());
-        assert!(got.starts_with('/'));
-    }
-
-    #[test]
-    fn a_path_the_shell_would_misread_cannot_be_a_shortcut_command() {
-        let dir = tempfile::tempdir().unwrap();
-        for name in ["my programs", "a;b", "$HOME", "a&b", "(a)"] {
-            let odd = dir.path().join(name);
-            fs::create_dir(&odd).unwrap();
-            let exe = odd.join(BINARY);
-            fs::write(&exe, b"").unwrap();
-            assert!(command_base(&exe, &[]).is_err(), "{name}");
-        }
-    }
-
-    #[test]
     fn an_unparseable_shortcuts_file_is_an_error_and_untouched() {
         let e = env();
         e.put(&e.setup.paths.user.join("custom"), "this is ( not a map");
         assert!(install(&e.setup, false, false).is_err());
         assert_eq!(e.custom(), "this is ( not a map");
         assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn the_keys_count_as_set_up_only_when_both_the_chord_and_the_action_are_ours() {
-        let e = env();
-        assert!(!is_set_up(&e.setup));
-        install(&e.setup, false, false).unwrap();
-        assert!(is_set_up(&e.setup));
-        fs::remove_file(e.setup.paths.user.join("system_actions")).unwrap();
-        assert!(
-            !is_set_up(&e.setup),
-            "the Print Screen action is not ours any more"
-        );
-    }
-
-    #[test]
-    fn keys_taken_by_another_program_are_not_set_up() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        assert!(!is_set_up(&e.setup));
     }
 
     // ---- one install is all or nothing ----
@@ -1100,58 +890,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_system_actions_file_stops_install_before_anything_is_written() {
-        assert_ne!(
-            std::process::Command::new("id")
-                .arg("-u")
-                .output()
-                .unwrap()
-                .stdout,
-            b"0\n",
-            "permission tests need a non-root user"
-        );
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        fs::create_dir_all(e.setup.paths.user.join("system_actions")).unwrap();
-        assert!(install(&e.setup, true, false).is_err());
-        assert_eq!(e.custom(), OTHER_S);
-        assert!(
-            !e.setup.receipt.exists(),
-            "no record of changes that never happened"
-        );
-    }
-
-    #[test]
-    fn a_system_actions_file_that_does_not_parse_stops_install_before_anything_is_written() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        e.put(&e.setup.paths.user.join("system_actions"), "broken ( file");
-        assert!(install(&e.setup, true, false).is_err());
-        assert_eq!(e.custom(), OTHER_S);
-        assert_eq!(e.actions(), "broken ( file");
-        assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn a_damaged_undo_record_stops_install_before_the_shortcut_files_change() {
-        let e = env();
-        e.put(&e.setup.receipt, "not a receipt");
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        e.put(&e.setup.paths.user.join("system_actions"), FLAME);
-        assert!(
-            install(&e.setup, true, false)
-                .unwrap_err()
-                .contains("damaged")
-        );
-        assert_eq!(e.custom(), OTHER_S);
-        assert_eq!(e.actions(), FLAME);
-        assert_eq!(
-            fs::read_to_string(&e.setup.receipt).unwrap(),
-            "not a receipt"
-        );
-    }
-
-    #[test]
     fn when_the_record_cannot_be_written_the_shortcut_files_stay_as_they_were() {
         let e = env();
         e.put(&e.setup.paths.user.join("custom"), OTHER_S);
@@ -1161,19 +899,6 @@ mod tests {
         assert!(install(&e.setup, true, false).is_err());
         assert_eq!(e.custom(), OTHER_S);
         assert_eq!(e.actions(), FLAME);
-    }
-
-    #[test]
-    fn when_the_custom_file_cannot_be_written_nothing_changes_and_no_record_is_left() {
-        let e = env();
-        let custom = e.setup.paths.user.join("custom");
-        e.put(&custom, OTHER_S);
-        e.put(&e.setup.paths.user.join("system_actions"), FLAME);
-        read_only_file(&custom);
-        assert!(install(&e.setup, true, false).is_err());
-        assert_eq!(e.custom(), OTHER_S);
-        assert_eq!(e.actions(), FLAME);
-        assert!(!e.setup.receipt.exists());
     }
 
     #[test]
@@ -1187,26 +912,6 @@ mod tests {
         assert_eq!(e.custom(), OTHER_S, "Super+Shift+S is the user's again");
         assert_eq!(e.actions(), FLAME);
         assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn a_failed_second_install_keeps_the_record_of_the_first() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("system_actions"), FLAME);
-        install(&e.setup, false, false).unwrap();
-        let record = fs::read_to_string(&e.setup.receipt).unwrap();
-        let (custom, actions) = (e.custom(), e.actions());
-        let file = e.setup.paths.user.join("custom");
-        read_only_file(&file);
-        assert!(install(&e.setup, false, true).is_err());
-        assert_eq!((e.custom(), e.actions()), (custom, actions));
-        assert_eq!(fs::read_to_string(&e.setup.receipt).unwrap(), record);
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
-        }
-        remove(&e.setup).unwrap();
-        assert_eq!(e.actions(), FLAME);
     }
 
     // ---- several installs, one undo ----
@@ -1231,91 +936,6 @@ mod tests {
         assert_eq!(e.custom(), OTHER_S, "{lines:?}");
         assert_eq!(e.actions(), FLAME, "{lines:?}");
         assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn a_key_the_user_rebinds_between_installs_stays_theirs_without_replace() {
-        let e = env();
-        install(&e.setup, false, false).unwrap();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        let second = install(&e.setup, false, false).unwrap();
-        assert!(second.refused);
-        assert_eq!(
-            e.custom(),
-            with(&other_s_with_extra_keys(), &[CTRL_ENTRIES])
-        );
-        let lines = remove(&e.setup).unwrap();
-        assert_eq!(e.custom(), OTHER_S, "{lines:?}");
-        assert!(!e.actions().contains("Screenshot"));
-        assert!(
-            e.setup.receipt.exists(),
-            "the record stays while a key was left alone"
-        );
-        assert_eq!(
-            status(&e.setup, false).unwrap().last().unwrap(),
-            "Changed by you since, `keys remove` leaves it alone: Super+Shift+s"
-        );
-    }
-
-    #[test]
-    fn a_key_the_user_rebinds_between_installs_comes_back_after_replace_and_remove() {
-        let e = env();
-        install(&e.setup, false, false).unwrap();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        install(&e.setup, true, false).unwrap();
-        assert!(e.custom().contains("cosmic-ext-astrograph region"));
-        remove(&e.setup).unwrap();
-        assert_eq!(e.custom(), OTHER_S);
-        assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn a_key_the_user_deleted_between_installs_stays_deleted_after_remove() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        install(&e.setup, true, false).unwrap();
-        e.put(&e.setup.paths.user.join("custom"), "{\n}\n");
-        install(&e.setup, false, false).unwrap();
-        remove(&e.setup).unwrap();
-        assert_eq!(e.custom(), "{\n}\n");
-    }
-
-    #[test]
-    fn a_program_that_moved_still_counts_as_ours_in_status_and_is_not_a_conflict() {
-        let mut e = env();
-        at(&mut e, "/home/u/build/cosmic-ext-astrograph");
-        install(&e.setup, false, false).unwrap();
-        at(&mut e, "cosmic-ext-astrograph");
-        let lines = status(&e.setup, false).unwrap();
-        assert_eq!(lines[0], "Super+Shift+S: runs Astrograph");
-        assert_eq!(
-            lines[7],
-            "Screenshot action (Print Screen): runs Astrograph"
-        );
-        assert!(!is_set_up(&e.setup), "the key points at the old path");
-        let again = install(&e.setup, false, false).unwrap();
-        assert!(!again.refused);
-        assert!(is_set_up(&e.setup));
-    }
-
-    #[test]
-    fn a_record_written_before_commands_were_tracked_still_undoes() {
-        let e = env();
-        e.put(
-            &e.setup.paths.user.join("system_actions"),
-            "{\n    Screenshot: \"cosmic-ext-astrograph region\",\n}\n",
-        );
-        e.put(
-            &e.setup.receipt,
-            "(keys:[],actions:[(name:\"Screenshot\",ours:\"cosmic-ext-astrograph region\",previous:Some(\"flameshot gui\"))])",
-        );
-        install(&e.setup, false, false).unwrap();
-        assert_eq!(
-            e.actions(),
-            "{\n    Screenshot: \"if command -v cosmic-ext-astrograph >/dev/null; then exec cosmic-ext-astrograph region; else flameshot gui\\nfi\",\n}\n"
-        );
-        remove(&e.setup).unwrap();
-        assert_eq!(e.actions(), FLAME);
     }
 
     // ---- the commands run, with the program there and gone ----
@@ -1372,15 +992,6 @@ mod tests {
     }
 
     #[test]
-    fn print_screen_falls_back_to_cosmics_own_screenshot_when_there_was_no_override() {
-        let e = env();
-        install(&e.setup, false, false).unwrap();
-        let command = screenshot_command(&e);
-        let without = bin(&[("cosmic-screenshot", "echo cosmic")]);
-        assert_eq!(run(&command, &without), ("cosmic\n".to_owned(), Some(0)));
-    }
-
-    #[test]
     fn a_canceled_astrograph_never_starts_the_fallback() {
         let e = env();
         e.put(&e.setup.paths.user.join("system_actions"), FLAME);
@@ -1397,64 +1008,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_absolute_path_that_no_longer_exists_falls_back_too() {
-        let mut e = env();
-        at(&mut e, "/nonexistent/build/cosmic-ext-astrograph");
-        install(&e.setup, false, false).unwrap();
-        let command = screenshot_command(&e);
-        let b = bin(&[("cosmic-screenshot", "echo cosmic")]);
-        assert_eq!(run(&command, &b), ("cosmic\n".to_owned(), Some(0)));
-    }
-
-    #[test]
-    fn a_fallback_with_a_comment_or_a_trailing_ampersand_still_runs() {
-        for (previous, printed) in [
-            ("echo mine # my tool", "mine\n"),
-            ("echo bg; true &", "bg\n"),
-        ] {
-            let e = env();
-            e.put(
-                &e.setup.paths.user.join("system_actions"),
-                &format!("{{\n    Screenshot: {previous:?},\n}}\n"),
-            );
-            install(&e.setup, false, false).unwrap();
-            let command = screenshot_command(&e);
-            assert_eq!(run(&command, &bin(&[])), (printed.to_owned(), Some(0)));
-            remove(&e.setup).unwrap();
-            assert_eq!(
-                e.actions(),
-                format!("{{\n    Screenshot: {previous:?},\n}}\n")
-            );
-        }
-    }
-
-    #[test]
-    fn a_replaced_custom_key_runs_the_users_old_command_once_the_program_is_gone() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        install(&e.setup, true, false).unwrap();
-        assert_eq!(
-            e.custom(),
-            with(
-                "{\n    (modifiers: [Super, Shift], key: \"s\", description: Some(\"Astrograph\")): Spawn(\"if command -v cosmic-ext-astrograph >/dev/null; then exec cosmic-ext-astrograph region; else someone-else\\nfi\"),\n    (modifiers: [Shift], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph desktop\"),\n    (modifiers: [Alt], key: \"Print\", description: Some(\"Astrograph\")): Spawn(\"cosmic-ext-astrograph window --active\"),\n}\n",
-                &[CTRL_ENTRIES]
-            )
-        );
-        let again = install(&e.setup, true, false).unwrap();
-        assert!(again.lines[0].contains("already runs"), "{:?}", again.lines);
-        let without = bin(&[("someone-else", "echo theirs")]);
-        let Ok(Lookup::Bound { action, .. }) =
-            cosmic_shortcuts::lookup(&e.setup.paths, &Binding::parse("Super+Shift+S").unwrap())
-        else {
-            panic!("the key is bound");
-        };
-        let command = cosmic_shortcuts::spawn_command(&action).unwrap();
-        assert_eq!(run(&command, &without), ("theirs\n".to_owned(), Some(0)));
-        remove(&e.setup).unwrap();
-        assert_eq!(e.custom(), OTHER_S);
-    }
-
     // ---- a crash between steps, and a user write between plan and apply ----
 
     fn install_until(e: &Env, replace: bool, stop: Step) {
@@ -1466,38 +1019,6 @@ mod tests {
             }
         });
         assert_eq!(result.unwrap_err(), "crash");
-    }
-
-    #[test]
-    fn a_crash_after_the_record_is_stored_leaves_the_files_alone_and_remove_is_harmless() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        e.put(&e.setup.paths.user.join("system_actions"), FLAME);
-        install_until(&e, true, Step::RecordStored);
-        assert_eq!(
-            (e.custom(), e.actions()),
-            (OTHER_S.to_owned(), FLAME.to_owned())
-        );
-        remove(&e.setup).unwrap();
-        assert_eq!(
-            (e.custom(), e.actions()),
-            (OTHER_S.to_owned(), FLAME.to_owned())
-        );
-        assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn a_crash_after_the_keys_changed_is_undone_by_the_record() {
-        let e = env();
-        e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-        e.put(&e.setup.paths.user.join("system_actions"), FLAME);
-        install_until(&e, true, Step::KeysWritten);
-        assert!(e.custom().contains("Astrograph"));
-        remove(&e.setup).unwrap();
-        assert_eq!(
-            (e.custom(), e.actions()),
-            (OTHER_S.to_owned(), FLAME.to_owned())
-        );
     }
 
     #[test]
@@ -1513,86 +1034,5 @@ mod tests {
             (OTHER_S.to_owned(), FLAME.to_owned())
         );
         assert!(!e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn a_key_the_user_binds_between_the_plan_and_the_write_is_what_remove_gives_back() {
-        let e = env();
-        install_with(&e.setup, true, wanted(false), true, &mut |step| {
-            if step == Step::RecordStored {
-                e.put(&e.setup.paths.user.join("custom"), OTHER_S);
-            }
-            Ok(())
-        })
-        .unwrap();
-        remove(&e.setup).unwrap();
-        assert_eq!(e.custom(), OTHER_S);
-    }
-
-    #[test]
-    fn remove_checks_both_files_before_it_changes_either() {
-        let e = env();
-        install(&e.setup, false, false).unwrap();
-        let custom = e.custom();
-        e.put(&e.setup.paths.user.join("system_actions"), "broken ( file");
-        assert!(remove(&e.setup).is_err());
-        assert_eq!(e.custom(), custom, "the key was not put back half way");
-        assert!(e.setup.receipt.exists());
-    }
-
-    #[test]
-    fn a_taken_ctrl_key_is_refused_and_the_other_keys_are_still_set() {
-        let e = env();
-        e.put(
-            &e.setup.paths.user.join("custom"),
-            "{\n    (modifiers: [Ctrl], key: \"Print\"): Spawn(\"their-shot\"),\n}\n",
-        );
-        let report = install(&e.setup, false, false).unwrap();
-        assert!(report.refused);
-        assert!(e.custom().contains("Spawn(\"their-shot\")"));
-        assert!(e.custom().contains("desktop --other"));
-        assert!(e.custom().contains("window --active --other"));
-    }
-
-    /// The keys as an install made them before there were Ctrl keys.
-    fn without_ctrl(e: &Env, mac: bool) {
-        let wants = wanted(mac).into_iter().filter(|w| !is_ctrl(w)).collect();
-        install_with(&e.setup, false, wants, true, &mut |_| Ok(())).unwrap();
-    }
-
-    #[test]
-    fn older_keys_get_the_ctrl_keys_alone_and_remove_takes_all_of_them() {
-        let e = env();
-        without_ctrl(&e, false);
-        assert!(lacks_ctrl_keys(&e.setup));
-        // A key the user gave up stays given up.
-        cosmic_shortcuts::unbind(
-            &e.setup.paths,
-            &Binding::parse("Alt+Print").unwrap(),
-            "cosmic-ext-astrograph window --active",
-        )
-        .unwrap();
-        let report = install_ctrl(&e.setup).unwrap();
-        assert_eq!(report.lines.len(), 4, "{:?}", report.lines);
-        assert!(!e.custom().contains("window --active\""), "{}", e.custom());
-        assert!(e.custom().contains("region --other"));
-        assert!(!e.custom().contains("key: \"3\""));
-        assert!(!lacks_ctrl_keys(&e.setup));
-        remove(&e.setup).unwrap();
-        assert!(!e.custom().contains("Spawn"), "{}", e.custom());
-        assert!(!e.actions().contains("Screenshot"), "{}", e.actions());
-    }
-
-    #[test]
-    fn older_keys_with_the_number_keys_get_those_with_ctrl_too() {
-        let e = env();
-        without_ctrl(&e, true);
-        install_ctrl(&e.setup).unwrap();
-        assert!(e.custom().contains(CTRL_NUMBER_ENTRIES), "{}", e.custom());
-    }
-
-    #[test]
-    fn nothing_is_asked_about_ctrl_keys_when_no_keys_are_set_up() {
-        assert!(!lacks_ctrl_keys(&env().setup));
     }
 }

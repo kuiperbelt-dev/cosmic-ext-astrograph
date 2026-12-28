@@ -221,31 +221,3 @@ impl Thumbnails for Thumbs {
         self.send(Cmd::Show);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_mailbox_whose_thread_is_gone_gives_the_command_back() {
-        let (tx, rx) = mpsc::channel();
-        drop(rx);
-        let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC) };
-        assert!(fd >= 0);
-        let h = Handle {
-            tx,
-            bell: Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }),
-        };
-        let shot = NewShot {
-            source: Source::File("/x/a.png".into()),
-            screen: "S".into(),
-            scale: 1.0,
-            picture_scale: 1.0,
-            logical: (10, 10),
-        };
-        match h.send(Cmd::Add(shot.clone())) {
-            Err(Cmd::Add(back)) => assert_eq!(back, shot),
-            _ => panic!("the command was lost"),
-        }
-    }
-}

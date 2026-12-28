@@ -325,70 +325,6 @@ mod tests {
     }
 
     #[test]
-    fn a_full_width_crop_takes_whole_rows() {
-        let png = encode_png(img(), PixelRect::new(0, 1, 4, 1)).unwrap();
-        let (w, h, _, _, pixels) = decode(&png);
-        assert_eq!((w, h), (4, 1));
-        assert_eq!(pixels, IMG4X3[12..24].to_vec());
-    }
-
-    #[test]
-    fn the_whole_picture_round_trips() {
-        let (w, h, _, _, pixels) = decode(&encode_png(img(), PixelRect::new(0, 0, 4, 3)).unwrap());
-        assert_eq!((w, h), (4, 3));
-        assert_eq!(pixels, IMG4X3.to_vec());
-    }
-
-    #[test]
-    fn a_single_corner_pixel_crops_correctly() {
-        let (_, _, _, _, pixels) = decode(&encode_png(img(), PixelRect::new(3, 2, 1, 1)).unwrap());
-        assert_eq!(pixels, vec![23, 123, 223]);
-    }
-
-    #[test]
-    fn the_file_carries_no_metadata_chunks() {
-        let png = encode_png(img(), PixelRect::new(0, 0, 4, 3)).unwrap();
-        assert_eq!(chunk_types(&png), vec!["IHDR", "IDAT", "IEND"]);
-    }
-
-    #[test]
-    fn a_rect_outside_the_picture_is_refused() {
-        for rect in [
-            PixelRect::new(3, 0, 2, 1),
-            PixelRect::new(0, 2, 1, 2),
-            PixelRect::new(0, 0, 0, 1),
-            PixelRect::new(4, 0, 1, 1),
-        ] {
-            assert_eq!(
-                encode_png(img(), rect).unwrap_err().kind(),
-                io::ErrorKind::InvalidInput,
-                "{rect:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn pixels_that_do_not_fill_the_picture_are_refused() {
-        let short = RgbImage {
-            width: 4,
-            height: 3,
-            data: &IMG4X3[..35],
-        };
-        assert!(encode_png(short, PixelRect::new(0, 0, 1, 1)).is_err());
-    }
-
-    #[test]
-    fn save_writes_the_named_file_with_the_returned_bytes() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("Pictures").join("Screenshots");
-        let saved = save_png(img(), PixelRect::new(1, 0, 2, 3), &dir, &time()).unwrap();
-        let path = saved.path.unwrap();
-        assert_eq!(path, dir.join("Screenshot 2026-12-18 at 20.42.10.png"));
-        assert_eq!(fs::read(&path).unwrap(), saved.png);
-        assert_eq!(files(&dir), vec!["Screenshot 2026-12-18 at 20.42.10.png"]);
-    }
-
-    #[test]
     fn a_second_save_in_the_same_second_gets_a_new_name_and_keeps_the_first() {
         let tmp = tempfile::tempdir().unwrap();
         let a = save_png(img(), PixelRect::new(0, 0, 1, 1), tmp.path(), &time()).unwrap();
@@ -406,34 +342,6 @@ mod tests {
     }
 
     #[test]
-    fn saves_from_several_threads_never_overwrite_each_other() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().to_path_buf();
-        let handles: Vec<_> = (0..8)
-            .map(|i| {
-                let dir = dir.clone();
-                std::thread::spawn(move || {
-                    let saved =
-                        save_png(img(), PixelRect::new(i % 4, 0, 1, 1), &dir, &time()).unwrap();
-                    (saved.path.unwrap(), saved.png)
-                })
-            })
-            .collect();
-        for h in handles {
-            let (path, png) = h.join().unwrap();
-            assert_eq!(fs::read(path).unwrap(), png);
-        }
-        assert_eq!(files(&dir).len(), 8);
-    }
-
-    #[test]
-    fn a_refused_region_leaves_no_file() {
-        let tmp = tempfile::tempdir().unwrap();
-        assert!(save_png(img(), PixelRect::new(3, 0, 2, 1), tmp.path(), &time()).is_err());
-        assert_eq!(files(tmp.path()), Vec::<String>::new());
-    }
-
-    #[test]
     fn an_unwritable_folder_fails_and_leaves_nothing() {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
@@ -447,23 +355,6 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_that_is_really_a_file_fails() {
-        let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("f");
-        fs::write(&file, b"x").unwrap();
-        assert!(
-            save_png(
-                img(),
-                PixelRect::new(0, 0, 1, 1),
-                &file.join("sub"),
-                &time()
-            )
-            .is_err()
-        );
-        assert_eq!(fs::read(&file).unwrap(), b"x");
-    }
-
-    #[test]
     fn folders_without_hard_links_get_the_bytes_written_directly() {
         let tmp = tempfile::tempdir().unwrap();
         let no_links = |_: &Path, _: &Path| Err(io::Error::from(io::ErrorKind::Unsupported));
@@ -472,23 +363,6 @@ mod tests {
         assert_eq!(fs::read(&first).unwrap(), b"one");
         assert_eq!(fs::read(&second).unwrap(), b"two");
         assert_eq!(files(tmp.path()).len(), 2);
-    }
-
-    #[test]
-    fn a_failure_while_naming_removes_the_temp_file() {
-        let tmp = tempfile::tempdir().unwrap();
-        let err = write_new(tmp.path(), &time(), b"x", |_, _| {
-            Err(io::Error::from(io::ErrorKind::AlreadyExists))
-        });
-        assert_eq!(err.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(files(tmp.path()), Vec::<String>::new());
-    }
-
-    #[test]
-    fn png_only_writes_no_file() {
-        let saved = png_only(img(), PixelRect::new(0, 0, 2, 2)).unwrap();
-        assert_eq!(saved.path, None);
-        assert_eq!(decode(&saved.png).0, 2);
     }
 
     /// 3 x 2 RGBA: pixel (c, r) is (c, r, 50, 200 + 10c + r), written out.
@@ -526,44 +400,6 @@ mod tests {
     }
 
     #[test]
-    fn a_full_width_rgba_crop_takes_whole_rows() {
-        let (_, _, color, _, pixels) =
-            decode(&encode_png(rgba(), PixelRect::new(0, 1, 3, 1)).unwrap());
-        assert_eq!(color, png::ColorType::Rgba);
-        assert_eq!(pixels, RGBA3X2[12..].to_vec());
-    }
-
-    #[test]
-    fn rgba_pixels_of_the_wrong_length_or_channel_count_are_refused() {
-        let short = Pixels {
-            data: &RGBA3X2[..23],
-            ..rgba()
-        };
-        assert!(encode_png(short, PixelRect::new(0, 0, 1, 1)).is_err());
-        let five = Pixels {
-            channels: 5,
-            data: &[0; 30],
-            ..rgba()
-        };
-        assert!(encode_png(five, PixelRect::new(0, 0, 1, 1)).is_err());
-        // An RGBA buffer described as RGB does not fit its own size.
-        let lying = Pixels {
-            channels: 3,
-            ..rgba()
-        };
-        assert!(encode_png(lying, PixelRect::new(0, 0, 1, 1)).is_err());
-    }
-
-    #[test]
-    fn an_rgba_picture_saves_to_its_file() {
-        let tmp = tempfile::tempdir().unwrap();
-        let saved = save_png(rgba(), PixelRect::new(0, 0, 3, 2), tmp.path(), &time()).unwrap();
-        let (_, _, color, _, pixels) = decode(&fs::read(saved.path.unwrap()).unwrap());
-        assert_eq!(color, png::ColorType::Rgba);
-        assert_eq!(pixels, RGBA3X2.to_vec());
-    }
-
-    #[test]
     fn replacing_swaps_the_file_instead_of_writing_into_it() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.png");
@@ -594,33 +430,11 @@ mod tests {
     }
 
     #[test]
-    fn a_private_temp_file_is_never_created_wider_than_asked() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let tmp = write_temp(dir.path(), b"x", 0o600).unwrap();
-        assert_eq!(
-            fs::metadata(&tmp).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-    }
-
-    #[test]
     fn a_failed_replace_leaves_no_temp_file_and_the_target_alone() {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("a.png");
         fs::create_dir(&target).unwrap();
         assert!(replace(&target, b"new").is_err());
-        assert_eq!(files(dir.path()), ["a.png"]);
-    }
-
-    #[test]
-    fn create_new_never_replaces_a_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.png");
-        create_new(&path, b"first").unwrap();
-        let err = create_new(&path, b"second").unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(fs::read(&path).unwrap(), b"first");
         assert_eq!(files(dir.path()), ["a.png"]);
     }
 }

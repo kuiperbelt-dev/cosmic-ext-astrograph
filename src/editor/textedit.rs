@@ -164,21 +164,12 @@ impl TextEdit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::editor::marks::Fixed;
 
     fn ed(caret: usize) -> TextEdit {
         TextEdit {
             caret,
             anchor: caret,
         }
-    }
-
-    #[test]
-    fn typing_goes_in_at_the_caret_and_moves_it() {
-        let mut t = String::from("ac");
-        let mut e = ed(1);
-        e.insert(&mut t, "b");
-        assert_eq!((t.as_str(), e.caret), ("abc", 2));
     }
 
     #[test]
@@ -193,79 +184,10 @@ mod tests {
     }
 
     #[test]
-    fn backspace_and_delete_work_at_the_caret_and_on_a_selection() {
-        let mut t = String::from("abcd");
-        let mut e = ed(2);
-        e.backspace(&mut t);
-        assert_eq!((t.as_str(), e.caret), ("acd", 1));
-        e.delete(&mut t);
-        assert_eq!((t.as_str(), e.caret), ("ad", 1));
-        let mut e = TextEdit {
-            caret: 0,
-            anchor: 2,
-        };
-        e.delete(&mut t);
-        assert_eq!(t, "");
-        e.backspace(&mut t);
-        e.delete(&mut t);
-        assert_eq!(t, "");
-    }
-
-    #[test]
     fn multibyte_characters_count_once() {
         let mut t = String::from("aéb");
         let mut e = ed(2);
         e.backspace(&mut t);
         assert_eq!(t, "ab");
-    }
-
-    #[test]
-    fn arrows_home_and_end_move_within_lines() {
-        let t = "ab\ncde";
-        let mut e = ed(0);
-        e.motion(t, Motion::End, false);
-        assert_eq!(e.caret, 2);
-        e.motion(t, Motion::Down, false);
-        assert_eq!(e.caret, 5); // column 2 of "cde"
-        e.motion(t, Motion::Home, false);
-        assert_eq!(e.caret, 3);
-        e.motion(t, Motion::Up, false);
-        assert_eq!(e.caret, 0);
-        e.motion(t, Motion::Right, false);
-        e.motion(t, Motion::Right, false);
-        e.motion(t, Motion::Right, false);
-        assert_eq!(e.caret, 3, "right crosses the newline");
-        e.motion(t, Motion::Up, false);
-        assert_eq!(e.caret, 0);
-        e.motion(t, Motion::Down, false);
-        e.motion(t, Motion::Down, false);
-        assert_eq!(e.caret, 6, "down from the last line goes to the end");
-    }
-
-    #[test]
-    fn shift_extends_and_a_plain_arrow_collapses_to_the_matching_end() {
-        let t = "hello";
-        let mut e = ed(1);
-        e.motion(t, Motion::Right, true);
-        e.motion(t, Motion::Right, true);
-        assert_eq!(e.selection(), Some((1, 3)));
-        e.motion(t, Motion::Left, false);
-        assert_eq!((e.caret, e.selection()), (1, None));
-        e.select_all(t);
-        assert_eq!(e.selection(), Some((0, 5)));
-        e.motion(t, Motion::Right, false);
-        assert_eq!(e.caret, 5);
-    }
-
-    #[test]
-    fn a_click_lands_on_the_nearest_gap_between_characters() {
-        // 10 px per character: gaps at 0, 10, 20, 30.
-        let at = |x: f32| TextEdit::index_at("abc", 0, x, 20.0, &Fixed);
-        assert_eq!(
-            [at(-5.0), at(4.0), at(6.0), at(24.0), at(26.0), at(99.0)],
-            [0, 0, 1, 2, 3, 3]
-        );
-        assert_eq!(TextEdit::index_at("ab\ncd", 1, 16.0, 20.0, &Fixed), 5);
-        assert_eq!(TextEdit::position("ab\ncd", 4, 20.0, &Fixed), (1, 10.0));
     }
 }

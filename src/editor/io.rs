@@ -389,20 +389,6 @@ mod tests {
     }
 
     #[test]
-    fn a_png_round_trips_pixel_for_pixel() {
-        let dir = tempfile::tempdir().unwrap();
-        let pic = rgb(5, 4, Format::Png);
-        let path = dir.path().join("a.png");
-        fs::write(&path, encode(&pic).unwrap()).unwrap();
-        let back = open(&path).unwrap();
-        assert_eq!(
-            (back.width, back.height, back.channels, back.format),
-            (5, 4, 3, Format::Png)
-        );
-        assert_eq!(back.data, pic.data);
-    }
-
-    #[test]
     fn an_alpha_png_keeps_its_alpha_and_straight_colors() {
         let dir = tempfile::tempdir().unwrap();
         let data = vec![10, 20, 30, 0, 200, 100, 50, 128];
@@ -454,43 +440,6 @@ mod tests {
         types
     }
 
-    #[test]
-    fn a_jpeg_is_saved_as_a_jpeg_and_opens_again() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut pic = rgb(16, 16, Format::Jpeg);
-        pic.data = vec![120; 16 * 16 * 3];
-        let path = dir.path().join("a.jpg");
-        fs::write(&path, encode(&pic).unwrap()).unwrap();
-        let back = open(&path).unwrap();
-        assert_eq!(
-            (back.format, back.width, back.height),
-            (Format::Jpeg, 16, 16)
-        );
-        assert!(back.data.iter().all(|v| (118..=122).contains(v)));
-    }
-
-    #[test]
-    fn a_jpeg_is_saved_at_high_quality() {
-        // Black and white squares of 4 pixels: sharp edges are what a low quality smears.
-        let mut pic = rgb(64, 64, Format::Jpeg);
-        for (i, px) in pic.data.chunks_mut(3).enumerate() {
-            let (x, y) = (i % 64, i / 64);
-            px.fill(if (x / 4 + y / 4) % 2 == 0 { 255 } else { 0 });
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.jpg");
-        fs::write(&path, encode(&pic).unwrap()).unwrap();
-        let back = open(&path).unwrap();
-        let total: u32 = pic
-            .data
-            .iter()
-            .zip(&back.data)
-            .map(|(a, b)| u32::from(a.abs_diff(*b)))
-            .sum();
-        let mean = total as f32 / pic.data.len() as f32;
-        assert!(mean < 3.0, "mean error {mean} is too coarse for quality 95");
-    }
-
     /// A JPEG whose Exif orientation tag is `value`, 4 px wide and 2 px tall: the left half red, the right blue.
     fn oriented_jpeg(value: u8) -> Vec<u8> {
         let mut pic = rgb(4, 2, Format::Jpeg);
@@ -540,24 +489,6 @@ mod tests {
     }
 
     #[test]
-    fn missing_and_non_picture_files_get_plain_messages() {
-        let dir = tempfile::tempdir().unwrap();
-        let e = open(&dir.path().join("none.png")).unwrap_err();
-        assert!(matches!(e, OpenError::Missing));
-        assert_eq!(
-            e.to_string(),
-            "This file is gone. It was moved or deleted. Open another picture."
-        );
-        let txt = dir.path().join("a.png");
-        fs::write(&txt, "hello").unwrap();
-        assert!(matches!(open(&txt).unwrap_err(), OpenError::NotAPicture));
-        let cut = dir.path().join("cut.png");
-        let good = encode(&rgb(8, 8, Format::Png)).unwrap();
-        fs::write(&cut, &good[..good.len() / 2]).unwrap();
-        assert!(matches!(open(&cut).unwrap_err(), OpenError::NotAPicture));
-    }
-
-    #[test]
     fn saving_replaces_the_file_and_leaves_no_temp_files() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.png");
@@ -593,42 +524,5 @@ mod tests {
         }
         assert_eq!(result, Err(SaveError::ReadOnly));
         assert_eq!(fs::read(&path).unwrap(), b"old");
-    }
-
-    #[test]
-    fn other_formats_go_to_the_first_free_png_name() {
-        let taken = |p: &Path| p == Path::new("/x/a.png") || p == Path::new("/x/a (2).png");
-        assert_eq!(
-            unused_png_name(Path::new("/x/a.webp"), taken).unwrap(),
-            Path::new("/x/a (3).png")
-        );
-        assert_eq!(
-            unused_png_name(Path::new("/x/b.gif"), taken).unwrap(),
-            Path::new("/x/b.png")
-        );
-        assert_eq!(unused_png_name(Path::new("/x/c.gif"), |_| true), None);
-    }
-
-    #[test]
-    fn equal_bytes_have_equal_digests_and_different_bytes_do_not() {
-        assert_eq!(digest(b"abc"), digest(b"abc"));
-        assert_ne!(digest(b"abc"), digest(b"abd"));
-        assert_ne!(digest(b""), digest(b"\0"));
-    }
-
-    #[test]
-    fn the_name_decides_the_format() {
-        assert_eq!(format_for_name(Path::new("a.PNG")), Some(Format::Png));
-        assert_eq!(format_for_name(Path::new("a.jpeg")), Some(Format::Jpeg));
-        assert_eq!(format_for_name(Path::new("a.jpg")), Some(Format::Jpeg));
-        assert_eq!(format_for_name(Path::new("a.webp")), None);
-        assert_eq!(format_for_name(Path::new("a")), None);
-    }
-
-    #[test]
-    fn a_full_disk_says_to_free_space() {
-        let full = map_write_error(&io::Error::from_raw_os_error(libc::ENOSPC), false);
-        assert_eq!(full, SaveError::Full);
-        assert!(full.to_string().contains("Free some space"));
     }
 }

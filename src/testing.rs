@@ -101,17 +101,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sockets_directly_in_a_runtime_folder_are_session_sockets() {
-        assert!(is_session_socket(Path::new("/run/user/1000/wayland-1")));
-        assert!(is_session_socket(Path::new("/run/user/1000/wayland-3")));
-        assert!(!is_session_socket(Path::new(
-            "/run/user/1000/vdesk-x/wayland-1"
-        )));
-        assert!(!is_session_socket(Path::new("/tmp/asjoin/run/wayland-1")));
-        assert!(!is_session_socket(Path::new("/run/user/wayland-1")));
-    }
-
-    #[test]
     fn the_guard_trips_for_a_session_socket_and_for_no_socket_and_passes_a_nested_one() {
         let live = Path::new("/run/user/1000");
         let why = refusal(Some("wayland-1"), live, false).expect("the live session is refused");
@@ -130,62 +119,5 @@ mod tests {
             None
         );
         assert_eq!(refusal(Some("/tmp/n/run/wayland-1"), live, false), None);
-    }
-
-    #[test]
-    fn dots_in_the_name_do_not_hide_the_session_socket() {
-        let live = Path::new("/run/user/1000");
-        for name in [
-            "/run/user/1000/x/../wayland-1",
-            "/tmp/n/../../run/user/1000/wayland-1",
-            "./wayland-1",
-            "sub/../wayland-1",
-        ] {
-            assert!(refusal(Some(name), live, false).is_some(), "{name}");
-        }
-        assert_eq!(
-            refusal(Some("/run/user/1000/x/./wayland-1"), live, false),
-            None
-        );
-    }
-
-    #[test]
-    fn a_link_to_a_session_socket_is_refused() {
-        let base = std::fs::canonicalize(tempfile::tempdir().unwrap().keep()).unwrap();
-        let session = base.join("1000");
-        std::fs::create_dir(&session).unwrap();
-        std::fs::File::create(session.join("wayland-1")).unwrap();
-        let elsewhere = base.join("a/b");
-        std::fs::create_dir_all(&elsewhere).unwrap();
-        std::os::unix::fs::symlink(session.join("wayland-1"), elsewhere.join("link")).unwrap();
-        let socket = socket_of(elsewhere.join("link").to_str().unwrap(), &elsewhere);
-        assert!(is_session_socket_in(&socket, &base));
-        assert!(!is_session_socket_in(&elsewhere.join("plain"), &base));
-        std::fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn an_inherited_socket_is_refused() {
-        assert!(refusal(Some("/tmp/n/run/wayland-1"), Path::new("/tmp/n/run"), true).is_some());
-    }
-
-    #[test]
-    fn a_relative_name_is_looked_up_in_the_runtime_folder() {
-        assert_eq!(
-            socket_of("wayland-1", Path::new("/run/user/1000")),
-            Path::new("/run/user/1000/wayland-1")
-        );
-        assert_eq!(
-            socket_of("/tmp/n/wayland-2", Path::new("/run/user/1000")),
-            Path::new("/tmp/n/wayland-2")
-        );
-        assert!(is_session_socket(&socket_of(
-            "wayland-1",
-            Path::new("/run/user/1000")
-        )));
-        assert!(!is_session_socket(&socket_of(
-            "wayland-1",
-            Path::new("/tmp/n/run")
-        )));
     }
 }

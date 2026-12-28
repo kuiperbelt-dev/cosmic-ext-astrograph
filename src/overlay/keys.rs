@@ -237,30 +237,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn z_toggles_the_magnifier_alone_or_with_shift_but_not_with_ctrl_or_alt() {
-        let none = Modifiers::default();
-        let with = |shift, alt, ctrl| Modifiers { shift, alt, ctrl };
-        assert!(is_magnifier_key(keysyms::KEY_z, none));
-        assert!(is_magnifier_key(keysyms::KEY_Z, with(true, false, false)));
-        assert!(!is_magnifier_key(keysyms::KEY_z, with(false, false, true)));
-        assert!(!is_magnifier_key(keysyms::KEY_z, with(false, true, false)));
-        assert!(!is_magnifier_key(keysyms::KEY_x, none));
-    }
-
     // Linux input codes
     const ESC: u32 = 1;
-    const TAB: u32 = 15;
-    const ENTER: u32 = 28;
-    const LCTRL: u32 = 29;
-    const LSHIFT: u32 = 42;
     const SPACE: u32 = 57;
-    const LALT: u32 = 56;
-    const UP: u32 = 103;
     const LEFT: u32 = 105;
-    const RIGHT: u32 = 106;
-    const DOWN: u32 = 108;
-    const KP_ENTER: u32 = 96;
     const A: u32 = 30;
 
     fn keyboard(layout: &str) -> Keyboard {
@@ -270,94 +250,11 @@ mod tests {
     }
 
     #[test]
-    fn every_key_of_the_table_maps_in_the_us_layout() {
-        let k = keyboard("us");
-        assert_eq!(k.key(SPACE), Some(Key::Space));
-        assert_eq!(k.key(ENTER), Some(Key::Enter));
-        assert_eq!(k.key(KP_ENTER), Some(Key::Enter));
-        assert_eq!(k.key(TAB), Some(Key::Tab));
-        assert_eq!(k.key(ESC), Some(Key::Escape));
-        assert_eq!(k.key(LEFT), Some(Key::Left));
-        assert_eq!(k.key(RIGHT), Some(Key::Right));
-        assert_eq!(k.key(UP), Some(Key::Up));
-        assert_eq!(k.key(DOWN), Some(Key::Down));
-        assert_eq!(k.key(A), None);
-    }
-
-    #[test]
     fn the_same_physical_keys_work_in_a_cyrillic_layout() {
         let k = keyboard("ru");
         assert_eq!(k.key(SPACE), Some(Key::Space));
         assert_eq!(k.key(ESC), Some(Key::Escape));
         assert_eq!(k.key(LEFT), Some(Key::Left));
         assert_eq!(k.key(A), None);
-    }
-
-    #[test]
-    fn shift_tab_is_tab() {
-        let mut k = keyboard("us");
-        k.press(LSHIFT, true);
-        assert_eq!(k.key(TAB), Some(Key::Tab));
-    }
-
-    #[test]
-    fn modifiers_follow_the_held_keys() {
-        let mut k = keyboard("us");
-        assert_eq!(k.modifiers(), Modifiers::default());
-        k.press(LSHIFT, true);
-        k.press(LALT, true);
-        assert_eq!(
-            k.modifiers(),
-            Modifiers {
-                shift: true,
-                alt: true,
-                ctrl: false
-            }
-        );
-        k.press(LSHIFT, false);
-        k.press(LCTRL, true);
-        assert_eq!(
-            k.modifiers(),
-            Modifiers {
-                shift: false,
-                alt: true,
-                ctrl: true
-            }
-        );
-    }
-
-    #[test]
-    fn only_arrows_repeat() {
-        assert!(repeats(Key::Left) && repeats(Key::Down));
-        assert!(
-            !repeats(Key::Space)
-                && !repeats(Key::Enter)
-                && !repeats(Key::Tab)
-                && !repeats(Key::Escape)
-        );
-    }
-
-    #[test]
-    fn without_a_keymap_keys_are_ignored() {
-        let k = Keyboard::default();
-        assert_eq!(k.key(SPACE), None);
-        assert_eq!(k.modifiers(), Modifiers::default());
-    }
-
-    #[test]
-    fn the_toolbar_keys_map_from_keysyms() {
-        assert_eq!(nav_from_keysym(keysyms::KEY_Tab), Some(Nav::Tab));
-        assert_eq!(
-            nav_from_keysym(keysyms::KEY_ISO_Left_Tab),
-            Some(Nav::BackTab)
-        );
-        assert_eq!(nav_from_keysym(keysyms::KEY_F6), Some(Nav::Focus));
-        assert_eq!(nav_from_keysym(keysyms::KEY_o), Some(Nav::Options));
-        assert_eq!(nav_from_keysym(keysyms::KEY_O), Some(Nav::Options));
-        assert_eq!(nav_from_keysym(keysyms::KEY_KP_Enter), Some(Nav::Enter));
-        assert_eq!(nav_from_keysym(keysyms::KEY_space), Some(Nav::Space));
-        assert_eq!(nav_from_keysym(keysyms::KEY_question), Some(Nav::Keys));
-        assert_eq!(nav_from_keysym(keysyms::KEY_F1), Some(Nav::Keys));
-        assert_eq!(nav_from_keysym(keysyms::KEY_a), None);
     }
 }

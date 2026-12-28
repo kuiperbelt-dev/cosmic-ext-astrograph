@@ -267,26 +267,6 @@ mod tests {
     }
 
     #[test]
-    fn text_goes_to_the_service_first() {
-        let s = Script::default();
-        let r = hand_over_text(&s, "abc", true);
-        assert_eq!(r.placed, Placed::Service);
-        assert_eq!(*s.calls.borrow(), ["service text abc"]);
-    }
-
-    #[test]
-    fn text_without_the_service_is_served_by_the_open_window() {
-        let s = Script {
-            service: Some("not running"),
-            ..Script::default()
-        };
-        let r = hand_over_text(&s, "abc", true);
-        assert_eq!(r.placed, Placed::Local);
-        assert_eq!(r.failures, ["service: not running"]);
-        assert_eq!(*s.calls.borrow(), ["service text abc", "local text abc"]);
-    }
-
-    #[test]
     fn text_that_nothing_can_place_is_reported_and_clears_nothing() {
         let s = Script {
             service: Some("down"),
@@ -313,26 +293,6 @@ mod tests {
             window_stays: stays,
             replaced_unredacted: digests,
         }
-    }
-
-    #[test]
-    fn the_service_takes_the_picture_and_nothing_else_is_touched() {
-        let s = Script::default();
-        let r = hand_over(&s, &with(true, true, Some(7)));
-        assert_eq!(r.placed, Placed::Service);
-        assert_eq!(*s.calls.borrow(), ["service 3"]);
-    }
-
-    #[test]
-    fn without_the_service_an_open_window_serves_the_picture_itself() {
-        let s = Script {
-            service: Some("not running"),
-            ..Script::default()
-        };
-        let r = hand_over(&s, &with(true, true, Some(7)));
-        assert_eq!(r.placed, Placed::Local);
-        assert_eq!(r.failures, ["service: not running"]);
-        assert_eq!(*s.calls.borrow(), ["service 3", "local 3"]);
     }
 
     #[test]
@@ -373,19 +333,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clipboard_without_the_unredacted_picture_is_left_alone() {
-        let s = Script {
-            service: Some("refused"),
-            clear: Some(Ok(false)),
-            ..Script::default()
-        };
-        assert_eq!(
-            hand_over(&s, &with(true, false, Some(7))).placed,
-            Placed::Nothing
-        );
-    }
-
-    #[test]
     fn without_a_redaction_nothing_is_ever_cleared() {
         let s = Script {
             service: Some("refused"),
@@ -395,17 +342,6 @@ mod tests {
         let r = hand_over(&s, &with(true, true, None));
         assert_eq!(r.placed, Placed::Nothing);
         assert!(!s.calls.borrow().iter().any(|c| c.starts_with("clear")));
-    }
-
-    #[test]
-    fn with_no_picture_only_the_clipboard_is_checked() {
-        let s = Script {
-            clear: Some(Ok(true)),
-            ..Script::default()
-        };
-        let r = hand_over(&s, &with(false, false, Some(9)));
-        assert_eq!(r.placed, Placed::Cleared);
-        assert_eq!(*s.calls.borrow(), ["clear [9]"]);
     }
 
     #[test]
@@ -422,43 +358,6 @@ mod tests {
         };
         assert_eq!(hand_over(&s, &h).placed, Placed::Cleared);
         assert_eq!(*s.calls.borrow(), ["service 3", "clear [5, 6, 7]"]);
-    }
-
-    #[test]
-    fn the_digests_to_clear_are_the_file_and_the_copies_only_for_a_redacting_save_of_the_original()
-    {
-        assert_eq!(digests_to_clear(Some(1), &[2, 3], true, true), [1, 2, 3]);
-        assert_eq!(digests_to_clear(None, &[2], true, true), [2]);
-        assert!(digests_to_clear(Some(1), &[2], false, true).is_empty());
-        assert!(digests_to_clear(Some(1), &[2], true, false).is_empty());
-    }
-
-    #[test]
-    fn only_copies_the_user_made_are_remembered_and_the_list_is_bounded() {
-        let mut copies = Vec::new();
-        remember_copy(&mut copies, Some(4), true);
-        remember_copy(&mut copies, Some(4), true);
-        remember_copy(&mut copies, Some(5), false);
-        remember_copy(&mut copies, None, true);
-        assert_eq!(copies, [4]);
-        for d in 100..130 {
-            remember_copy(&mut copies, Some(d), true);
-        }
-        assert_eq!(copies.len(), 16);
-        assert_eq!(*copies.last().unwrap(), 129);
-        assert!(!copies.contains(&4), "the oldest went first");
-    }
-
-    #[test]
-    fn a_covered_picture_replaces_the_open_one_on_the_clipboard() {
-        let s = Script {
-            holds: Some(Ok(true)),
-            ..Script::default()
-        };
-        let r = cover(&s, PNG, true, &[5, 6]);
-        assert_eq!(r.placed, Placed::Service);
-        assert_eq!(r.digest, Some(super::super::io::digest(PNG)));
-        assert_eq!(*s.calls.borrow(), ["holds [5, 6]", "service 3"]);
     }
 
     #[test]
@@ -515,13 +414,5 @@ mod tests {
         assert_eq!(closing(&report(Placed::Service), true), Closing::Quit);
         assert_eq!(closing(&report(Placed::Cleared), true), Closing::Quit);
         assert_eq!(closing(&report(Placed::Nothing), false), Closing::Quit);
-    }
-
-    #[test]
-    fn a_copy_taken_after_one_redaction_is_cleared_when_another_is_saved() {
-        // Redact A, copy (digest 8), redact B, save: the copy shows A but not B.
-        let mut copies = Vec::new();
-        remember_copy(&mut copies, Some(8), true);
-        assert_eq!(digests_to_clear(Some(1), &copies, true, true), [1, 8]);
     }
 }

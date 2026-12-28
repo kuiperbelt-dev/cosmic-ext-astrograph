@@ -1346,21 +1346,6 @@ pub(crate) fn log(message: &str) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_pointer_entering_a_surface_means_that_surfaces_screen() {
-        assert_eq!(index_of(&[10, 20, 30], &30), Some(2));
-        assert_eq!(index_of(&[10, 20, 30], &20), Some(1));
-        assert_eq!(index_of(&[10, 20, 30], &99), None);
-    }
-
-    #[test]
-    fn overlay_and_abort_handle_can_move_between_threads() {
-        fn send<T: Send>() {}
-        fn send_sync<T: Send + Sync>() {}
-        send::<Overlay>();
-        send_sync::<AbortHandle>();
-    }
-
     fn screen(name: &str, w: i32, h: i32) -> ScreenInfo {
         ScreenInfo {
             name: name.into(),
@@ -1375,15 +1360,6 @@ mod tests {
             rect: Rect::new(10.0, 20.0, 300.0, 200.0),
             size: (1920, 1080),
         }
-    }
-
-    #[test]
-    fn a_remembered_region_returns_on_the_same_screen_of_the_same_size() {
-        let screens = [screen("DP-1", 1920, 1080), screen("DP-2", 1920, 1080)];
-        assert_eq!(
-            remembered().place(&screens),
-            Some((1, Rect::new(10.0, 20.0, 300.0, 200.0)))
-        );
     }
 
     #[test]

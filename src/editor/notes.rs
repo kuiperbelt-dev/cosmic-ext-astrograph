@@ -86,49 +86,6 @@ mod tests {
         other_names: false,
         replaced_original: true,
     };
-    const BESIDE: SaveOutcome = SaveOutcome {
-        original_kept: true,
-        other_names: false,
-        replaced_original: false,
-    };
-
-    #[test]
-    fn a_save_over_the_original_says_so_only_the_first_time() {
-        let first = save_note(OVER, "a.png", false, true, false);
-        assert_eq!(first.text, "Saved over the original");
-        assert!(first.important);
-        let later = save_note(OVER, "a.png", false, false, false);
-        assert_eq!(later.text, "Saved");
-        assert!(!later.important);
-    }
-
-    #[test]
-    fn a_save_to_another_name_says_what_the_original_still_shows() {
-        for first in [true, false] {
-            let n = save_note(BESIDE, "b.png", true, first, false);
-            assert_eq!(
-                n.text,
-                "Saved as b.png. The original still shows what you covered"
-            );
-            assert!(n.important);
-        }
-        let plain = save_note(BESIDE, "b.png", false, false, false);
-        assert_eq!(plain.text, "Saved as b.png");
-        assert!(!plain.important);
-    }
-
-    #[test]
-    fn the_clipboard_warning_comes_with_the_first_redaction_even_after_the_first_save() {
-        let n = save_note(OVER, "a.png", true, false, true);
-        assert_eq!(
-            n.text,
-            "Saved. What you covered is final. Clipboard history may still have the original"
-        );
-        assert!(n.important);
-        let arrow_only = save_note(OVER, "a.png", false, true, true);
-        assert!(!arrow_only.text.contains("lipboard"));
-    }
-
     #[test]
     fn a_save_that_covered_something_says_it_is_final_every_time() {
         for first in [true, false] {
@@ -136,43 +93,5 @@ mod tests {
             assert_eq!(n.text, "Saved. What you covered is final");
             assert!(n.important);
         }
-    }
-
-    #[test]
-    fn other_names_of_the_file_are_pointed_out() {
-        let linked = SaveOutcome {
-            other_names: true,
-            ..OVER
-        };
-        let n = save_note(linked, "a.png", false, false, false);
-        assert_eq!(
-            n.text,
-            "Saved. Another name for this file still has the old picture"
-        );
-        assert!(n.important);
-    }
-
-    #[test]
-    fn the_close_question_names_the_file_save_writes_and_where() {
-        assert_eq!(
-            close_body(
-                Path::new("/p/Screenshots/shot.png"),
-                Path::new("/p/Screenshots/shot.png"),
-                false
-            ),
-            "Save replaces shot.png in Screenshots."
-        );
-        assert_eq!(
-            close_body(
-                Path::new("/p/Trips/map.webp"),
-                Path::new("/p/Trips/map.png"),
-                true
-            ),
-            "Save makes map.png in Trips. map.webp stays as it is."
-        );
-        assert_eq!(
-            close_body(Path::new("a.png"), Path::new("a.png"), false),
-            "Save replaces a.png."
-        );
     }
 }

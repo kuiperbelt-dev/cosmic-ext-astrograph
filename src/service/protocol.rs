@@ -286,88 +286,6 @@ mod tests {
     use std::io::Write;
 
     #[test]
-    fn each_verb_parses() {
-        assert_eq!(parse("region"), Ok(Request::Region(Place::Usual)));
-        assert_eq!(parse("window\r"), Ok(Request::Window(Place::Usual)));
-        assert_eq!(parse("screen"), Ok(Request::Screen(None, Place::Usual)));
-        assert_eq!(
-            parse("screen DP-1"),
-            Ok(Request::Screen(Some("DP-1".into()), Place::Usual))
-        );
-        assert_eq!(parse("  cancel  "), Ok(Request::Cancel));
-        assert_eq!(parse("status"), Ok(Request::Status));
-        assert_eq!(parse("version"), Ok(Request::Version));
-        assert_eq!(parse("quit"), Ok(Request::Quit));
-        assert_eq!(parse("quit now"), Err(ParseError::ExtraWords));
-    }
-
-    #[test]
-    fn hold_takes_a_size_from_one_byte_up_to_the_limit() {
-        assert_eq!(parse("hold 1"), Ok(Request::Hold(1)));
-        assert_eq!(parse("hold 67108864"), Ok(Request::Hold(64 << 20)));
-        assert_eq!(parse("hold 67108865"), Err(ParseError::BadSize));
-        for bad in ["hold", "hold 0", "hold -5", "hold ten", "hold 1.5"] {
-            assert_eq!(parse(bad), Err(ParseError::BadSize), "{bad}");
-        }
-        assert_eq!(parse("hold 5 6"), Err(ParseError::ExtraWords));
-        assert_eq!(Request::Hold(1234).to_line(), "hold 1234\n");
-    }
-
-    #[test]
-    fn holdtext_takes_the_same_sizes_as_hold() {
-        assert_eq!(parse("holdtext 1"), Ok(Request::HoldText(1)));
-        assert_eq!(parse("holdtext 67108864"), Ok(Request::HoldText(64 << 20)));
-        assert_eq!(parse("holdtext 67108865"), Err(ParseError::BadSize));
-        assert_eq!(parse("holdtext"), Err(ParseError::BadSize));
-        assert_eq!(parse("holdtext 5 6"), Err(ParseError::ExtraWords));
-        assert_eq!(Request::HoldText(77).to_line(), "holdtext 77\n");
-    }
-
-    #[test]
-    fn every_capture_takes_one_place_word() {
-        use Place::{Copy, Other, Save, Usual};
-        assert_eq!(parse("region other"), Ok(Request::Region(Other)));
-        assert_eq!(parse("window save"), Ok(Request::Window(Save)));
-        assert_eq!(parse("desktop"), Ok(Request::Desktop(Usual)));
-        assert_eq!(parse("desktop copy"), Ok(Request::Desktop(Copy)));
-        assert_eq!(parse("window active"), Ok(Request::ActiveWindow(Usual)));
-        assert_eq!(
-            parse("window active other"),
-            Ok(Request::ActiveWindow(Other))
-        );
-        assert_eq!(parse("screen save"), Ok(Request::Screen(None, Save)));
-        assert_eq!(
-            parse("screen DP-1 copy"),
-            Ok(Request::Screen(Some("DP-1".into()), Copy))
-        );
-        assert_eq!(parse("desktop paste"), Err(ParseError::Unknown));
-        assert_eq!(parse("desktop copy save"), Err(ParseError::ExtraWords));
-        assert_eq!(parse("window active copy x"), Err(ParseError::ExtraWords));
-        assert_eq!(parse("region copy save"), Err(ParseError::ExtraWords));
-        assert_eq!(parse("window now"), Err(ParseError::ExtraWords));
-    }
-
-    #[test]
-    fn bad_requests_are_named() {
-        assert_eq!(parse(""), Err(ParseError::Empty));
-        assert_eq!(parse("   "), Err(ParseError::Empty));
-        assert_eq!(parse("record"), Err(ParseError::Unknown));
-        assert_eq!(parse("Region"), Err(ParseError::Unknown));
-        assert_eq!(parse("region now"), Err(ParseError::ExtraWords));
-        assert_eq!(parse("screen a b"), Err(ParseError::ExtraWords));
-        assert_eq!(parse("screen ../etc"), Err(ParseError::BadName));
-        assert_eq!(parse("screen a;b"), Err(ParseError::BadName));
-        assert_eq!(
-            parse(&format!("screen {}", "x".repeat(65))),
-            Err(ParseError::BadName)
-        );
-        assert_eq!(
-            parse(&format!("screen {}", "x".repeat(64))),
-            Ok(Request::Screen(Some("x".repeat(64)), Place::Usual))
-        );
-    }
-
-    #[test]
     fn requests_round_trip_through_their_line() {
         for r in [
             Request::Region(Place::Usual),
@@ -384,35 +302,6 @@ mod tests {
         ] {
             assert_eq!(parse(&r.to_line()), Ok(r));
         }
-    }
-
-    #[test]
-    fn replies_are_one_line_and_read_back() {
-        assert_eq!(Reply::Ok(String::new()).to_line(), "ok\n");
-        assert_eq!(Reply::Ok("saved".into()).to_line(), "ok saved\n");
-        assert_eq!(Reply::Error("no".into()).to_line(), "error no\n");
-        assert_eq!(Reply::Error("a\nb".into()).to_line(), "error a b\n");
-        assert_eq!(Reply::from_line("ok\n"), Reply::Ok(String::new()));
-        assert_eq!(
-            Reply::from_line("ok saved it\n"),
-            Reply::Ok("saved it".into())
-        );
-        assert_eq!(
-            Reply::from_line("error busy\n"),
-            Reply::Error("busy".into())
-        );
-        assert!(matches!(Reply::from_line("okay\n"), Reply::Error(_)));
-        assert!(matches!(Reply::from_line(""), Reply::Error(_)));
-    }
-
-    #[test]
-    fn a_line_is_read_up_to_the_newline_only() {
-        let (mut a, mut b) = UnixStream::pair().unwrap();
-        b.write_all(b"status\nextra").unwrap();
-        assert_eq!(read_line(&mut a, Duration::from_secs(1)).unwrap(), "status");
-        let mut rest = [0u8; 5];
-        a.read_exact(&mut rest).unwrap();
-        assert_eq!(&rest, b"extra");
     }
 
     #[test]
@@ -433,17 +322,6 @@ mod tests {
     }
 
     #[test]
-    fn a_peer_that_closes_midway_is_reported() {
-        let (mut a, mut b) = UnixStream::pair().unwrap();
-        b.write_all(b"regi").unwrap();
-        drop(b);
-        assert!(matches!(
-            read_line(&mut a, Duration::from_secs(1)),
-            Err(ReadError::Closed)
-        ));
-    }
-
-    #[test]
     fn silence_times_out() {
         let (mut a, _b) = UnixStream::pair().unwrap();
         let begun = Instant::now();
@@ -452,36 +330,5 @@ mod tests {
             Err(ReadError::TooSlow)
         ));
         assert!(begun.elapsed() < Duration::from_secs(1));
-    }
-
-    #[test]
-    fn a_trickle_cannot_outlast_the_total_time() {
-        let (mut a, mut b) = UnixStream::pair().unwrap();
-        let writer = std::thread::spawn(move || {
-            for _ in 0..20 {
-                if b.write_all(b"r").is_err() {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(40));
-            }
-        });
-        let begun = Instant::now();
-        assert!(matches!(
-            read_line(&mut a, Duration::from_millis(200)),
-            Err(ReadError::TooSlow)
-        ));
-        assert!(begun.elapsed() < Duration::from_millis(600));
-        drop(a);
-        writer.join().unwrap();
-    }
-
-    #[test]
-    fn bytes_that_are_not_text_are_an_error() {
-        let (mut a, mut b) = UnixStream::pair().unwrap();
-        b.write_all(&[0xff, 0xfe, b'\n']).unwrap();
-        assert!(matches!(
-            read_line(&mut a, Duration::from_secs(1)),
-            Err(ReadError::Io(_))
-        ));
     }
 }

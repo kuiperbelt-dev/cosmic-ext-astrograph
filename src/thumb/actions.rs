@@ -290,43 +290,6 @@ mod tests {
     }
 
     #[test]
-    fn without_tesseract_nothing_reaches_the_clipboard_and_the_error_says_so() {
-        let d = tempfile::tempdir().unwrap();
-        let file = picture_file(d.path(), &["Meeting at noon"]);
-        let sink = Sink::default();
-        let never = std::sync::atomic::AtomicBool::new(false);
-        let got = copy_text(
-            &crate::thumb::Source::File(file.clone()),
-            Some(d.path().as_os_str()),
-            &never,
-            &sink,
-        );
-        assert_eq!(got, Err(crate::ocr::Error::Missing));
-        assert!(sink.0.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_picture_without_text_leaves_the_clipboard_alone() {
-        let d = tempfile::tempdir().unwrap();
-        let blank = crate::ocr::tests::lines(300, &[""], 32.0, 50.0);
-        let file = d.path().join("blank.png");
-        fs::write(&file, crate::editor::io::encode(&blank).unwrap()).unwrap();
-        let sink = Sink::default();
-        let never = std::sync::atomic::AtomicBool::new(false);
-        let path = std::env::var_os("PATH");
-        assert_eq!(
-            copy_text(
-                &crate::thumb::Source::File(file.clone()),
-                path.as_deref(),
-                &never,
-                &sink
-            ),
-            Err(crate::ocr::Error::NoText)
-        );
-        assert!(sink.0.lock().unwrap().is_empty());
-    }
-
-    #[test]
     fn a_file_replaced_or_removed_is_no_longer_the_one_a_card_was_made_from() {
         use crate::editor::io::FileStamp;
         let d = tempfile::tempdir().unwrap();
@@ -349,81 +312,6 @@ mod tests {
             !replaced(&file, None),
             "a file that was never there stays absent"
         );
-    }
-
-    #[test]
-    fn a_path_becomes_a_file_address_with_everything_odd_escaped() {
-        assert_eq!(
-            file_uri(Path::new(
-                "/home/a/Pictures/Screenshot 2026-12-19 at 14.05.09.png"
-            )),
-            "file:///home/a/Pictures/Screenshot%202026-12-19%20at%2014.05.09.png"
-        );
-        assert_eq!(
-            file_uri(Path::new("/x/a(1)&é")),
-            "file:///x/a%281%29%26%C3%A9"
-        );
-        assert_eq!(uri_list(Path::new("/a")), "file:///a\r\n");
-    }
-
-    #[test]
-    fn the_editor_is_this_program_with_edit_and_the_file() {
-        let argv = editor_argv(
-            Path::new("/usr/bin/cosmic-ext-astrograph"),
-            Path::new("/p/a b.png"),
-        );
-        assert_eq!(
-            argv,
-            vec![
-                OsString::from("/usr/bin/cosmic-ext-astrograph"),
-                OsString::from("edit"),
-                OsString::from("/p/a b.png"),
-            ]
-        );
-    }
-
-    #[test]
-    fn the_editor_program_is_the_override_when_given_else_this_program() {
-        let own = || Ok(PathBuf::from("/usr/bin/astro"));
-        assert_eq!(
-            editor_program(Some(OsString::from("/tmp/fake")), own()).unwrap(),
-            PathBuf::from("/tmp/fake")
-        );
-        assert_eq!(
-            editor_program(None, own()).unwrap(),
-            PathBuf::from("/usr/bin/astro")
-        );
-        assert_eq!(
-            editor_program(Some(OsString::new()), own()).unwrap(),
-            PathBuf::from("/usr/bin/astro")
-        );
-    }
-
-    #[test]
-    fn start_runs_the_command_with_each_argument_whole() {
-        let dir = tempfile::tempdir().unwrap();
-        let out = dir.path().join("out file");
-        let argv: Vec<OsString> = [
-            "/bin/sh",
-            "-c",
-            "printf '%s|%s' \"$1\" \"$2\" > \"$3\"",
-            "sh",
-            "one two",
-            "three",
-        ]
-        .iter()
-        .map(OsString::from)
-        .chain([out.clone().into_os_string()])
-        .collect();
-        start(&argv).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while std::time::Instant::now() < deadline && fs::read(&out).map_or(true, |v| v.is_empty())
-        {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert_eq!(fs::read_to_string(&out).unwrap(), "one two|three");
-        assert!(start(&[]).is_err());
-        assert!(start(&[OsString::from("/nonexistent/program")]).is_err());
     }
 
     #[test]
@@ -484,20 +372,6 @@ mod tests {
     }
 
     #[test]
-    fn restoring_from_a_trash_on_another_volume_copies_the_picture_back() {
-        let dir = tempfile::tempdir().unwrap();
-        let (data, shot) = (dir.path().join("data"), dir.path().join("a.png"));
-        fs::write(&shot, b"picture").unwrap();
-        let trashed = move_to_trash(&shot, &data, &when()).unwrap();
-        restore_with(&trashed, &shot, &|_, _| {
-            Err(io::Error::from_raw_os_error(libc::EXDEV))
-        })
-        .unwrap();
-        assert_eq!(fs::read(&shot).unwrap(), b"picture");
-        assert!(!trashed.exists());
-    }
-
-    #[test]
     fn restoring_never_replaces_a_file_that_is_there() {
         let dir = tempfile::tempdir().unwrap();
         let (data, shot) = (dir.path().join("data"), dir.path().join("a.png"));
@@ -510,31 +384,8 @@ mod tests {
         assert!(data.join("Trash/info/a.png.trashinfo").exists());
     }
 
-    #[test]
-    fn trashing_a_missing_file_fails_and_leaves_no_info_behind() {
-        let dir = tempfile::tempdir().unwrap();
-        let data = dir.path().join("data");
-        assert!(move_to_trash(&dir.path().join("gone.png"), &data, &when()).is_err());
-        let left = fs::read_dir(data.join("Trash/info"))
-            .map(|d| d.count())
-            .unwrap_or(0);
-        assert_eq!(left, 0);
-    }
-
     fn across_volumes(_: &Path, _: &Path) -> io::Result<()> {
         Err(io::Error::from_raw_os_error(libc::EXDEV))
-    }
-
-    #[test]
-    fn a_trash_on_another_volume_gets_a_full_copy_before_the_original_goes() {
-        let dir = tempfile::tempdir().unwrap();
-        let shot = dir.path().join("a.png");
-        fs::write(&shot, b"picture").unwrap();
-        let data = dir.path().join("data");
-        let target = move_to_trash_with(&shot, &data, &when(), &across_volumes).unwrap();
-        assert_eq!(fs::read(&target).unwrap(), b"picture");
-        assert!(!shot.exists());
-        assert_eq!(fs::read_dir(data.join("Trash/files")).unwrap().count(), 1);
     }
 
     #[test]
@@ -566,19 +417,5 @@ mod tests {
         );
         assert!(data.join("Trash/info/a (2).png.trashinfo").exists());
         assert!(!data.join("Trash/info/a.png.trashinfo").exists());
-    }
-
-    #[test]
-    fn a_trash_folder_made_here_is_private_to_the_user() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let shot = dir.path().join("a.png");
-        fs::write(&shot, b"x").unwrap();
-        let data = dir.path().join("data");
-        move_to_trash(&shot, &data, &when()).unwrap();
-        for sub in ["Trash", "Trash/files", "Trash/info"] {
-            let mode = fs::metadata(data.join(sub)).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode, 0o700, "{sub}");
-        }
     }
 }

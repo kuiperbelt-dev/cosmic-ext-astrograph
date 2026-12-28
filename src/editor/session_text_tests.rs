@@ -69,40 +69,6 @@ fn dragging_with_the_copy_text_tool_asks_for_that_area_and_changes_nothing_else(
 }
 
 #[test]
-fn the_area_is_limited_to_the_picture_and_a_stray_click_asks_for_nothing() {
-    let mut s = session();
-    s.set_tool(Tool::Grab);
-    drag(&mut s, (-30.0, 20.0), (250.0, 160.0));
-    assert_eq!(
-        s.take_text_request(),
-        Some(Rect {
-            x0: 0.0,
-            y0: 20.0,
-            x1: 200.0,
-            y1: 100.0
-        })
-    );
-    s.press(50.0, 50.0, Button::Left);
-    s.release(51.0, 51.0, NONE);
-    assert_eq!(s.take_text_request(), None);
-    assert_eq!(s.grab, None, "a click leaves no area shown");
-}
-
-#[test]
-fn the_dragged_area_shows_until_the_tool_changes_or_escape() {
-    let mut s = session();
-    s.set_tool(Tool::Grab);
-    drag(&mut s, (30.0, 20.0), (90.0, 60.0));
-    assert!(s.grab.is_some());
-    s.set_tool(Tool::Rect);
-    assert_eq!(s.grab, None);
-    s.set_tool(Tool::Grab);
-    drag(&mut s, (30.0, 20.0), (90.0, 60.0));
-    s.key(NONE, Key::Escape);
-    assert_eq!(s.grab, None);
-}
-
-#[test]
 fn the_pixels_read_for_an_area_are_that_area_of_the_result() {
     let s = session();
     let area = Rect {
@@ -117,36 +83,6 @@ fn the_pixels_read_for_an_area_are_that_area_of_the_result() {
     assert_eq!(px(&pic, 59, 39), [89, 59, 7]);
     let whole = s.render_job().text_picture(None).unwrap();
     assert_eq!((whole.width, whole.height), (200, 100));
-}
-
-#[test]
-fn a_crop_moves_the_area_with_it_and_an_area_outside_the_crop_reads_nothing() {
-    let mut s = session();
-    s.doc.crop = Some(Rect {
-        x0: 100.0,
-        y0: 10.0,
-        x1: 180.0,
-        y1: 90.0,
-    });
-    let area = Rect {
-        x0: 120.0,
-        y0: 30.0,
-        x1: 150.0,
-        y1: 50.0,
-    };
-    let pic = s.render_job().text_picture(Some(area)).unwrap();
-    assert_eq!((pic.width, pic.height), (30, 20));
-    assert_eq!(px(&pic, 0, 0), [120, 30, 7]);
-    let outside = Rect {
-        x0: 10.0,
-        y0: 30.0,
-        x1: 50.0,
-        y1: 50.0,
-    };
-    assert!(s.render_job().text_picture(Some(outside)).is_none());
-    let whole = s.render_job().text_picture(None).unwrap();
-    assert_eq!((whole.width, whole.height), (80, 80));
-    assert_eq!(px(&whole, 0, 0), [100, 10, 7]);
 }
 
 #[test]

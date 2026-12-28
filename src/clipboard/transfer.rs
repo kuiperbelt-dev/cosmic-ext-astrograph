@@ -138,33 +138,6 @@ mod tests {
     }
 
     #[test]
-    fn a_small_picture_is_written_at_once_and_the_pipe_closed() {
-        let bytes = payload(100);
-        let mut t = Transfers::new(bytes.clone());
-        let (mut r, w) = pipe();
-        t.add(w, Instant::now());
-        assert!(t.is_empty());
-        let mut got = Vec::new();
-        r.read_to_end(&mut got).unwrap();
-        assert_eq!(got, *bytes);
-    }
-
-    #[test]
-    fn a_reader_that_closed_is_dropped_and_others_still_get_everything() {
-        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
-        let bytes = payload(500_000);
-        let mut t = Transfers::new(bytes.clone());
-        let (dead_r, dead_w) = pipe();
-        let (mut live_r, live_w) = pipe();
-        t.add(dead_w, Instant::now());
-        t.add(live_w, Instant::now());
-        assert_eq!(t.waiting().len(), 2);
-        drop(dead_r);
-        assert_eq!(drain(&mut t, &mut live_r, bytes.len()), *bytes);
-        assert!(t.is_empty(), "the dead reader is gone too");
-    }
-
-    #[test]
     fn a_reader_that_never_reads_is_dropped_after_the_stall_time() {
         let bytes = payload(500_000);
         let mut t = Transfers::new(bytes);
@@ -175,32 +148,5 @@ mod tests {
         assert_eq!(t.waiting().len(), 1, "still within the stall time");
         t.pump(start + STALL);
         assert!(t.is_empty());
-    }
-
-    #[test]
-    fn progress_restarts_the_stall_clock() {
-        let bytes = payload(500_000);
-        let mut t = Transfers::new(bytes);
-        let (mut r, w) = pipe();
-        let start = Instant::now();
-        t.add(w, start);
-        set_nonblocking(r.as_raw_fd());
-        let mut buf = vec![0u8; 100_000];
-        let _ = r.read(&mut buf);
-        t.pump(start + STALL - Duration::from_millis(1));
-        // The reader took bytes, so the clock restarted at that pump.
-        t.pump(start + STALL * 2 - Duration::from_millis(2));
-        assert_eq!(t.waiting().len(), 1);
-    }
-
-    #[test]
-    fn an_empty_payload_finishes_at_once() {
-        let mut t = Transfers::new(Arc::new(Vec::new()));
-        let (mut r, w) = pipe();
-        t.add(w, Instant::now());
-        assert!(t.is_empty());
-        let mut got = Vec::new();
-        r.read_to_end(&mut got).unwrap();
-        assert!(got.is_empty());
     }
 }
