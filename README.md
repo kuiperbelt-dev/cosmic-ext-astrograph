@@ -1,4 +1,4 @@
-<img src="https://kuiperbelt.dev/img/app-astrograph.svg" alt="" width="96" align="right">
+<img src="res/dev.kuiperbelt.Astrograph.svg" alt="" width="96" align="right">
 
 # Astrograph
 
