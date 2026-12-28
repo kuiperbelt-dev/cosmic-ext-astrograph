@@ -225,15 +225,15 @@ is running.
 **The key does nothing.** Run `cosmic-ext-astrograph keys status`. If a key is bound to something else, run
 `keys install --replace`, or pick a key in COSMIC Settings with the command `cosmic-ext-astrograph region`.
 
-**"The compositor refused to share the screen."** Run Astrograph outside a sandbox.
+**"COSMIC did not allow the screenshot."** Install the Astrograph package from its website, then try again.
 
 **"Could not save the screenshot."** The notification says why. The picture is on the clipboard. Free disk
 space, or pick another folder under Options.
 
-**Copy text says it needs Tesseract.** Install `tesseract-ocr` (and `tesseract-ocr-eng` if it asks for the
-English data).
+**Copy text says it needs one more part.** Install the `tesseract-ocr` package (and `tesseract-ocr-eng` if it
+says it can’t read English).
 
-**The file or folder chooser does not open.** Install `xdg-desktop-portal-cosmic`, then log out and in.
+**The file or folder window does not open.** Install `xdg-desktop-portal-cosmic`, then log out and in.
 
 **Something else.** The log is in `~/.local/state/cosmic-ext-astrograph/`. `cosmic-ext-astrograph quit` stops
 the service; the next command that takes a picture starts it again.

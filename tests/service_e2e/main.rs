@@ -208,7 +208,7 @@ fn window_active_without_a_focused_window_saves_nothing_and_notifies() {
     assert_eq!(n.summary, "Nothing to capture");
     assert_eq!(
         n.body,
-        "No window has the focus. Click a window, then press the key again."
+        "No window is active. Click a window, then press the key again."
     );
     terminate(&mut svc);
 }
@@ -343,7 +343,7 @@ fn an_unreachable_compositor_is_a_notification_with_a_plain_sentence() {
     assert_eq!(n.summary, "Could not take the screenshot");
     assert_eq!(
         n.body,
-        "Astrograph could not reach the compositor. Try again, or log out and back in."
+        "The screen could not be read. Try again, or log out and back in."
     );
     terminate(&mut svc);
 }

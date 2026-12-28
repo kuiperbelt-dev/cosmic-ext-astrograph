@@ -2,6 +2,7 @@
 
 ## 0.2.4 (not released yet)
 
+- Messages in plain words.
 - **Ctrl** with a key sends the picture to the other place: **With Ctrl** under Options, **Clipboard only** unless you
   choose otherwise. It works on release or click in a selection, and as Ctrl+Print Screen and the other keys with Ctrl.
   Keys set up before are offered the new ones once.

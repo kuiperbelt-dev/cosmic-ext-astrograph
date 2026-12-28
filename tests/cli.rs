@@ -255,7 +255,7 @@ fn a_screen_request_without_a_compositor_fails_with_a_sentence_and_the_service_s
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
         text(&out.stderr),
-        "cosmic-ext-astrograph: Astrograph could not reach the compositor. Try again, or log out and back in.\n"
+        "cosmic-ext-astrograph: The screen could not be read. Try again, or log out and back in.\n"
     );
     assert_eq!(text(&env.run(&["status"]).stdout), "idle\n");
     assert!(
@@ -274,7 +274,7 @@ fn a_client_starts_the_service_when_none_runs() {
     // The service started and answered, even though there is no compositor to capture.
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        text(&out.stderr).contains("compositor"),
+        text(&out.stderr).contains("The screen could not be read"),
         "{}",
         text(&out.stderr)
     );

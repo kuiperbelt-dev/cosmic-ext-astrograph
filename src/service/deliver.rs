@@ -125,20 +125,21 @@ pub fn describe_capture(e: &capture::Error) -> String {
     use capture::Error::*;
     match e {
         Connect(_) | Connection(_) => {
-            "Astrograph could not reach the compositor. Try again, or log out and back in.".into()
+            "The screen could not be read. Try again, or log out and back in.".into()
         }
-        MissingProtocol(p) => format!(
-            "The compositor does not offer {p}, which screenshots need. Update COSMIC, then try again."
-        ),
+        MissingProtocol(_) => {
+            "This version of the desktop can’t take screenshots with Astrograph. Update COSMIC, then try again."
+                .into()
+        }
         Refused => {
-            "The compositor refused to share the screen. Run Astrograph outside a sandbox.".into()
+            "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again.".into()
         }
-        Stopped | Failed(_) => "The compositor stopped the capture. Try again.".into(),
-        TimedOut => "The compositor did not answer in time. Try again.".into(),
+        Stopped | Failed(_) => "COSMIC stopped the screenshot. Try again.".into(),
+        TimedOut => "COSMIC did not answer in time. Try again.".into(),
         ScreenNotReady => "The screen was not ready. Try again.".into(),
         NoSuchWindow => "That window is gone. Pick another one.".into(),
         NoFormat | BadSize(_) | Memory(_) | BadTransform(_) | BadPicture(_) => {
-            "The compositor sent a picture Astrograph cannot read. Try again after updating COSMIC."
+            "The picture could not be read. Update COSMIC, then try again."
                 .into()
         }
     }
@@ -428,14 +429,14 @@ mod tests {
     }
 
     #[test]
-    fn capture_errors_name_the_missing_feature_without_internals() {
+    fn capture_errors_say_what_to_do_without_internals() {
         assert_eq!(
             describe_capture(&capture::Error::MissingProtocol("ext-image-copy-capture")),
-            "The compositor does not offer ext-image-copy-capture, which screenshots need. Update COSMIC, then try again."
+            "This version of the desktop can’t take screenshots with Astrograph. Update COSMIC, then try again."
         );
         assert_eq!(
             describe_capture(&capture::Error::Refused),
-            "The compositor refused to share the screen. Run Astrograph outside a sandbox."
+            "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again."
         );
         assert!(
             !describe_capture(&capture::Error::Failed("secret reason".into())).contains("secret")
