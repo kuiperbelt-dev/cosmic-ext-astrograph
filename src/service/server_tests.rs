@@ -128,8 +128,8 @@ fn a_service_that_dies_before_answering_is_an_error_not_a_success() {
     let listener = UnixListener::bind(&sock).unwrap();
     let t = std::thread::spawn(move || {
         let (mut s, _) = listener.accept().unwrap();
-        let mut sink = [0u8; 64];
-        let _ = s.read(&mut sink);
+        // The whole request is read, so that the close reaches the client as an end and not as a reset.
+        let _ = std::io::copy(&mut s, &mut std::io::sink());
         // Killed: the connection closes without a reply.
     });
     let err = crate::client::hold(&sock, &fake_png(10), Duration::from_secs(5)).unwrap_err();
