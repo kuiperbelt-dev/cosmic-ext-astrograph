@@ -968,7 +968,6 @@ dependencies = [
  "wayland-cursor",
  "wayland-protocols",
  "wayland-protocols-wlr",
- "wayland-server",
  "xkbcommon 0.9.0",
  "zbus 5.19.0",
 ]

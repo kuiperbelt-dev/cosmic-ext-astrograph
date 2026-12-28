@@ -2,19 +2,16 @@
 //! service's environment, a notification daemon on the private bus, and PNG helpers.
 
 use cosmic_ext_astrograph::settings::{Settings, settings_path};
-use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use zbus::zvariant::Value;
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_cosmic-ext-astrograph");
 
 pub fn var(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: run tools/service-check.sh"))
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: run tools/toolbar-check.sh"))
 }
 
 /// Scratch folders and the environment of one service.
@@ -35,7 +32,7 @@ impl Scratch {
         let runtime = var("XDG_RUNTIME_DIR");
         assert!(
             !runtime.starts_with("/run/user"),
-            "this looks like the live session ({runtime}); run tools/service-check.sh"
+            "this looks like the live session ({runtime}); run tools/toolbar-check.sh"
         );
         let wayland = var("WAYLAND_DISPLAY");
         let socket = if wayland.starts_with('/') {
@@ -244,47 +241,4 @@ pub fn mismatches(
         }
     }
     (count, first)
-}
-
-pub struct Notification {
-    pub app: String,
-    pub summary: String,
-    pub body: String,
-}
-
-pub struct Daemon(mpsc::Sender<Notification>);
-
-#[zbus::interface(name = "org.freedesktop.Notifications")]
-impl Daemon {
-    #[allow(clippy::too_many_arguments)]
-    pub fn notify(
-        &self,
-        app: String,
-        _replaces: u32,
-        _icon: String,
-        summary: String,
-        body: String,
-        _actions: Vec<String>,
-        _hints: HashMap<String, Value<'_>>,
-        _expire: i32,
-    ) -> u32 {
-        let _ = self.0.send(Notification { app, summary, body });
-        1
-    }
-}
-
-/// A notification daemon on the virtual desktop's own bus. Fails if another one owns the name.
-pub fn notification_daemon(
-    bus: &str,
-) -> (zbus::blocking::Connection, mpsc::Receiver<Notification>) {
-    let (tx, rx) = mpsc::channel();
-    let conn = zbus::blocking::connection::Builder::address(bus)
-        .unwrap()
-        .name("org.freedesktop.Notifications")
-        .unwrap()
-        .serve_at("/org/freedesktop/Notifications", Daemon(tx))
-        .unwrap()
-        .build()
-        .expect("own org.freedesktop.Notifications on the private bus");
-    (conn, rx)
 }

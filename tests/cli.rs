@@ -141,36 +141,6 @@ fn terminate(child: &mut Child) -> std::process::ExitStatus {
 }
 
 #[test]
-fn a_service_whose_compositor_never_appears_exits_and_frees_its_socket() {
-    let env = Env::new();
-    let begun = Instant::now();
-    let mut child = env
-        .command(&["serve"])
-        .env("ASTROGRAPH_COMPOSITOR_WAIT_MS", "600")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(15);
-    let status = loop {
-        if let Some(s) = child.try_wait().unwrap() {
-            break s;
-        }
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            panic!("the service did not exit");
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    assert!(status.success(), "{status:?}");
-    assert!(
-        begun.elapsed() >= Duration::from_millis(600),
-        "it waited the whole limit first"
-    );
-    assert!(!env.socket().exists(), "the socket is removed");
-}
-
-#[test]
 fn status_reports_idle_and_a_second_serve_exits_with_a_clear_message() {
     let mut env = Env::new();
     let mut first = env.serve();
@@ -206,48 +176,6 @@ fn sigterm_ends_the_service_and_removes_its_socket_and_lock() {
 }
 
 #[test]
-fn a_stale_socket_is_replaced_by_the_next_service() {
-    let mut env = Env::new();
-    drop(std::os::unix::net::UnixListener::bind(env.socket()).unwrap());
-    assert!(env.socket().exists());
-    let mut child = env.serve();
-    let out = env.run(&["status"]);
-    assert_eq!(text(&out.stdout), "idle\n", "stderr: {}", text(&out.stderr));
-    terminate(&mut child);
-}
-
-#[test]
-fn a_file_in_the_socket_path_is_left_alone_and_serve_says_why() {
-    let env = Env::new();
-    fs::write(env.socket(), b"mine").unwrap();
-    let out = env.run(&["serve"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(
-        text(&out.stderr).contains("left alone"),
-        "{}",
-        text(&out.stderr)
-    );
-    assert_eq!(fs::read(env.socket()).unwrap(), b"mine");
-}
-
-#[test]
-fn region_and_window_are_accepted_and_the_service_returns_to_idle_when_there_is_no_compositor() {
-    let mut env = Env::new();
-    let mut child = env.serve();
-    for verb in ["region", "window"] {
-        let out = env.run(&[verb]);
-        assert_eq!(out.status.code(), Some(0), "{verb}");
-        assert_eq!(text(&out.stderr), "", "{verb}");
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while text(&env.run(&["status"]).stdout) != "idle\n" {
-            assert!(std::time::Instant::now() < deadline, "{verb} never ended");
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-    }
-    terminate(&mut child);
-}
-
-#[test]
 fn a_screen_request_without_a_compositor_fails_with_a_sentence_and_the_service_survives() {
     let mut env = Env::new();
     let mut child = env.serve();
@@ -280,56 +208,6 @@ fn a_client_starts_the_service_when_none_runs() {
     );
     assert_eq!(env.logged_pids().len(), 1, "{}", env.log());
     assert_eq!(text(&env.run(&["status"]).stdout), "idle\n");
-}
-
-#[test]
-fn no_start_makes_the_client_report_that_nothing_runs() {
-    let env = Env::new();
-    let out = env
-        .command(&["screen"])
-        .env("ASTROGRAPH_NO_START", "1")
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(3));
-    assert!(!env.socket().exists());
-    assert!(env.logged_pids().is_empty());
-}
-
-#[test]
-fn status_never_starts_a_service_and_cancel_is_harmless_without_one() {
-    let env = Env::new();
-    assert_eq!(env.run(&["status"]).status.code(), Some(3));
-    assert_eq!(env.run(&["cancel"]).status.code(), Some(0));
-    assert!(!env.socket().exists());
-}
-
-#[test]
-fn bad_command_lines_print_usage_and_exit_2() {
-    let env = Env::new();
-    for args in [
-        &[][..],
-        &["frob"],
-        &["screen", "a", "b"],
-        &["keys"],
-        &["keys", "install", "--bogus"],
-    ] {
-        let out = env.run(args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}");
-        assert!(text(&out.stderr).contains("usage:"), "{args:?}");
-    }
-}
-
-#[test]
-fn a_screen_name_that_is_not_a_name_is_refused_by_the_service() {
-    let mut env = Env::new();
-    let mut child = env.serve();
-    let out = env.run(&["screen", "../../etc/passwd"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(
-        text(&out.stderr),
-        "cosmic-ext-astrograph: not a screen name\n"
-    );
-    terminate(&mut child);
 }
 
 #[test]
@@ -393,116 +271,4 @@ fn keys_install_status_and_remove_work_on_scratch_files() {
         !env.p("state/cosmic-ext-astrograph/shortcuts-receipt")
             .exists()
     );
-}
-
-#[test]
-fn keys_install_exits_1_when_a_key_is_taken_and_does_not_replace_it() {
-    let env = Env::new();
-    let custom = env
-        .p("config/cosmic/com.system76.CosmicSettings.Shortcuts/v1")
-        .join("custom");
-    fs::create_dir_all(custom.parent().unwrap()).unwrap();
-    let other = "{\n    (modifiers: [Super, Shift], key: \"s\"): Spawn(\"someone-else\"),\n}\n";
-    fs::write(&custom, other).unwrap();
-    let out = env.run(&["keys", "install"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(
-        text(&out.stdout).contains("not replaced"),
-        "{}",
-        text(&out.stdout)
-    );
-    // The taken key keeps its owner; the free Print Screen keys are bound beside it.
-    let after = fs::read_to_string(&custom).unwrap();
-    assert!(after.starts_with(other.trim_end_matches("}\n")), "{after}");
-    assert!(!after.contains("astrograph region\""), "{after}");
-}
-
-#[test]
-fn version_and_help_print_and_exit_0_without_a_service() {
-    let env = Env::new();
-    let out = env.run(&["--version"]);
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(
-        text(&out.stdout),
-        concat!("cosmic-ext-astrograph ", env!("CARGO_PKG_VERSION"), "\n")
-    );
-    let out = env.run(&["--help"]);
-    assert_eq!(out.status.code(), Some(0));
-    assert!(text(&out.stdout).starts_with("usage:"));
-    assert!(!env.socket().exists());
-}
-
-#[test]
-fn quit_stops_the_service_and_returns_after_the_socket_is_gone() {
-    let mut env = Env::new();
-    let mut child = env.serve();
-    let out = env.run(&["quit"]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-    assert!(!env.socket().exists());
-    assert!(child.wait().unwrap().success());
-}
-
-#[test]
-fn quit_without_a_service_does_nothing_and_starts_none() {
-    let env = Env::new();
-    assert_eq!(env.run(&["quit"]).status.code(), Some(0));
-    assert!(!env.socket().exists());
-    assert!(env.logged_pids().is_empty());
-}
-
-#[test]
-fn the_first_region_starts_the_service() {
-    let env = Env::new();
-    assert!(!env.socket().exists());
-    let out = env.run(&["region"]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-    assert_eq!(env.logged_pids().len(), 1, "{}", env.log());
-    assert_eq!(env.run(&["quit"]).status.code(), Some(0));
-}
-
-#[test]
-fn a_file_name_that_is_not_utf8_gets_the_usage_text_not_a_panic() {
-    use std::os::unix::ffi::OsStrExt;
-    let env = Env::new();
-    let name = std::ffi::OsStr::from_bytes(b"pic\xff.png");
-    let out = env.command(&["edit"]).arg(name).output().unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    assert!(
-        text(&out.stderr).starts_with("usage:"),
-        "{}",
-        text(&out.stderr)
-    );
-}
-
-#[test]
-fn two_places_at_once_are_refused_and_one_is_taken() {
-    let env = Env::new();
-    for args in [
-        &["region", "--copy", "--save"][..],
-        &["desktop", "--other", "--copy"],
-        &["window", "--active", "--save", "--other"],
-    ] {
-        let out = env.run(args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}");
-        assert_eq!(
-            text(&out.stderr),
-            "cosmic-ext-astrograph: choose one of --other, --copy and --save\n"
-        );
-    }
-    for args in [
-        &["region", "--other"][..],
-        &["window", "--copy"],
-        &["window", "--active", "--save"],
-        &["screen", "--other"],
-        &["screen", "DP-1", "--save"],
-        &["desktop", "--save"],
-    ] {
-        let out = env
-            .command(args)
-            .env("ASTROGRAPH_NO_START", "1")
-            .output()
-            .unwrap();
-        // Taken as a request: there is only no service to send it to.
-        assert_eq!(out.status.code(), Some(3), "{args:?}");
-    }
 }

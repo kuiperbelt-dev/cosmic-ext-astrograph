@@ -83,7 +83,6 @@ pub struct Drawn {
 }
 
 pub struct TestWindow {
-    fullscreen: Arc<Mutex<Option<bool>>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     drawn: Arc<Mutex<Option<Drawn>>>,
@@ -95,23 +94,16 @@ impl TestWindow {
         let stop = Arc::new(AtomicBool::new(false));
         let drawn = Arc::new(Mutex::new(None));
         let (tx, updates) = channel();
-        let fullscreen = Arc::new(Mutex::new(None));
         let thread = {
-            let (stop, drawn, fullscreen) = (stop.clone(), drawn.clone(), fullscreen.clone());
-            std::thread::spawn(move || run(options, stop, drawn, tx, fullscreen))
+            let (stop, drawn) = (stop.clone(), drawn.clone());
+            std::thread::spawn(move || run(options, stop, drawn, tx))
         };
         TestWindow {
-            fullscreen,
             stop,
             thread: Some(thread),
             drawn,
             updates,
         }
-    }
-
-    /// Moves the window into or out of fullscreen, which changes its size.
-    pub fn set_fullscreen(&self, on: bool) {
-        *self.fullscreen.lock().unwrap() = Some(on);
     }
 
     /// Waits for a first draw whose pixel size is `pixels` (or any, when `None`).
@@ -170,7 +162,6 @@ fn run(
     stop: Arc<AtomicBool>,
     shared: Arc<Mutex<Option<Drawn>>>,
     tx: std::sync::mpsc::Sender<Drawn>,
-    fullscreen: Arc<Mutex<Option<bool>>>,
 ) {
     cosmic_ext_astrograph::testing::require_private_compositor();
     let connection = Connection::connect_to_env().expect("test window: no compositor");
@@ -219,15 +210,6 @@ fn run(
     st.toplevel = Some(toplevel);
 
     while !stop.load(Ordering::SeqCst) {
-        if let Some(on) = fullscreen.lock().unwrap().take()
-            && let Some(toplevel) = &st.toplevel
-        {
-            if on {
-                toplevel.set_fullscreen(None);
-            } else {
-                toplevel.unset_fullscreen();
-            }
-        }
         queue.dispatch_pending(&mut st).unwrap();
         queue.flush().unwrap();
         let Some(guard) = queue.prepare_read() else {

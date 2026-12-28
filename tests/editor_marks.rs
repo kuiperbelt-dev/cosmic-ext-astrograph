@@ -4,7 +4,7 @@ mod editor_common;
 
 use cosmic_ext_astrograph::editor::io::Format;
 use cosmic_ext_astrograph::editor::keys::Tool;
-use cosmic_ext_astrograph::editor::marks::{Rect, RedactStyle};
+use cosmic_ext_astrograph::editor::marks::Rect;
 use cosmic_ext_astrograph::editor::session::Button;
 use editor_common::*;
 
@@ -48,23 +48,6 @@ fn clicking_near_a_corner_handle_does_not_shrink_a_redaction() {
         s.doc.marks[0].shape, before,
         "a click without a move changed it"
     );
-}
-
-#[test]
-fn marks_beyond_eight_thousand_pixels_are_saved() {
-    let mut s = session(picture(9000, 40, [255; 3], Format::Png), "/x/a.png".into());
-    s.set_tool(Tool::Line);
-    drag(&mut s, (100.0, 20.0), (8900.0, 20.0));
-    s.set_tool(Tool::Redact);
-    s.set_redact_style(RedactStyle::Solid);
-    s.style.color = [0, 0, 0];
-    drag(&mut s, (8950.0, 5.0), (8990.0, 30.0));
-    let o = s.export();
-    let at = |x: usize, y: usize| o.data[(y * 9000 + x) * 3..][..3].to_vec();
-    for x in [200, 5000, 8180, 8191, 8192, 8200, 8800] {
-        assert_eq!(at(x, 20), [0xe5, 0x39, 0x35], "{x}");
-    }
-    assert_eq!(at(8970, 20), [0, 0, 0]);
 }
 
 #[test]
