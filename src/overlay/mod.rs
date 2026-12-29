@@ -75,7 +75,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use surfaces::{Colors, Pending, Screen};
 use text::Text;
-use theme::Theme;
+use theme::{Spacing, Theme};
 use toolbar::{Effect, Toolbar};
 use wayland_client::backend::WaylandError;
 use wayland_client::{Connection, EventQueue};
@@ -260,7 +260,7 @@ pub fn toolbar_rects(
     offer: bool,
 ) -> Vec<(Item, IRect)> {
     let text = Text::load(None).expect("a system font");
-    let mut bar = Toolbar::new(Options::default(), Mode::Region, offer, false);
+    let mut bar = Toolbar::new(Options::default(), Mode::Region, offer, &Spacing::default());
     if panel_open {
         bar.key(toolbar::Nav::Options);
     }
@@ -765,7 +765,7 @@ impl Overlay {
                 request.options.clone(),
                 request.mode,
                 request.offer_keys,
-                self.theme.compact,
+                &self.theme.space,
             ),
             icons: Icons::default(),
             pos: Point::default(),

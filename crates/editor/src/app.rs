@@ -1044,8 +1044,11 @@ impl Application for App {
             return;
         }
         self.window_w = width;
-        self.narrow = width < NARROW;
-        self.two_rows = width < TWO_ROWS;
+        // The toolbar's buttons grow with the density, and so do the widths it needs.
+        let button = 16.0 + 2.0 * f32::from(cosmic::theme::spacing().space_xxs);
+        let grown = (button / 32.0).max(1.0);
+        self.narrow = width < NARROW * grown;
+        self.two_rows = width < TWO_ROWS * grown;
     }
 
     fn on_app_exit(&mut self) -> Option<Message> {
@@ -1345,7 +1348,7 @@ pub fn surface(app: &App) -> Element<'_, Message> {
         return picture.into();
     };
     let menu = widget::container(widget::button::standard("Delete").on_press(Message::DeleteMark))
-        .padding(4)
+        .padding(cosmic::theme::spacing().space_xxxs)
         .class(cosmic::theme::Container::Dialog(false));
     widget::popover(picture)
         .position(widget::popover::Position::Point(at))

@@ -106,22 +106,21 @@ fn has_style(s: &Session) -> bool {
 /// The style controls for what the current tool draws.
 fn style_controls(s: &Session) -> Element<'_, Message> {
     let rel = relevant(s);
+    let space = cosmic::theme::spacing();
     let mut col = widget::column::with_capacity(8)
-        .spacing(12)
-        .padding(12)
+        .spacing(space.space_xs)
+        .padding(space.space_xs)
         .width(Length::Fixed(220.0));
     if rel.color {
-        let swatches =
-            SWATCHES
-                .chunks(4)
-                .fold(widget::column::with_capacity(8).spacing(2), |col, row| {
-                    col.push(
-                        row.iter()
-                            .fold(widget::row::with_capacity(8).spacing(2), |r, c| {
-                                r.push(swatch(*c, s.style.color))
-                            }),
-                    )
-                });
+        let swatches = SWATCHES.chunks(4).fold(
+            widget::column::with_capacity(8).spacing(space.space_xxxs),
+            |col, row| {
+                col.push(row.iter().fold(
+                    widget::row::with_capacity(8).spacing(space.space_xxxs),
+                    |r, c| r.push(swatch(*c, s.style.color)),
+                ))
+            },
+        );
         col = col.push(widget::text::caption("Color")).push(swatches);
     }
     if rel.thickness {
@@ -155,7 +154,7 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
         };
         col = col.push(widget::text::caption("Hide")).push(
             widget::row::with_capacity(8)
-                .spacing(6)
+                .spacing(space.space_xxs)
                 .push(pick("Solid", RedactStyle::Solid))
                 .push(pick("Blocks", RedactStyle::Blocks)),
         );
@@ -163,7 +162,7 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
     if s.tool == Tool::Crop {
         col = col.push(
             widget::row::with_capacity(2)
-                .spacing(6)
+                .spacing(cosmic::theme::spacing().space_xxs)
                 .push(widget::button::suggested("Crop").on_press(Message::ApplyCrop))
                 .push(widget::button::standard("Cancel").on_press(Message::CancelCrop)),
         );
@@ -172,18 +171,24 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
 }
 
 fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
-    // With the icon's 16 px, a target of 32.
-    let pad = 8;
+    let space = cosmic::theme::spacing();
     let mut row = widget::row::with_capacity(20)
-        .spacing(if app.narrow { 0 } else { 4 })
+        .spacing(if app.narrow { 0 } else { space.space_xxxs })
         .align_y(Alignment::Center)
-        .padding([6, if app.narrow { 4 } else { 8 }]);
+        .padding([
+            space.space_xxs,
+            if app.narrow {
+                space.space_xxxs
+            } else {
+                space.space_xxs
+            },
+        ]);
     for t in Tool::ALL {
         let picked = s.tool == t;
         let press = Message::Tool(t);
         let b: Element<'_, Message> = match icons::tool(t) {
             Some(glyph) => {
-                let b = widget::button::icon(glyph).on_press(press).padding(pad);
+                let b = widget::button::icon(glyph).on_press(press);
                 if picked {
                     b.class(theme::Button::Suggested).into()
                 } else {
@@ -212,7 +217,7 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
             &mut row,
             widget::row::with_capacity(8)
                 .align_y(Alignment::Center)
-                .padding([0, 4, 4, 4]),
+                .padding([0, space.space_xxxs, space.space_xxxs, space.space_xxxs]),
         )
     });
     row = row.push(widget::Space::new().width(Length::Fill));
@@ -233,7 +238,7 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
         });
     }
     let named = |glyph: widget::icon::Handle, tip: &'static str, m: Option<Message>| {
-        let b = widget::button::icon(glyph).padding(pad).on_press_maybe(m);
+        let b = widget::button::icon(glyph).on_press_maybe(m);
         widget::tooltip(
             b,
             widget::text::body(tip),
@@ -278,14 +283,15 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
 
 fn banner(app: &App) -> Option<Element<'_, Message>> {
     let text = widget::text::body(app.banner.clone()?).width(Length::Fill);
+    let space = cosmic::theme::spacing();
     let row = widget::row::with_capacity(8)
-        .spacing(8)
+        .spacing(space.space_xxs)
         .align_y(Alignment::Center)
         .push(text)
         .push(widget::button::text("Dismiss").on_press(Message::DismissBanner));
     Some(
         widget::container(row)
-            .padding([6, 12])
+            .padding([space.space_xxs, space.space_xs])
             .width(Length::Fill)
             .class(theme::Container::Card)
             .into(),
@@ -295,9 +301,10 @@ fn banner(app: &App) -> Option<Element<'_, Message>> {
 pub fn content(app: &App) -> Element<'_, Message> {
     let Some(s) = &app.session else {
         let msg = app.open_error.clone().unwrap_or_default();
+        let space = cosmic::theme::spacing();
         let mut col = widget::column::with_capacity(8)
-            .spacing(12)
-            .padding(16)
+            .spacing(space.space_xs)
+            .padding(space.space_s)
             .align_x(Alignment::Center)
             .push(widget::text::title3("Cannot open this file"))
             .push(widget::text::body(msg))
