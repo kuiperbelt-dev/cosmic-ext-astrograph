@@ -21,8 +21,8 @@ pub struct Theme {
     pub font_weight: Weight,
     /// Corner radius of buttons and panels, in logical pixels.
     pub radius: f32,
-    /// COSMIC's compact interface density.
-    pub compact: bool,
+    /// The theme's spacing, which follows the desktop's density.
+    pub space: Spacing,
     /// Whether the theme is the dark one.
     pub dark: bool,
 }
@@ -36,8 +36,39 @@ impl Default for Theme {
             font_family: Some(DEFAULT_FONT.to_owned()),
             font_weight: Weight::Normal,
             radius: 8.0,
-            compact: false,
+            space: Spacing::default(),
             dark: true,
+        }
+    }
+}
+
+/// The steps of COSMIC's spacing that the drawn surfaces use, in logical pixels.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub struct Spacing {
+    #[serde(rename = "space_xxxs")]
+    pub xxxs: u16,
+    #[serde(rename = "space_xxs")]
+    pub xxs: u16,
+    #[serde(rename = "space_xs")]
+    pub xs: u16,
+    #[serde(rename = "space_s")]
+    pub s: u16,
+    #[serde(rename = "space_l")]
+    pub l: u16,
+    #[serde(rename = "space_xl")]
+    pub xl: u16,
+}
+
+impl Default for Spacing {
+    /// Standard density.
+    fn default() -> Spacing {
+        Spacing {
+            xxxs: 4,
+            xxs: 8,
+            xs: 12,
+            s: 16,
+            l: 32,
+            xl: 48,
         }
     }
 }
@@ -152,17 +183,19 @@ impl Theme {
         let mode = if theme.dark { "Dark" } else { "Light" };
         theme.apply_shape(
             read_theme(mode, "corner_radii").as_deref(),
-            read("com.system76.CosmicTk/v1/interface_density").as_deref(),
+            read_theme(mode, "spacing").as_deref(),
         );
         theme
     }
 
-    /// Reads the corner radius and the interface density; a missing or unreadable text keeps the default.
-    pub fn apply_shape(&mut self, radii: Option<&str>, density: Option<&str>) {
+    /// Reads the corner radius and the spacing; a missing or unreadable text keeps the default.
+    pub fn apply_shape(&mut self, radii: Option<&str>, spacing: Option<&str>) {
         if let Some(r) = radii.and_then(|t| ron::from_str::<CornerRadii>(t).ok()) {
             self.radius = r.radius_m.0.clamp(0.0, 32.0);
         }
-        self.compact = density.is_some_and(|d| d.trim() == "Compact");
+        if let Some(space) = spacing.and_then(|t| ron::from_str(t).ok()) {
+            self.space = space;
+        }
     }
 
     /// Builds a theme from the files' texts. `accent` and `background` are asked for by mode name, "Dark" or

@@ -3,6 +3,7 @@
 
 use super::bar_layout::{self, Dest, Inputs, Item, Layout, Metrics, Offer};
 use super::layout::IRect;
+use super::theme::Spacing;
 use crate::geometry::Point;
 use crate::place::other_place;
 use crate::select::Mode;
@@ -130,9 +131,9 @@ fn folder_name(save_to: &SaveTo) -> Option<String> {
 }
 
 impl Toolbar {
-    pub fn new(options: Options, mode: Mode, offer: bool, compact: bool) -> Toolbar {
+    pub fn new(options: Options, mode: Mode, offer: bool, space: &Spacing) -> Toolbar {
         let offer = if offer { Offer::Ask } else { Offer::None };
-        let metrics = Metrics::new(compact);
+        let metrics = Metrics::new(space);
         let folder = folder_name(&options.save_to);
         let ctrl_folder = options.ctrl_to.as_ref().and_then(folder_name);
         Toolbar {

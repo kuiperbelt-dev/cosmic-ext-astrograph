@@ -23,7 +23,7 @@ fn options() -> Options {
 }
 
 fn bar_on(screen: (i32, i32), offer: bool) -> Toolbar {
-    let mut t = Toolbar::new(options(), Mode::Region, offer, false);
+    let mut t = Toolbar::new(options(), Mode::Region, offer, &Default::default());
     t.relayout(screen, &body, &small);
     t
 }

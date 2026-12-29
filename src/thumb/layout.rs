@@ -24,7 +24,7 @@ pub const BUTTON: f64 = 32.0;
 const TIP_H: f64 = 26.0;
 /// The box that says a picture was deleted, and its Undo button's width.
 const DELETED_W: f64 = 160.0;
-const DELETED_H: f64 = 40.0;
+const DELETED_H: f64 = 44.0;
 const UNDO_W: f64 = 64.0;
 pub const TIP_PAD: f64 = 10.0;
 

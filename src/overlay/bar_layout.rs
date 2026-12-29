@@ -3,6 +3,7 @@
 
 use super::keys::HELP;
 use super::layout::IRect;
+use super::theme::Spacing;
 use super::toolbar::KeysDone;
 use crate::geometry::Point;
 use crate::settings::{SaveTo, Timer};
@@ -108,37 +109,23 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    pub fn new(compact: bool) -> Metrics {
-        if compact {
-            Metrics {
-                pad: 4,
-                inner: 4,
-                item_h: 28,
-                icon: 16,
-                gap: 8,
-                x_pad: 8,
-                row_h: 28,
-                panel_pad: 8,
-                stack_gap: 8,
-                margin_bottom: 48,
-                margin_side: 16,
-                tip_h: 28,
-            }
-        } else {
-            Metrics {
-                pad: 8,
-                inner: 4,
-                item_h: 32,
-                icon: 20,
-                gap: 8,
-                x_pad: 12,
-                row_h: 36,
-                panel_pad: 12,
-                stack_gap: 8,
-                margin_bottom: 48,
-                margin_side: 16,
-                tip_h: 28,
-            }
+    pub fn new(space: &Spacing) -> Metrics {
+        let [xxxs, xxs, xs, s, l, xl] =
+            [space.xxxs, space.xxs, space.xs, space.s, space.l, space.xl].map(i32::from);
+        // The bar's buttons and the panel's rows never get as small as the desktop's compact buttons.
+        Metrics {
+            pad: xxs,
+            inner: xxxs,
+            item_h: l.max(28),
+            icon: if l < 32 { 16 } else { 20 },
+            gap: xxs,
+            x_pad: xs,
+            row_h: (l + xxxs).max(28),
+            panel_pad: xs,
+            stack_gap: xxs,
+            margin_bottom: xl,
+            margin_side: s,
+            tip_h: 20 + xxs,
         }
     }
 
@@ -442,7 +429,10 @@ pub fn layout(
         .min(max_w.max(160)));
     let inner_w = panel_w - 2 * m.panel_pad;
     let heading_h = 24;
-    let places_h = heading_h + 5 * m.row_h + m.stack_gap + heading_h + m.row_h;
+    // The first heading shares its line with the Keys button.
+    let top_h = m.item_h;
+    let timer_h = m.item_h + 2 * m.inner;
+    let places_h = top_h + 5 * m.row_h + m.stack_gap + heading_h + timer_h;
     let switches_h = toggles.len() as i32 * m.row_h;
     let tall_h = 2 * m.panel_pad + places_h + m.stack_gap + switches_h;
     // On a screen too short for one column above the bar, the switches go in a second one.
@@ -452,7 +442,7 @@ pub fn layout(
         1
     };
     let panel_h = if columns == 2 {
-        2 * m.panel_pad + places_h.max(heading_h + switches_h)
+        2 * m.panel_pad + places_h.max(top_h + switches_h)
     } else {
         tall_h
     };
@@ -489,10 +479,10 @@ pub fn layout(
         let mut y = panel_rect.y + m.panel_pad;
         panel_labels.push(Label {
             text: "Save to".into(),
-            rect: IRect::new(px, y, inner_w, heading_h),
+            rect: IRect::new(px, y, inner_w, top_h),
             kind: TextKind::Heading,
         });
-        y += heading_h;
+        y += top_h;
         for d in &rows {
             panel_items.push((Item::Save(*d), IRect::new(px, y, inner_w, m.row_h)));
             y += m.row_h;
@@ -525,7 +515,7 @@ pub fn layout(
             kind: TextKind::Heading,
         });
         y += heading_h;
-        let seg = IRect::new(px, y, inner_w, m.row_h);
+        let seg = IRect::new(px, y, inner_w, timer_h);
         timer_row = Some(seg);
         let cell = (inner_w - 2 * m.inner) / 3 / 4 * 4;
         for (i, t) in [Timer::None, Timer::Secs5, Timer::Secs10]
@@ -534,19 +524,14 @@ pub fn layout(
         {
             panel_items.push((
                 Item::Timer(t),
-                IRect::new(
-                    px + m.inner + i as i32 * cell,
-                    y + m.inner,
-                    cell,
-                    m.row_h - 2 * m.inner,
-                ),
+                IRect::new(px + m.inner + i as i32 * cell, y + m.inner, cell, m.item_h),
             ));
         }
-        y += m.row_h + m.stack_gap;
+        y += timer_h + m.stack_gap;
         let mut x = px;
         if columns == 2 {
             x += panel_w;
-            y = panel_rect.y + m.panel_pad + heading_h;
+            y = panel_rect.y + m.panel_pad + top_h;
         }
         for item in [
             Item::ShowPointer,
@@ -568,7 +553,7 @@ pub fn layout(
                 panel_rect.right() - m.panel_pad - keys_w,
                 panel_rect.y + m.panel_pad,
                 keys_w,
-                heading_h,
+                top_h,
             ),
         ));
     }
