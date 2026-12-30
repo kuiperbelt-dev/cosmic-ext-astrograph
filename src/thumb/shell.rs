@@ -64,10 +64,6 @@ const MAX_REOPENS: u8 = 3;
 /// How long a performed drop may wait for the app to say it has the data.
 const DROP_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
-fn log(message: &str) {
-    crate::log!("thumbnail: {message}");
-}
-
 /// The slow part of a button's action, finished on a worker thread.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Action {
@@ -171,7 +167,7 @@ pub(super) fn run(config: Config, rx: Receiver<Cmd>, bell: Arc<OwnedFd>, shared:
     let mut shell = match Shell::connect(config, shared.clone(), bell.clone()) {
         Ok(s) => s,
         Err(e) => {
-            log(&format!("cannot start: {e}"));
+            cosmic_ext_log::error!("thumbnail-failed", "The thumbnails cannot start: {e}");
             finish_without(&rx, &shared);
             return;
         }
@@ -298,7 +294,10 @@ impl Shell {
             }
             let wait = self.wait_ms();
             if let Err(e) = self.turn(wait, bell) {
-                log(&format!("connection lost: {e}"));
+                cosmic_ext_log::error!(
+                    "thumbnail-failed",
+                    "The thumbnails lost the connection: {e}"
+                );
                 self.fail_all();
                 *self.shared.handle.lock().unwrap() = None;
                 return;
@@ -378,7 +377,10 @@ impl Shell {
     /// Sends our requests and waits until the compositor has handled them.
     fn settle(&mut self) {
         if self.queue.roundtrip(&mut self.state).is_err() {
-            log("the compositor did not answer a round trip");
+            cosmic_ext_log::warning!(
+                "compositor-silent",
+                "The compositor did not answer a round trip"
+            );
         }
     }
 
@@ -428,7 +430,7 @@ impl Shell {
         let image = match decoded {
             Ok(i) => i,
             Err(e) => {
-                log(&format!("no thumbnail: {e}"));
+                cosmic_ext_log::warning!("thumbnail-failed", "No thumbnail: {e}");
                 self.lose_card();
                 return;
             }
@@ -500,11 +502,12 @@ impl Shell {
                 trashed: None,
             },
         );
-        log(&format!(
+        cosmic_ext_log::debug!(
+            "timing",
             "card ready in {} ms, {} on screen",
             begun.elapsed().as_millis(),
             screen.cards.len()
-        ));
+        );
     }
 
     fn handle_input(&mut self) {
@@ -726,16 +729,19 @@ impl Shell {
                     .map_err(|e| format!("{:?}", e.kind()))
                     .and_then(|b| clipboard.set_png(b));
                 match copied {
-                    Ok(()) => log("copied"),
+                    Ok(()) => cosmic_ext_log::debug!("copied", "copied"),
                     Err(e) => {
-                        log(&format!("copy failed: {e}"));
+                        cosmic_ext_log::error!(
+                            "clipboard-failed",
+                            "The picture could not be copied: {e}"
+                        );
                         let (summary, body) = Action::Copy.failure();
                         notifier.failure(summary, body);
                     }
                 }
             });
         if let Err(e) = spawned {
-            log(&format!("cannot start a worker: {:?}", e.kind()));
+            cosmic_ext_log::error!("thread-failed", "An action could not start: {:?}", e.kind());
         }
     }
 
@@ -751,11 +757,15 @@ impl Shell {
         };
         match actions::open_in_editor(&file) {
             Ok(()) => {
-                log("editor started");
+                cosmic_ext_log::debug!("editor-started", "editor started");
                 self.close_pin(id);
             }
             Err(e) => {
-                log(&format!("the editor did not start: {:?}", e.kind()));
+                cosmic_ext_log::error!(
+                    "editor-start-failed",
+                    "The editor did not start: {:?}",
+                    e.kind()
+                );
                 self.notify_failure(
                     "Could not open the editor",
                     "The editor did not start. Install Astrograph again.",
@@ -782,11 +792,14 @@ impl Shell {
             .first()
             .map(|o| (o.wl.clone(), o.name.clone().unwrap_or_default()))
         else {
-            log("pin closed: no screen left");
+            cosmic_ext_log::debug!("pin-closed", "pin closed: no screen left");
             return;
         };
         if reopened > MAX_REOPENS {
-            log("pin closed: the compositor keeps closing it");
+            cosmic_ext_log::warning!(
+                "pin-closed",
+                "A pin was closed: the compositor keeps closing it"
+            );
             return;
         }
         let new_id = self.next_id;
@@ -804,9 +817,9 @@ impl Shell {
             Ok(mut w) => {
                 w.reopened = reopened;
                 self.pins.push(w);
-                log("pin moved to another screen");
+                cosmic_ext_log::debug!("pin-moved", "pin moved to another screen");
             }
-            Err(e) => log(&format!("pin closed: {e}")),
+            Err(e) => cosmic_ext_log::warning!("pin-closed", "A pin was closed: {e}"),
         }
     }
 
@@ -817,7 +830,7 @@ impl Shell {
             if self.focus == Some(Focus::Pin(id)) {
                 self.focus = None;
             }
-            log("pin closed");
+            cosmic_ext_log::debug!("pin-closed", "pin closed");
         }
     }
 
@@ -840,11 +853,15 @@ impl Shell {
                     if let Some(file) = file_of(self, id) {
                         match actions::open_in_editor(&file) {
                             Ok(()) => {
-                                log("editor started");
+                                cosmic_ext_log::debug!("editor-started", "editor started");
                                 self.dismiss(screen, id, now);
                             }
                             Err(e) => {
-                                log(&format!("the editor did not start: {:?}", e.kind()));
+                                cosmic_ext_log::error!(
+                                    "editor-start-failed",
+                                    "The editor did not start: {:?}",
+                                    e.kind()
+                                );
                                 self.notify_failure(
                                     "Could not open the editor",
                                     "The editor did not start. Install Astrograph again.",
@@ -907,7 +924,11 @@ impl Shell {
                             .name("show-in-files".into())
                             .spawn(move || {
                                 if let Err(e) = crate::reveal::show(&file) {
-                                    log(&format!("could not show the folder: {:?}", e.kind()));
+                                    cosmic_ext_log::error!(
+                                        "show-folder-failed",
+                                        "The folder could not be shown: {:?}",
+                                        e.kind()
+                                    );
                                     notifier.failure(
                                         "Could not show the file",
                                         "No program opened the folder. Open it in Files.",
@@ -915,7 +936,11 @@ impl Shell {
                                 }
                             });
                         if let Err(e) = spawned {
-                            log(&format!("cannot start a worker: {:?}", e.kind()));
+                            cosmic_ext_log::error!(
+                                "thread-failed",
+                                "An action could not start: {:?}",
+                                e.kind()
+                            );
                         }
                     }
                 }
@@ -992,7 +1017,7 @@ impl Shell {
         {
             Ok(i) => i,
             Err(e) => {
-                log(&format!("cannot pin: {e}"));
+                cosmic_ext_log::error!("pin-failed", "The picture could not be pinned: {e}");
                 return false;
             }
         };
@@ -1011,11 +1036,11 @@ impl Shell {
         ) {
             Ok(w) => {
                 self.pins.push(w);
-                log("pinned");
+                cosmic_ext_log::debug!("pinned", "pinned");
                 true
             }
             Err(e) => {
-                log(&format!("cannot pin: {e}"));
+                cosmic_ext_log::error!("pin-failed", "The picture could not be pinned: {e}");
                 false
             }
         }
@@ -1059,7 +1084,7 @@ impl Shell {
             });
         if let Err(e) = spawned {
             self.pending.finish(&screen_name, card, action);
-            log(&format!("cannot start a worker: {:?}", e.kind()));
+            cosmic_ext_log::error!("thread-failed", "An action could not start: {:?}", e.kind());
             let (summary, body) = action.failure();
             self.notify_failure(summary, body);
         }
@@ -1071,21 +1096,26 @@ impl Shell {
             self.pending.finish(&done.screen, done.card, done.action);
             match done.result {
                 Ok(trashed) => {
-                    log(match done.action {
-                        Action::Copy => "copied",
-                        Action::CopyText => "text copied",
-                        Action::Delete => "moved to the trash",
-                        Action::Undo => "restored from the trash",
-                        Action::Save => "saved",
-                    });
+                    cosmic_ext_log::debug!(
+                        "action",
+                        "{}",
+                        match done.action {
+                            Action::Copy => "copied",
+                            Action::CopyText => "text copied",
+                            Action::Delete => "moved to the trash",
+                            Action::Undo => "restored from the trash",
+                            Action::Save => "saved",
+                        }
+                    );
                     let now = self.now();
                     self.done(&done.screen, done.card, done.action, trashed, now);
                 }
                 Err(kind) if kind == crate::ocr::Error::Canceled.to_string() => {
-                    log("copy text canceled");
+                    cosmic_ext_log::debug!("canceled", "copy text canceled");
                 }
                 Err(kind) => {
-                    log(&format!(
+                    cosmic_ext_log::error!(
+                        "action-failed",
                         "{} failed: {kind}",
                         match done.action {
                             Action::Copy => "copy",
@@ -1094,7 +1124,7 @@ impl Shell {
                             Action::Undo => "restore",
                             Action::Save => "save",
                         }
-                    ));
+                    );
                     let (summary, body) = done.action.failure();
                     // Words from the OCR module say what to do; every other failure keeps its fixed text.
                     let body = if done.action == Action::CopyText {
@@ -1184,7 +1214,10 @@ impl Shell {
             &self.state.shm,
             &self.state.compositor,
         ) else {
-            log("dragging needs wl_data_device_manager, which the compositor lacks");
+            cosmic_ext_log::warning!(
+                "no-dragging",
+                "Dragging needs wl_data_device_manager, which the compositor lacks"
+            );
             return;
         };
         // The icon is the picture at its logical size, so it looks the same on any screen.
@@ -1212,7 +1245,7 @@ impl Shell {
             icon.damage_buffer(0, 0, icon_image.w as i32, icon_image.h as i32);
             icon.commit();
         }
-        log("drag started");
+        cosmic_ext_log::debug!("drag", "drag started");
         if let Some(s) = self.screens.iter_mut().find(|s| s.name == screen) {
             s.stack.set_dragging(id, true);
         }
@@ -1246,7 +1279,7 @@ impl Shell {
                 .map(|(id, _)| *id)
                 .collect();
             for id in stale {
-                log("a card's file changed: the card goes");
+                cosmic_ext_log::debug!("card-stale", "a card's file changed: the card goes");
                 if let Some(c) = s.cards.get_mut(&id) {
                     c.stale = true;
                 }
@@ -1270,7 +1303,7 @@ impl Shell {
                 if let Some(s) = self.screens.iter_mut().find(|s| s.name == screen) {
                     s.stack.dismiss(card, now);
                 }
-                log("drop performed");
+                cosmic_ext_log::debug!("drag", "drop performed");
             }
             let stuck = self.drags[i]
                 .performed
@@ -1280,11 +1313,15 @@ impl Shell {
                 continue;
             }
             let d = self.drags.remove(i);
-            log(match how {
-                Outcome::Dropped => "drag finished",
-                Outcome::Canceled => "drag canceled",
-                _ => "drag abandoned",
-            });
+            cosmic_ext_log::debug!(
+                "drag",
+                "{}",
+                match how {
+                    Outcome::Dropped => "drag finished",
+                    Outcome::Canceled => "drag canceled",
+                    _ => "drag abandoned",
+                }
+            );
             if let Some(s) = self.screens.iter_mut().find(|s| s.name == d.screen) {
                 s.stack.set_dragging(d.card, false);
                 if how == Outcome::Canceled && d.performed.is_none() {
@@ -1315,9 +1352,10 @@ impl Shell {
                     if self.screens[k].refusals > MAX_REFUSALS {
                         // The compositor keeps closing it: give up on this screen rather than ask forever.
                         let n = self.screens[k].give_up();
-                        log(&format!(
-                            "the compositor refuses the thumbnails here; {n} dropped"
-                        ));
+                        cosmic_ext_log::warning!(
+                            "thumbnail-refused",
+                            "The compositor refuses the thumbnails here; {n} dropped"
+                        );
                         for _ in 0..n {
                             self.lose_card();
                         }
@@ -1331,7 +1369,10 @@ impl Shell {
                     if let Err(e) =
                         self.screens[k].show(&mut self.state, &self.qh, id, output.as_ref())
                     {
-                        log(&format!("cannot show: {e}"));
+                        cosmic_ext_log::warning!(
+                            "thumbnail-failed",
+                            "A thumbnail could not be shown: {e}"
+                        );
                     }
                 }
             }
@@ -1401,6 +1442,6 @@ impl Shell {
             p.close(&mut self.state);
         }
         let _ = self.queue.roundtrip(&mut self.state);
-        log("thumbnail thread ended");
+        cosmic_ext_log::debug!("thumbnail-ended", "thumbnail thread ended");
     }
 }

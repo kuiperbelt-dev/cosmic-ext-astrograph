@@ -188,12 +188,13 @@ impl Capturer {
         }
         self.flush();
         waited?;
-        log(&format!(
+        cosmic_ext_log::debug!(
+            "timing",
             "screens: {} of {} captured in {} ms",
             results.iter().filter(|(_, r)| r.is_ok()).count(),
             results.len(),
             begun.elapsed().as_millis()
-        ));
+        );
         Ok(results)
     }
 
@@ -295,11 +296,12 @@ impl Capturer {
         let done = self.wait_until(begun + DESCRIBE_WAIT, |s| {
             !s.awaiting_description(Instant::now())
         })?;
-        log(&format!(
+        cosmic_ext_log::debug!(
+            "timing",
             "windows: waited {} ms for a new window, {}",
             begun.elapsed().as_millis(),
             if done { "complete" } else { "gave up" }
-        ));
+        );
         Ok(())
     }
 
@@ -325,7 +327,8 @@ impl Capturer {
                 Err(e) => (Err(e), None),
             },
         };
-        log(&format!(
+        cosmic_ext_log::debug!(
+            "timing",
             "window: {} in {} ms{}",
             if outcome.is_ok() {
                 "captured"
@@ -338,7 +341,7 @@ impl Capturer {
                 s * 100.0,
                 (begun.elapsed() - captured).as_millis()
             ))
-        ));
+        );
         outcome
     }
 
@@ -524,7 +527,10 @@ impl Capturer {
     }
 
     fn break_with(&mut self, error: Error) -> Error {
-        log(&format!("connection unusable: {error}"));
+        cosmic_ext_log::warning!(
+            "capture-connection-lost",
+            "The capture connection cannot be used: {error}"
+        );
         self.broken = Some(error.clone());
         error
     }
@@ -698,11 +704,6 @@ fn overlap(rect: &Rect, w: f64, h: f64) -> f64 {
     let x = (rect.x + rect.w).min(w) - rect.x.max(0.0);
     let y = (rect.y + rect.h).min(h) - rect.y.max(0.0);
     x.max(0.0) * y.max(0.0)
-}
-
-/// A line on stderr with a timestamp. Sizes, timings and errors only; never window titles or pixels.
-pub(crate) fn log(message: &str) {
-    crate::log!("capture: {message}");
 }
 
 #[cfg(test)]

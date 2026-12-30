@@ -66,7 +66,11 @@ pub fn mark_answered(settings_path: &Path) {
         s.ctrl_keys_offer_answered = true;
     };
     if let Err(e) = settings::update(settings_path, answered) {
-        crate::log!("settings were not saved: {:?}", e.kind());
+        cosmic_ext_log::warning!(
+            "settings-save-failed",
+            "The settings could not be saved: {:?}",
+            e.kind()
+        );
     }
 }
 
@@ -99,7 +103,7 @@ impl Offer {
             let state_dir = if std::env::var_os(NO_OFFER).is_some() {
                 None
             } else {
-                crate::log::state_dir()
+                crate::settings::state_dir()
             };
             Offer::new(Address::Session, state_dir)
         })
@@ -162,12 +166,18 @@ impl Offer {
             .name("keys-offer-close".into())
             .spawn(move || {
                 if let Err(e) = close(&bus, id, &owner) {
-                    crate::log!("keys offer: card not closed: {e}");
+                    cosmic_ext_log::warning!(
+                        "notification-failed",
+                        "The offer's card could not be closed: {e}"
+                    );
                 }
                 let _ = done.send(());
             });
         if let Err(e) = spawned {
-            crate::log!("keys offer: no thread: {e}");
+            cosmic_ext_log::warning!(
+                "thread-failed",
+                "A thread for the offer of keys could not start: {e}"
+            );
         }
         wait
     }
@@ -222,7 +232,10 @@ impl Offer {
             open,
             |lines| {
                 if let Err(e) = self.say(&lines.join("\n")) {
-                    crate::log!("keys offer: could not show the result: {e}");
+                    cosmic_ext_log::warning!(
+                        "notification-failed",
+                        "The result of the offer could not be shown: {e}"
+                    );
                 }
             },
         )
@@ -281,7 +294,7 @@ impl Offer {
             .map_err(text)?;
         *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, owner.clone()));
         self.count_ask();
-        crate::log!("keys offer: asked");
+        cosmic_ext_log::debug!("offer-asked", "keys offer: asked");
         let (tx, rx) = mpsc::channel();
         forward_signals(signals, owner.clone(), tx.clone());
         watch_owner(changes, tx);
@@ -422,7 +435,11 @@ fn open_selection() {
                 let _ = child.wait();
             });
         }
-        Err(e) => crate::log!("keys offer: no selection opened: {:?}", e.kind()),
+        Err(e) => cosmic_ext_log::warning!(
+            "selection-start-failed",
+            "The selection could not be opened: {:?}",
+            e.kind()
+        ),
     }
 }
 
@@ -460,12 +477,17 @@ pub fn offer_in_background(settings_path: PathBuf) {
                 );
                 match result {
                     Ok(_) => return,
-                    Err(e) => crate::log!("keys offer: not shown yet: {e}"),
+                    Err(e) => {
+                        cosmic_ext_log::debug!("offer-not-shown", "keys offer: not shown yet: {e}")
+                    }
                 }
             }
         });
     if let Err(e) = spawned {
-        crate::log!("keys offer: no thread: {e}");
+        cosmic_ext_log::warning!(
+            "thread-failed",
+            "A thread for the offer of keys could not start: {e}"
+        );
     }
 }
 

@@ -17,8 +17,9 @@ pub fn take_over(args: &[&str]) -> bool {
         return true;
     };
     if let Err(e) = rename_default_app(&config, EDITOR_BEFORE, EDITOR_ID) {
-        say!(
-            "cosmic-ext-astrograph: the default app of the earlier version was not taken over: {e}"
+        cosmic_ext_log::warning!(
+            "default-app-not-carried",
+            "The default app of the earlier version was not taken over: {e}"
         );
     }
     // Every program of the app comes here, so only a login before any other start finds the item still to be taken
@@ -27,8 +28,9 @@ pub fn take_over(args: &[&str]) -> bool {
         Ok(LoginItem::Off) => args != ["serve"],
         Ok(_) => true,
         Err(e) => {
-            say!(
-                "cosmic-ext-astrograph: the login item of the earlier version was not taken over: {e}"
+            cosmic_ext_log::warning!(
+                "login-item-not-carried",
+                "The login item of the earlier version was not taken over: {e}"
             );
             true
         }

@@ -249,7 +249,8 @@ pub fn recognize_within(
     let text = reader.join().unwrap_or_default();
     let no_language = complaint.join().unwrap_or(false);
     let status = outcome?;
-    crate::log!(
+    cosmic_ext_log::debug!(
+        "text-read",
         "ocr: {}x{} picture read in {} ms, exit {:?}, {} bytes",
         pic.width,
         pic.height,

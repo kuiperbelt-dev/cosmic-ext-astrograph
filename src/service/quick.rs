@@ -72,12 +72,16 @@ impl Worker {
             .collect();
         let chosen = default_screen(&marks, None, &active).map(|(i, _)| i);
         let mut screens = Vec::new();
-        for (name, result) in results {
+        for (_, result) in results {
             match result {
                 Ok(s) => screens.push(s),
                 Err(e) => {
                     // A picture with a screen missing would pass for the whole desktop.
-                    crate::log!("desktop: screen {name} failed: {}", super::capture_code(&e));
+                    cosmic_ext_log::debug!(
+                        "screen-failed",
+                        "desktop: a screen failed: {}",
+                        super::capture_code(&e)
+                    );
                     return self.capture_failed(&e);
                 }
             }
@@ -113,7 +117,8 @@ impl Worker {
         let rect = PixelRect::new(0, 0, image.width, image.height);
         let on = OnScreen::from(&screens[chosen]);
         let reply = self.finish((&image).into(), rect, place, false, &settings, Some(on));
-        crate::log!(
+        cosmic_ext_log::debug!(
+            "timing",
             "desktop {}x{} of {} screens: captured in {} ms, composed in {} ms, done in {} ms",
             image.width,
             image.height,
@@ -137,7 +142,7 @@ impl Worker {
             Err(e) => return self.capture_failed(&e),
         };
         let Some(window) = found else {
-            crate::log!("active window: no window has the focus");
+            cosmic_ext_log::debug!("no-window", "active window: no window has the focus");
             self.deps.notifier.failure(
                 "Nothing to capture",
                 "No window is active. Click a window, then press the key again.",
@@ -155,7 +160,11 @@ impl Worker {
             ),
         };
         let reply = self.window(&window.picture, place, false, &settings, Some(on));
-        crate::log!("active window: done in {} ms", begun.elapsed().as_millis());
+        cosmic_ext_log::debug!(
+            "timing",
+            "active window: done in {} ms",
+            begun.elapsed().as_millis()
+        );
         reply
     }
 }

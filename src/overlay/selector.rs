@@ -142,7 +142,7 @@ impl Chooser {
     /// The folder chosen becomes the one the Ctrl keys use when `for_ctrl`, else the usual one.
     fn open(&self, for_ctrl: bool) -> bool {
         if self.busy.swap(true, Ordering::SeqCst) {
-            crate::log!("the folder chooser is already open");
+            cosmic_ext_log::debug!("chooser-open", "the folder chooser is already open");
             return false;
         }
         let busy = self.busy.clone();
@@ -154,22 +154,22 @@ impl Chooser {
             .spawn(move || {
                 match choose() {
                     Ok(Some(path)) => {
-                        crate::log!("save folder chosen");
+                        cosmic_ext_log::debug!("folder-chosen", "save folder chosen");
                         let folder = SaveTo::Folder(path);
                         if let Err(e) = settings::update(&settings_path, |s| match for_ctrl {
                             true => s.ctrl_to = Some(folder),
                             false => s.save_to = folder,
                         }) {
-                            crate::log!("settings were not saved: {:?}", e.kind());
+                            cosmic_ext_log::warning!("settings-save-failed", "The settings could not be saved: {:?}", e.kind());
                             notifier.failure(
                                 "Could not keep the folder",
                                 "The settings could not be saved. The disk may be full, or your settings folder is write-protected.",
                             );
                         }
                     }
-                    Ok(None) => crate::log!("the folder chooser was canceled"),
-                    Err(e) => {
-                        crate::log!("the folder chooser failed: {e}");
+                    Ok(None) => cosmic_ext_log::debug!("canceled", "the folder chooser was canceled"),
+                    Err(_) => {
+                        cosmic_ext_log::error!("folder-chooser-failed", "The folder chooser failed");
                         notifier.failure(
                             "Could not choose a folder",
                             "The folder window did not open. Install the “xdg-desktop-portal-cosmic” package, then log out and back in.",
@@ -300,6 +300,7 @@ impl OverlaySelector {
             timing,
             on_gone,
             gone: false,
+            unreachable: false,
         };
         std::thread::Builder::new()
             .name("overlay".into())
@@ -376,6 +377,8 @@ struct Worker {
     timing: Timing,
     on_gone: Box<dyn Fn() + Send>,
     gone: bool,
+    /// Set from the first failed connection to the next one that works.
+    unreachable: bool,
 }
 
 /// What the toolbar asks of the service while the selection is open: keep an option, set up the keys.
@@ -386,7 +389,11 @@ struct Bridge {
 impl Bridge {
     fn keep(&self, change: impl FnOnce(&mut Settings)) {
         if let Err(e) = settings::update(&self.settings_path, change) {
-            crate::log!("settings were not saved: {:?}", e.kind());
+            cosmic_ext_log::warning!(
+                "settings-save-failed",
+                "The settings could not be saved: {:?}",
+                e.kind()
+            );
         }
     }
 }
@@ -436,8 +443,8 @@ pub fn keys_answer(result: Result<keys::Report, String>, set: bool) -> KeysDone 
                 failed: true,
             }
         }
-        Err(e) => {
-            crate::log!("keys were not set up: {e}");
+        Err(_) => {
+            cosmic_ext_log::error!("keys-failed", "The keys could not be set up");
             KeysDone {
                 text: "Could not set up the keys".to_owned(),
                 set,
@@ -477,7 +484,7 @@ fn change_keys(change: Keys) -> KeysDone {
         Keys::Remove => {}
     }
     let failed = keys::remove(&setup)
-        .inspect_err(|e| crate::log!("keys were not removed: {e}"))
+        .inspect_err(|_| cosmic_ext_log::error!("keys-failed", "The keys could not be removed"))
         .is_err();
     KeysDone {
         text: "Could not remove the keys".to_owned(),
@@ -546,7 +553,10 @@ impl Worker {
     fn guarded(&mut self, task: Task) {
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.task(task)));
         if caught.is_err() {
-            crate::log!("the overlay thread panicked; starting from a new connection");
+            cosmic_ext_log::error!(
+                "overlay-fault",
+                "The selection screen stopped on a fault and starts from a new connection"
+            );
             self.overlay = None;
         }
     }
@@ -639,16 +649,28 @@ impl Worker {
         match Overlay::connect(self.config.clone()) {
             Ok(mut overlay) => {
                 overlay.warm();
-                crate::log!("overlay connected");
+                if std::mem::take(&mut self.unreachable) {
+                    cosmic_ext_log::info!("compositor-back", "The compositor is reachable again");
+                } else {
+                    cosmic_ext_log::debug!("connected", "overlay connected");
+                }
                 self.overlay = Some(overlay);
                 self.absence.connected();
                 true
             }
             Err(e) => {
-                crate::log!("overlay cannot connect: {e}");
+                if !std::mem::replace(&mut self.unreachable, true) {
+                    cosmic_ext_log::warning!(
+                        "compositor-unreachable",
+                        "The compositor cannot be reached: {e}"
+                    );
+                }
                 if self.absence.failed(Instant::now()) && !self.gone {
                     self.gone = true;
-                    crate::log!("the compositor has been gone too long; the service stops");
+                    cosmic_ext_log::error!(
+                        "compositor-gone",
+                        "The compositor has been gone too long; the service stops"
+                    );
                     (self.on_gone)();
                 }
                 false
@@ -665,7 +687,10 @@ impl Worker {
             return;
         };
         if let Err(e) = overlay.wait(IDLE_TURN, self.bell.fd()) {
-            crate::log!("overlay connection lost: {e}");
+            cosmic_ext_log::warning!(
+                "compositor-lost",
+                "The connection to the compositor was lost: {e}"
+            );
             self.overlay = None;
         }
     }
@@ -726,12 +751,18 @@ impl Worker {
             match result {
                 Ok(done) if reopens(&done.ended, attempt) => {
                     attempt += 1;
-                    crate::log!("a screen came or went while opening; opening again");
+                    cosmic_ext_log::debug!(
+                        "reopening",
+                        "a screen came or went while opening; opening again"
+                    );
                 }
                 Ok(done) => return self.finish(done, &request),
                 Err(e @ (Error::Connection(_) | Error::Connect(_)))
                 | Err(e @ Error::Capture(capture::Error::Connection(_))) => {
-                    crate::log!("overlay connection lost: {e}");
+                    cosmic_ext_log::warning!(
+                        "compositor-lost",
+                        "The connection to the compositor was lost: {e}"
+                    );
                     self.overlay = None;
                     if reconnected {
                         return Err(SelectError::Failed(e.to_string()));
@@ -756,8 +787,8 @@ impl Worker {
             options,
             ..
         } = done;
-        for (name, why) in &failed {
-            crate::log!("screen {name} was not shown: {why}");
+        for (_, why) in &failed {
+            cosmic_ext_log::warning!("screen-not-shown", "A screen was not shown: {why}");
         }
         match ended {
             Ended::Chosen => {}
@@ -836,7 +867,11 @@ struct Shown {
 impl Host for Shown {
     fn update(&mut self, _: &super::Update) {
         if !std::mem::replace(&mut self.shown, true) {
-            crate::log!("selection shown in {} ms", self.began.elapsed().as_millis());
+            cosmic_ext_log::debug!(
+                "timing",
+                "selection shown in {} ms",
+                self.began.elapsed().as_millis()
+            );
         }
     }
 
@@ -879,7 +914,7 @@ fn recapture(
                 out.push(now)
             }
             (_, true) => {
-                crate::log!("the screen changed while waiting");
+                cosmic_ext_log::debug!("screen-changed", "the screen changed while waiting");
                 return Err(SelectError::Capture(capture::Error::ScreenNotReady));
             }
             _ => out.push(before),

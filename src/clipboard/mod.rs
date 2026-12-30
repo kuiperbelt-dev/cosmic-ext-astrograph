@@ -577,7 +577,11 @@ fn setup(only: Option<Protocol>, copies: &mpsc::Receiver<Copy>) -> Option<Setup>
         Err(e) => (Err(e), None),
     };
     if let Some((.., used)) = &setup {
-        crate::log!("clipboard offered through {}", used.name());
+        cosmic_ext_log::debug!(
+            "clipboard-offered",
+            "clipboard offered through {}",
+            used.name()
+        );
     }
     let _ = ready.send(result);
     setup

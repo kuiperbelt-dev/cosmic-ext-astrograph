@@ -415,7 +415,7 @@ impl Screen {
                 Ok(made) => self.loupe = Some(made),
                 Err(_) => {
                     self.loupe_failed = true;
-                    crate::log!("magnifier unavailable");
+                    cosmic_ext_log::warning!("magnifier-failed", "The magnifier is not available");
                     return false;
                 }
             }

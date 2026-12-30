@@ -18,25 +18,32 @@ pub fn run() -> i32 {
     let (claim, listener) = match server::claim(&socket) {
         Ok(c) => c,
         Err(ClaimError::AlreadyRunning) => {
-            say!("cosmic-ext-astrograph: a service is already running; this one is exiting");
+            cosmic_ext_log::debug!("already-running", "a service is already running");
             return 1;
         }
         Err(e) => {
-            say!("cosmic-ext-astrograph: {e}");
+            // A path stays out of the log.
+            match e {
+                ClaimError::Io(e) => {
+                    cosmic_ext_log::error!("socket-failed", "The socket could not be set up: {e}")
+                }
+                _ => cosmic_ext_log::error!(
+                    "socket-failed",
+                    "The socket's place is taken by something else"
+                ),
+            }
             return 1;
         }
     };
-    if let Err(e) = crate::log::init() {
-        say!("cosmic-ext-astrograph: no log file ({e}); logging to standard error");
-    }
+    remove_old_log();
     let Some(dirs) = Dirs::from_env() else {
-        say!("cosmic-ext-astrograph: no HOME");
+        cosmic_ext_log::error!("no-home", "There is no home folder to work in");
         return 1;
     };
     let stop = match server::install_signals() {
         Ok(fd) => fd,
         Err(e) => {
-            say!("cosmic-ext-astrograph: cannot handle signals: {e}");
+            cosmic_ext_log::error!("signals-failed", "The stop signals could not be taken: {e}");
             return 1;
         }
     };
@@ -45,7 +52,6 @@ pub fn run() -> i32 {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 256 * 1024);
         libc::mallopt(libc::M_TRIM_THRESHOLD, 1024 * 1024);
     }
-    crate::log!("service starting, pid {}", std::process::id());
     let notifier = Arc::new(DBusNotifier::session());
     // `ASTROGRAPH_COMPOSITOR_WAIT_MS` shortens how long a missing compositor is waited for, for tests.
     let mut timing = Timing::default();
@@ -97,7 +103,16 @@ pub fn run() -> i32 {
     let _ = crate::keys_offer::Offer::service()
         .close_card()
         .recv_timeout(Duration::from_secs(1));
-    crate::log!("service stopping");
+    cosmic_ext_log::debug!("stopping", "service stopping");
     drop(claim);
     0
+}
+
+/// Removes the log files that version 0.2.6 and earlier wrote in the state folder.
+fn remove_old_log() {
+    if let Some(dir) = crate::settings::state_dir() {
+        for name in ["log", "log.1"] {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
+    }
 }

@@ -51,7 +51,7 @@ impl Shutter for SystemShutter {
                 let path = std::env::var_os("PATH");
                 let data = std::env::var_os("XDG_DATA_DIRS");
                 if let Err(why) = play(path.as_deref(), data.as_deref(), LIMIT) {
-                    crate::log!("no shutter sound: {why}");
+                    cosmic_ext_log::debug!("no-sound", "no shutter sound: {why}");
                 }
                 playing.fetch_sub(1, Ordering::SeqCst);
             });

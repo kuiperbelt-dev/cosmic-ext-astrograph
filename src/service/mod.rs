@@ -271,11 +271,17 @@ impl Service {
         let size = png.len();
         match self.shared.clipboard.set_png(Arc::new(png)) {
             Ok(()) => {
-                crate::log!("service: holding a picture of {size} bytes on the clipboard");
+                cosmic_ext_log::debug!(
+                    "clipboard-held",
+                    "holding a picture of {size} bytes on the clipboard"
+                );
                 Reply::Ok("holding".into())
             }
             Err(e) => {
-                crate::log!("service: could not hold a picture: {e}");
+                cosmic_ext_log::error!(
+                    "clipboard-failed",
+                    "The clipboard did not take a picture: {e}"
+                );
                 Reply::Error("the clipboard did not take the picture".into())
             }
         }
@@ -289,11 +295,17 @@ impl Service {
         let size = text.len();
         match self.shared.clipboard.set_text(Arc::new(text)) {
             Ok(()) => {
-                crate::log!("service: holding text of {size} bytes on the clipboard");
+                cosmic_ext_log::debug!(
+                    "clipboard-held",
+                    "holding text of {size} bytes on the clipboard"
+                );
                 Reply::Ok("holding".into())
             }
             Err(e) => {
-                crate::log!("service: could not hold text: {e}");
+                cosmic_ext_log::error!(
+                    "clipboard-failed",
+                    "The clipboard did not take a text: {e}"
+                );
                 Reply::Error("the clipboard did not take the text".into())
             }
         }
@@ -457,7 +469,10 @@ impl Worker {
             }));
             self.deps.thumbs.show();
             if caught.is_err() {
-                crate::log!("a job panicked; the service is idle again");
+                cosmic_ext_log::warning!(
+                    "job-failed",
+                    "A capture stopped on a fault; the service is idle again"
+                );
                 *self.shared.phase.lock().unwrap() = Phase::Idle;
                 if let Some(reply) = reply {
                     let _ = reply.send(Reply::Error("the capture failed unexpectedly".into()));
@@ -468,13 +483,10 @@ impl Worker {
 
     fn settings(&self) -> Settings {
         let loaded = Settings::load(&self.deps.settings_path);
-        if let Some(moved) = &loaded.set_aside {
-            crate::log!(
-                "settings were unreadable and were set aside as {}",
-                moved
-                    .file_name()
-                    .map(|n| n.to_string_lossy())
-                    .unwrap_or_default()
+        if loaded.set_aside.is_some() {
+            cosmic_ext_log::warning!(
+                "settings-set-aside",
+                "The settings were unreadable and were set aside"
             );
         }
         loaded.settings
@@ -495,11 +507,14 @@ impl Worker {
         };
         let screen = match pick_screen(results, name, None, &active) {
             Ok((s, rule)) => {
-                crate::log!("screen chosen by rule: {}", rule.word());
+                cosmic_ext_log::debug!("screen-chosen", "screen chosen by rule: {}", rule.word());
                 s
             }
             Err(why) => {
-                crate::log!("screen request failed: {why}");
+                cosmic_ext_log::error!(
+                    "screen-request-failed",
+                    "The screen asked for could not be chosen"
+                );
                 self.deps
                     .notifier
                     .failure("Could not take the screenshot", &format!("{why}."));
@@ -520,7 +535,8 @@ impl Worker {
             &settings,
             Some((&screen).into()),
         );
-        crate::log!(
+        cosmic_ext_log::debug!(
+            "timing",
             "screen {}x{}: captured in {} ms, done in {} ms",
             image.width,
             image.height,
@@ -544,7 +560,7 @@ impl Worker {
                 return;
             }
             Err(SelectError::Failed(why)) => {
-                crate::log!("selection failed: {why}");
+                cosmic_ext_log::error!("selection-failed", "The selection failed: {why}");
                 self.deps.notifier.failure(
                     "Could not take the screenshot",
                     "The selection screen failed to open. Press the key again.",
@@ -556,9 +572,16 @@ impl Worker {
         let settings = self.settings();
         let reply = self.after_selection(selected, place, &settings);
         if let Some(Reply::Error(e)) = reply {
-            crate::log!("selection result not delivered: {e}");
+            cosmic_ext_log::debug!(
+                "selection-not-delivered",
+                "selection result not delivered: {e}"
+            );
         }
-        crate::log!("selection finished in {} ms", begun.elapsed().as_millis());
+        cosmic_ext_log::debug!(
+            "timing",
+            "selection finished in {} ms",
+            begun.elapsed().as_millis()
+        );
     }
 
     /// Crops and delivers what the selection chose. `None` for a cancel.
@@ -586,7 +609,7 @@ impl Worker {
         }
         match outcome {
             Outcome::Cancel => {
-                crate::log!("selection canceled");
+                cosmic_ext_log::debug!("canceled", "selection canceled");
                 None
             }
             Outcome::Region {
@@ -645,7 +668,11 @@ impl Worker {
         if let Err(e) =
             crate::settings::update(&self.deps.settings_path, |s| s.last_region = Some(region))
         {
-            crate::log!("the region was not remembered: {:?}", e.kind());
+            cosmic_ext_log::warning!(
+                "settings-save-failed",
+                "The region could not be remembered: {:?}",
+                e.kind()
+            );
         }
     }
 
@@ -680,7 +707,7 @@ impl Worker {
     }
 
     fn not_delivered(&self, why: &str) -> Reply {
-        crate::log!("not delivered: {why}");
+        cosmic_ext_log::error!("not-delivered", "No screenshot: {why}");
         self.deps
             .notifier
             .failure("Could not take the screenshot", &format!("{why}."));
@@ -690,9 +717,9 @@ impl Worker {
     fn capture_failed(&self, e: &capture::Error) -> Reply {
         match e {
             capture::Error::MissingProtocol(p) => {
-                crate::log!("capture failed: missing-protocol {p}")
+                cosmic_ext_log::error!("capture-failed", "capture failed: missing-protocol {p}")
             }
-            _ => crate::log!("capture failed: {}", capture_code(e)),
+            _ => cosmic_ext_log::error!("capture-failed", "capture failed: {}", capture_code(e)),
         }
         self.deps
             .notifier
@@ -725,7 +752,11 @@ impl Worker {
         }) {
             Ok(d) => d,
             Err(e) => {
-                crate::log!("encoding failed: {:?}", e.kind());
+                cosmic_ext_log::error!(
+                    "encoding-failed",
+                    "The picture could not be made: {:?}",
+                    e.kind()
+                );
                 self.deps.notifier.failure(
                     "Could not take the screenshot",
                     "The picture could not be made. Take it again.",
@@ -738,7 +769,11 @@ impl Worker {
             && let Err(e) =
                 crate::settings::update(&self.deps.settings_path, |s| s.picture_taken = true)
         {
-            crate::log!("the first picture was not noted: {:?}", e.kind());
+            cosmic_ext_log::warning!(
+                "settings-save-failed",
+                "The first picture could not be noted: {:?}",
+                e.kind()
+            );
         }
         // A picture that is nowhere but on the clipboard gets its card too: it says so and offers to save it.
         let source = match &file {
@@ -757,8 +792,9 @@ impl Worker {
         let mut problems = Vec::new();
         let mut advice = None;
         if let Some(e) = &save_error {
-            crate::log!(
-                "save failed: os error {:?}, {:?}",
+            cosmic_ext_log::error!(
+                "save-failed",
+                "The screenshot could not be saved: os error {:?}, {:?}",
                 e.raw_os_error(),
                 e.kind()
             );
@@ -766,7 +802,10 @@ impl Worker {
             advice = Some(io_advice(e));
         }
         if let Some(Err(e)) = &copied {
-            crate::log!("clipboard failed: {e}");
+            cosmic_ext_log::error!(
+                "clipboard-failed",
+                "The screenshot could not be copied: {e}"
+            );
             problems.push("Could not copy the screenshot to the clipboard".to_owned());
         }
         let copied = copied == Some(Ok(()));
@@ -788,7 +827,8 @@ impl Worker {
             .as_ref()
             .and_then(|f| f.file_name())
             .map(|n| n.to_string_lossy().into_owned());
-        crate::log!(
+        cosmic_ext_log::debug!(
+            "delivered",
             "delivered {size} bytes, saved: {}, copied: {copied}",
             name.is_some()
         );

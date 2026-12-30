@@ -171,7 +171,10 @@ fn replace_old_service(path: &Path) {
         return;
     };
     if should_replace(&running, crate::service::VERSION, &status) {
-        say!("cosmic-ext-astrograph: replacing the running service ({running}) with this version");
+        cosmic_ext_log::info!(
+            "service-replaced",
+            "Replacing the running service ({running}) with this version"
+        );
         quit(path);
     }
 }
@@ -209,6 +212,10 @@ pub fn run(request: Request) -> i32 {
             0
         }
         Outcome::NotRunning(t) => {
+            cosmic_ext_log::error!(
+                "service-unreachable",
+                "The service could not be started or reached"
+            );
             say!("cosmic-ext-astrograph: {t}");
             3
         }

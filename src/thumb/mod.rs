@@ -161,7 +161,10 @@ impl Thumbs {
                 Ok(()) => return,
                 Err(back) => {
                     // The thread is gone without clearing its mailbox; whatever it counted went with it.
-                    crate::log!("thumbnail: the thread was gone, starting a new one");
+                    cosmic_ext_log::warning!(
+                        "thumbnail-fault",
+                        "The thumbnail thread was gone; a new one starts"
+                    );
                     self.shared.cards.store(0, Ordering::Release);
                     if matches!(back, Cmd::Add(_)) {
                         self.shared.cards.store(1, Ordering::Release);
@@ -205,12 +208,17 @@ impl Thumbnails for Thumbs {
         let (ack, wait) = mpsc::channel();
         self.send(Cmd::Hide(ack));
         if wait.recv_timeout(HIDE_TIMEOUT).is_err() {
-            crate::log!(
-                "thumbnail: hiding took longer than {} ms",
+            cosmic_ext_log::warning!(
+                "thumbnail-slow",
+                "Hiding the thumbnails took longer than {} ms",
                 HIDE_TIMEOUT.as_millis()
             );
         } else {
-            crate::log!("thumbnail: hidden in {} ms", began.elapsed().as_millis());
+            cosmic_ext_log::debug!(
+                "timing",
+                "thumbnail: hidden in {} ms",
+                began.elapsed().as_millis()
+            );
         }
     }
 

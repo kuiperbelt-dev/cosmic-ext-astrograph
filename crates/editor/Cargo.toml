@@ -9,6 +9,7 @@ repository = "https://github.com/kuiperbelt-dev/cosmic-ext-astrograph"
 # A package of its own: libcosmic turns on features (text shaping, tokio) in crates it shares with the service, and
 # the service must not get them. Build it with `cargo build -p cosmic-ext-astrograph-editor`.
 [dependencies]
+cosmic-ext-log = { path = "../../vendor/cosmic-ext-parts/log" }
 cosmic-ext-astrograph = { path = "../.." }
 cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }

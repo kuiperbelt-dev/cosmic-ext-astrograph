@@ -102,7 +102,10 @@ impl Notifier for DBusNotifier {
     fn failure(&self, summary: &str, body: &str) {
         if self.in_flight.fetch_add(1, Ordering::SeqCst) >= MAX_IN_FLIGHT {
             self.in_flight.fetch_sub(1, Ordering::SeqCst);
-            crate::log!("notification dropped: too many waiting");
+            cosmic_ext_log::warning!(
+                "notification-failed",
+                "A notification was dropped: too many are waiting"
+            );
             return;
         }
         let (address, in_flight) = (self.address.clone(), self.in_flight.clone());
@@ -114,14 +117,21 @@ impl Notifier for DBusNotifier {
                 let in_flight = in_flight.clone();
                 move || {
                     if let Err(e) = send(&address, &summary, &body) {
-                        crate::log!("notification failed: {}", error_code(&e));
+                        cosmic_ext_log::warning!(
+                            "notification-failed",
+                            "A notification could not be shown: {}",
+                            error_code(&e)
+                        );
                     }
                     in_flight.fetch_sub(1, Ordering::SeqCst);
                 }
             });
         if let Err(e) = spawned {
             in_flight.fetch_sub(1, Ordering::SeqCst);
-            crate::log!("notification thread failed: {e}");
+            cosmic_ext_log::warning!(
+                "thread-failed",
+                "A thread for a notification could not start: {e}"
+            );
         }
     }
 }

@@ -12,6 +12,7 @@ members = ["crates/cosmic-shortcuts", "crates/editor"]
 exclude = ["vendor"]
 
 [dependencies]
+cosmic-ext-log = { path = "vendor/cosmic-ext-parts/log" }
 ab_glyph = "0.2"
 anyhow = "1"
 cosmic-shortcuts = { path = "crates/cosmic-shortcuts" }

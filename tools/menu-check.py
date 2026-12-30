@@ -239,7 +239,7 @@ def main():
            "XDG_DATA_HOME": f"{work}/data", "XDG_CACHE_HOME": f"{work}/cache", "XDG_STATE_HOME": f"{work}/state",
            "XDG_RUNTIME_DIR": f"{work}/run", "WAYLAND_DISPLAY": outer, "LANG": "en_US.UTF-8",
            "COSMIC_DISABLE_DIRECT_SCANOUT": "1", "DBUS_SESSION_BUS_ADDRESS": venv["DBUS_SESSION_BUS_ADDRESS"],
-           "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/none"}
+           "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/none", "KUIPERBELT_LOG": "stderr"}
     if NESTED:
         env = nested(env, outer)
     subprocess.run([sys.executable, "-I", f"{HERE}/editor-fixture.py", f"{work}/picture.png", "1600", "900"], check=True)
