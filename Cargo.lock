@@ -949,7 +949,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-astrograph"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -978,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-astrograph-editor"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "chrono",
  "cosmic-ext-astrograph",
