@@ -392,7 +392,7 @@ impl Dispatch<WlKeyboard, ()> for State {
 
 fn set_keymap(state: &mut State, fd: OwnedFd, size: usize) {
     if let Err(e) = state.keys.set_keymap_fd(fd, size) {
-        super::log(&format!("keymap: {e}"));
+        cosmic_ext_log::warning!("keymap-failed", "The key map could not be read: {e}");
     }
 }
 

@@ -6,8 +6,8 @@ HERE=$(cd "$(dirname "$0")"; pwd)
 export VDESK_NAME=${NEST:-astrograph-test}
 V=${TMPDIR:-/tmp}/$VDESK_NAME
 LIVE=${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY:-wayland-1}
-inner() { env -i HOME=$V/home USER=$USER PATH=${BINDIR:-$HERE/target/release}:/usr/bin:/bin LANG=en_US.UTF-8 XDG_RUNTIME_DIR=$V/run WAYLAND_DISPLAY=$(cat $V/wl) DBUS_SESSION_BUS_ADDRESS="$(cat $V/bus)" DBUS_SYSTEM_BUS_ADDRESS=unix:path=$V/none XDG_CONFIG_HOME=$V/cfg XDG_STATE_HOME=$V/state XDG_CACHE_HOME=$V/cache XDG_DATA_HOME=$V/data XDG_DATA_DIRS=/usr/share XDG_CURRENT_DESKTOP=COSMIC ASTROGRAPH_NO_KEYS_OFFER=1 ${EXTRA:-} "$@"; }
-inner_exec() { exec env -i HOME=$V/home USER=$USER PATH=${BINDIR:-$HERE/target/release}:/usr/bin:/bin LANG=en_US.UTF-8 XDG_RUNTIME_DIR=$V/run WAYLAND_DISPLAY=$(cat $V/wl) DBUS_SESSION_BUS_ADDRESS="$(cat $V/bus)" DBUS_SYSTEM_BUS_ADDRESS=unix:path=$V/none XDG_CONFIG_HOME=$V/cfg XDG_STATE_HOME=$V/state XDG_CACHE_HOME=$V/cache XDG_DATA_HOME=$V/data XDG_DATA_DIRS=/usr/share XDG_CURRENT_DESKTOP=COSMIC ASTROGRAPH_NO_KEYS_OFFER=1 ${EXTRA:-} "$@"; }
+inner() { env -i HOME=$V/home USER=$USER PATH=${BINDIR:-$HERE/target/release}:/usr/bin:/bin LANG=en_US.UTF-8 KUIPERBELT_LOG=stderr XDG_RUNTIME_DIR=$V/run WAYLAND_DISPLAY=$(cat $V/wl) DBUS_SESSION_BUS_ADDRESS="$(cat $V/bus)" DBUS_SYSTEM_BUS_ADDRESS=unix:path=$V/none XDG_CONFIG_HOME=$V/cfg XDG_STATE_HOME=$V/state XDG_CACHE_HOME=$V/cache XDG_DATA_HOME=$V/data XDG_DATA_DIRS=/usr/share XDG_CURRENT_DESKTOP=COSMIC ASTROGRAPH_NO_KEYS_OFFER=1 ${EXTRA:-} "$@"; }
+inner_exec() { exec env -i HOME=$V/home USER=$USER PATH=${BINDIR:-$HERE/target/release}:/usr/bin:/bin LANG=en_US.UTF-8 KUIPERBELT_LOG=stderr XDG_RUNTIME_DIR=$V/run WAYLAND_DISPLAY=$(cat $V/wl) DBUS_SESSION_BUS_ADDRESS="$(cat $V/bus)" DBUS_SYSTEM_BUS_ADDRESS=unix:path=$V/none XDG_CONFIG_HOME=$V/cfg XDG_STATE_HOME=$V/state XDG_CACHE_HOME=$V/cache XDG_DATA_HOME=$V/data XDG_DATA_DIRS=/usr/share XDG_CURRENT_DESKTOP=COSMIC ASTROGRAPH_NO_KEYS_OFFER=1 ${EXTRA:-} "$@"; }
 c=$1; shift
 case $c in
 start)
@@ -16,7 +16,7 @@ start)
   outer=$(vdesk sh sh -c 'echo $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY'); [ "$outer" = "$LIVE" ] && exit 9
   echo $outer > $V/outer; vdesk sh sh -c 'echo $DBUS_SESSION_BUS_ADDRESS' > $V/bus
   [ -n "${PRESTART:-}" ] && { eval "$PRESTART" || exit 1; }
-  env -i HOME=$V/home USER=$USER PATH=$HERE:/usr/bin:/bin LANG=en_US.UTF-8 XDG_RUNTIME_DIR=$V/run WAYLAND_DISPLAY=$outer COSMIC_BACKEND=winit RUST_LOG=warn XDG_CONFIG_HOME=$V/cfg XDG_STATE_HOME=$V/state XDG_CACHE_HOME=$V/cache XDG_DATA_HOME=$V/data DBUS_SESSION_BUS_ADDRESS="$(cat $V/bus)" DBUS_SYSTEM_BUS_ADDRESS=unix:path=$V/none setsid ${COMP:-$HOME/.local/bin/cosmic-comp} > $V/comp.log 2>&1 & echo $! >> $V/pids
+  env -i HOME=$V/home USER=$USER PATH=$HERE:/usr/bin:/bin LANG=en_US.UTF-8 KUIPERBELT_LOG=stderr XDG_RUNTIME_DIR=$V/run WAYLAND_DISPLAY=$outer COSMIC_BACKEND=winit RUST_LOG=warn XDG_CONFIG_HOME=$V/cfg XDG_STATE_HOME=$V/state XDG_CACHE_HOME=$V/cache XDG_DATA_HOME=$V/data DBUS_SESSION_BUS_ADDRESS="$(cat $V/bus)" DBUS_SYSTEM_BUS_ADDRESS=unix:path=$V/none setsid ${COMP:-$HOME/.local/bin/cosmic-comp} > $V/comp.log 2>&1 & echo $! >> $V/pids
   for _ in $(seq 60); do W=$(ls $V/run | grep -E '^wayland-[0-9]+$' | head -1); [ -n "$W" ] && break; sleep .1; done
   echo $W > $V/wl; sleep 1.5; echo "nested $W in $outer";;
 in) inner "$@";;

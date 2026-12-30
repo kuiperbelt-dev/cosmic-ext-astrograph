@@ -88,7 +88,7 @@ class Rig:
         # service running on the user's desktop. No service listens here, so copies stay in the virtual desktop.
         env = ["env", f"XDG_RUNTIME_DIR={self.runtime}", f"HOME={self.home}", f"XDG_DATA_HOME={self.home}/data",
                f"XDG_CACHE_HOME={self.home}/cache", f"XDG_CONFIG_HOME={cfg}", f"XDG_STATE_HOME={state}", f"XDG_DATA_DIRS={dirs}", f"ASTROGRAPH_SOCKET={NO_SERVICE}",
-               "ASTROGRAPH_EDITOR_TRACE=1"]
+               "ASTROGRAPH_EDITOR_TRACE=1", "KUIPERBELT_LOG=stderr"]
         if perf:
             env.append("ASTROGRAPH_EDITOR_PERF=1")
         env += list(env_extra)

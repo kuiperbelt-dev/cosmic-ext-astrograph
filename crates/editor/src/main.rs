@@ -19,6 +19,7 @@ use std::path::PathBuf;
 const USAGE: &str = "usage: cosmic-ext-astrograph-editor FILE | --version | --help";
 
 fn main() {
+    cosmic_ext_log::start("cosmic-ext-astrograph-editor", env!("CARGO_PKG_VERSION"));
     // Only the service ends on a login item that is off, so the answer does not matter here.
     let _ = cosmic_ext_astrograph::carried::take_over(&[]);
     let args: Vec<String> = match std::env::args_os()

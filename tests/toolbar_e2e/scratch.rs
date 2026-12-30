@@ -19,7 +19,6 @@ pub struct Scratch {
     pub dir: tempfile::TempDir,
     pub wayland: String,
     pub bus: String,
-    pub started: Vec<i32>,
     /// Extra variables for the service and its clients.
     pub extra: Vec<(&'static str, String)>,
     /// A search path for the service alone; the commands that look at it keep the normal one.
@@ -48,7 +47,6 @@ impl Scratch {
             dir,
             wayland: socket,
             bus: var("DBUS_SESSION_BUS_ADDRESS"),
-            started: Vec::new(),
             extra: Vec::new(),
             service_path: None,
         }
@@ -78,6 +76,7 @@ impl Scratch {
             .env("XDG_DATA_HOME", self.p("home/data"))
             .env("ASTROGRAPH_SOCKET", self.socket())
             .env("ASTROGRAPH_NO_KEYS_OFFER", "1")
+            .env("KUIPERBELT_LOG", "stderr")
             .env("WAYLAND_DISPLAY", &self.wayland)
             .env("DBUS_SESSION_BUS_ADDRESS", &self.bus)
             .envs(self.extra.iter().map(|(k, v)| (*k, v.as_str())))
@@ -94,13 +93,9 @@ impl Scratch {
         if let Some(path) = &self.service_path {
             command.env("PATH", path);
         }
-        let child = command
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+        let log = fs::File::create(self.p("state/service.log")).unwrap();
+        let child = command.stdout(Stdio::null()).stderr(log).spawn().unwrap();
         self.wait_for_socket();
-        self.started.push(child.id() as i32);
         child
     }
 
@@ -116,19 +111,25 @@ impl Scratch {
     }
 
     pub fn log(&self) -> String {
-        fs::read_to_string(self.p("state/cosmic-ext-astrograph/log")).unwrap_or_default()
+        fs::read_to_string(self.p("state/service.log")).unwrap_or_default()
     }
 
-    /// Every service this test started or a client started for it.
+    /// Every service this test started or a client started for it, found by its environment.
     pub fn pids(&self) -> Vec<i32> {
-        let mut pids = self.started.clone();
-        pids.extend(
-            self.log()
-                .lines()
-                .filter_map(|l| l.split("service starting, pid ").nth(1))
-                .filter_map(|p| p.trim().parse::<i32>().ok()),
-        );
-        pids
+        let needle = format!("ASTROGRAPH_SOCKET={}", self.socket().display());
+        fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().to_str()?.parse::<i32>().ok())
+            .filter(|pid| {
+                fs::read(format!("/proc/{pid}/environ"))
+                    .map(|env| {
+                        String::from_utf8_lossy(&env)
+                            .split('\0')
+                            .any(|v| v == needle)
+                    })
+                    .unwrap_or(false)
+            })
+            .collect()
     }
 
     pub fn shots(&self) -> Vec<String> {
@@ -178,19 +179,8 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let needle = format!("ASTROGRAPH_SOCKET={}", self.socket().display());
         for pid in self.pids() {
-            // Only a process started for this socket: the number may have been reused since.
-            let ours = fs::read(format!("/proc/{pid}/environ"))
-                .map(|env| {
-                    String::from_utf8_lossy(&env)
-                        .split('\0')
-                        .any(|v| v == needle)
-                })
-                .unwrap_or(false);
-            if ours {
-                unsafe { libc::kill(pid, libc::SIGKILL) };
-            }
+            unsafe { libc::kill(pid, libc::SIGKILL) };
         }
         let _ = fs::set_permissions(self.p("ro"), fs::Permissions::from_mode(0o755));
     }

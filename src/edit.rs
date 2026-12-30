@@ -16,7 +16,10 @@ pub fn run(file: &str) -> i32 {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
         Err(e) => {
-            say!("cannot find this program: {e}");
+            cosmic_ext_log::error!(
+                "editor-start-failed",
+                "The editor could not be started: {e}"
+            );
             return 1;
         }
     };
@@ -27,6 +30,10 @@ pub fn run(file: &str) -> i32 {
         PathBuf::from(EDITOR)
     };
     let err = Command::new(&program).arg(file).exec();
-    say!("cannot start the editor ({}): {err}", program.display());
+    cosmic_ext_log::error!(
+        "editor-start-failed",
+        "The editor could not be started: {:?}",
+        err.kind()
+    );
     1
 }

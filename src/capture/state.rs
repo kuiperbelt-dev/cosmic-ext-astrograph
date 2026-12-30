@@ -3,7 +3,7 @@
 
 use super::mru::Recent;
 use super::picture::memfd;
-use super::{Error, PixelFormat, Transform, log};
+use super::{Error, PixelFormat, Transform};
 use crate::geometry::Rect;
 use cosmic_protocols::toplevel_info::v1::client::{
     zcosmic_toplevel_handle_v1::{self, ZcosmicToplevelHandleV1},
@@ -689,7 +689,7 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, u64> for State {
                     WEnum::Value(frame::FailureReason::Unknown) => "unknown".to_string(),
                     WEnum::Value(_) | WEnum::Unknown(_) => "unrecognized".to_string(),
                 };
-                log(&format!("capture frame failed: {reason}"));
+                cosmic_ext_log::debug!("frame-failed", "capture frame failed: {reason}");
                 job.fail(Error::Failed(reason));
             }
             _ => {}

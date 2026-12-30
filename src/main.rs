@@ -58,6 +58,12 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    // The service notes its start; a client runs at every key press and does not.
+    let start = match args.as_slice() {
+        ["serve"] => cosmic_ext_log::start,
+        _ => cosmic_ext_log::start_quietly,
+    };
+    start("cosmic-ext-astrograph", env!("CARGO_PKG_VERSION"));
     if !carried::take_over(&args) {
         return ExitCode::SUCCESS;
     }

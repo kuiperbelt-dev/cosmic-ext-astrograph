@@ -954,6 +954,7 @@ dependencies = [
  "ab_glyph",
  "anyhow",
  "chrono",
+ "cosmic-ext-log",
  "cosmic-ext-new-id",
  "cosmic-protocols",
  "cosmic-shortcuts",
@@ -978,11 +979,16 @@ version = "0.2.4"
 dependencies = [
  "chrono",
  "cosmic-ext-astrograph",
+ "cosmic-ext-log",
  "cosmic-ext-parts",
  "libcosmic",
  "tempfile",
  "tokio",
 ]
+
+[[package]]
+name = "cosmic-ext-log"
+version = "0.1.0"
 
 [[package]]
 name = "cosmic-ext-new-id"

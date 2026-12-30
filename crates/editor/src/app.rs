@@ -224,8 +224,8 @@ pub fn run(file: PathBuf) -> i32 {
         .exit_on_close(false);
     match cosmic::app::run::<App>(settings, Flags { file }) {
         Ok(()) => 0,
-        Err(e) => {
-            say!("{} the window stopped: {e}", stamp());
+        Err(_) => {
+            cosmic_ext_log::error!("window-stopped", "The window stopped on a fault");
             1
         }
     }
@@ -276,7 +276,7 @@ fn key_of<'a>(key: &'a IcedKey, text: &'a Option<String>) -> Key<'a> {
 }
 
 fn marker(name: &str) -> Option<PathBuf> {
-    cosmic_ext_astrograph::log::state_dir().map(|d| d.join(name))
+    cosmic_ext_astrograph::settings::state_dir().map(|d| d.join(name))
 }
 
 /// True the first time it is asked: the marker file is written so the next time is false.
@@ -409,12 +409,15 @@ impl App {
         let placed = match &result {
             Ok(report) => {
                 for f in &report.failures {
-                    say!("{} clipboard: {f}", stamp());
+                    cosmic_ext_log::debug!("clipboard", "clipboard: {f}");
                 }
                 matches!(report.placed, Placed::Service | Placed::Local)
             }
             Err(e) => {
-                say!("{} clipboard hand-over failed: {e}", stamp());
+                cosmic_ext_log::error!(
+                    "clipboard-failed",
+                    "The picture could not be put on the clipboard: {e}"
+                );
                 false
             }
         };
@@ -587,9 +590,9 @@ impl App {
                     .unwrap_or_default();
                 let note = save_note(outcome, &name, redacted, first_save, first_redaction);
                 if let Some(t) = took {
-                    say!(
-                        "{} saved {w}x{h}: draw {:?}, encode {:?}, write {:?}",
-                        stamp(),
+                    cosmic_ext_log::debug!(
+                        "timing",
+                        "saved {w}x{h}: draw {:?}, encode {:?}, write {:?}",
                         t.render,
                         t.encode,
                         t.write
@@ -622,13 +625,16 @@ impl App {
         let placed = match &result {
             Ok(report) => {
                 for f in &report.failures {
-                    say!("{} clipboard: {f}", stamp());
+                    cosmic_ext_log::debug!("clipboard", "clipboard: {f}");
                 }
-                say!("{} clipboard: {:?}", stamp(), report.placed);
+                cosmic_ext_log::debug!("clipboard", "clipboard: {:?}", report.placed);
                 matches!(report.placed, Placed::Service | Placed::Local)
             }
             Err(e) => {
-                say!("{} clipboard hand-over failed: {e}", stamp());
+                cosmic_ext_log::error!(
+                    "clipboard-failed",
+                    "The picture could not be put on the clipboard: {e}"
+                );
                 false
             }
         };
@@ -712,9 +718,9 @@ impl App {
         let unsafe_now = match &result {
             Ok(report) => {
                 for f in &report.failures {
-                    say!("{} clipboard: {f}", stamp());
+                    cosmic_ext_log::debug!("clipboard", "clipboard: {f}");
                 }
-                say!("{} clipboard, covering: {:?}", stamp(), report.placed);
+                cosmic_ext_log::debug!("clipboard", "clipboard, covering: {:?}", report.placed);
                 if matches!(report.placed, Placed::Service | Placed::Local) {
                     self.placed = report.digest.or(self.placed);
                     remember_copy(&mut self.copies, report.digest, true);
@@ -722,7 +728,10 @@ impl App {
                 report.placed == Placed::Unsafe
             }
             Err(e) => {
-                say!("{} clipboard hand-over failed: {e}", stamp());
+                cosmic_ext_log::error!(
+                    "clipboard-failed",
+                    "The picture could not be put on the clipboard: {e}"
+                );
                 true
             }
         };
@@ -835,8 +844,8 @@ impl App {
                 }
             }
             Ok(None) => {}
-            Err(e) => {
-                say!("{} file chooser: {e}", stamp());
+            Err(_) => {
+                cosmic_ext_log::error!("file-chooser-failed", "The file chooser failed");
                 self.banner(NO_CHOOSER);
             }
         }
@@ -848,13 +857,17 @@ impl App {
         match result {
             Ok(Some(path)) => {
                 if let Err(e) = start_editor(&path) {
-                    say!("{} another window did not start: {:?}", stamp(), e.kind());
+                    cosmic_ext_log::error!(
+                        "window-start-failed",
+                        "Another window did not start: {:?}",
+                        e.kind()
+                    );
                     self.banner("Another window did not start.");
                 }
             }
             Ok(None) => {}
-            Err(e) => {
-                say!("{} file chooser: {e}", stamp());
+            Err(_) => {
+                cosmic_ext_log::error!("file-chooser-failed", "The file chooser failed");
                 self.banner(NO_CHOOSER);
             }
         }
@@ -971,13 +984,13 @@ impl Application for App {
         core.nav_bar_set_toggled(false);
         let (session, open_error) = match (io::open(&flags.file), Text::load(None)) {
             (Ok(pic), Ok(font)) => {
-                say!("{} opened {}x{}", stamp(), pic.width, pic.height);
+                cosmic_ext_log::debug!("opened", "opened {}x{}", pic.width, pic.height);
                 let mut s = Session::new(pic, flags.file.clone(), font);
                 apply_theme(&mut s, cosmic::theme::active().cosmic());
                 (Some(s), None)
             }
             (Err(e), _) => {
-                say!("{} open failed: {e}", stamp());
+                cosmic_ext_log::error!("open-failed", "open failed");
                 (None, Some(e.to_string()))
             }
             (_, Err(e)) => (None, Some(format!("No font could be loaded: {e}."))),
@@ -1162,7 +1175,11 @@ impl Application for App {
                     // Waits for the file manager; not on this thread.
                     std::thread::spawn(move || {
                         if let Err(e) = cosmic_ext_astrograph::reveal::show(&file) {
-                            say!("{} could not show the folder: {:?}", stamp(), e.kind());
+                            cosmic_ext_log::error!(
+                                "show-folder-failed",
+                                "The folder could not be shown: {:?}",
+                                e.kind()
+                            );
                         }
                     });
                 }
@@ -1244,7 +1261,11 @@ impl Application for App {
             }
             Message::OpenUrl(url) => {
                 if let Err(e) = start("xdg-open", [url.as_str()]) {
-                    say!("{} xdg-open: {:?}", stamp(), e.kind());
+                    cosmic_ext_log::error!(
+                        "web-page-failed",
+                        "The web page could not be opened: {:?}",
+                        e.kind()
+                    );
                     self.banner(format!("Could not open a browser. The address is {url}"));
                 }
             }

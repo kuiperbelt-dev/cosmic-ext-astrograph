@@ -121,7 +121,7 @@ pub struct Setup {
 impl Setup {
     pub fn from_env() -> Result<Setup, String> {
         let paths = Paths::from_env().ok_or("no HOME or XDG_CONFIG_HOME")?;
-        let dir = crate::log::state_dir().ok_or("no HOME or XDG_STATE_HOME")?;
+        let dir = crate::settings::state_dir().ok_or("no HOME or XDG_STATE_HOME")?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         Ok(Setup {
             paths,

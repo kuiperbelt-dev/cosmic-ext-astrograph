@@ -383,6 +383,18 @@ fn split_fields(text: &str) -> Option<(HashMap<&str, &str>, bool)> {
     Some((fields, closed))
 }
 
+/// The folder the key receipt lives in: `$XDG_STATE_HOME/cosmic-ext-astrograph`, else
+/// `$HOME/.local/state/cosmic-ext-astrograph`.
+pub fn state_dir() -> Option<PathBuf> {
+    let var = |k: &str| {
+        std::env::var_os(k)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let base = var("XDG_STATE_HOME").or_else(|| var("HOME").map(|h| h.join(".local/state")))?;
+    Some(base.join(crate::settings::APP_DIR))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

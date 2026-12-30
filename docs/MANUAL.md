@@ -235,5 +235,5 @@ says it can’t read English).
 
 **The file or folder window does not open.** Install `xdg-desktop-portal-cosmic`, then log out and in.
 
-**Something else.** The log is in `~/.local/state/cosmic-ext-astrograph/`. `cosmic-ext-astrograph quit` stops
-the service; the next command that takes a picture starts it again.
+**Something else.** Errors are in the system log: `journalctl -t cosmic-ext-astrograph -t
+cosmic-ext-astrograph-editor`. `cosmic-ext-astrograph quit` stops the service; the next command that takes a picture starts it again.

@@ -135,12 +135,16 @@ fn send(payload: Arc<Payload>, mime: String, fd: OwnedFd) {
     std::thread::spawn(move || match payload.bytes(&mime) {
         Some(bytes) => {
             let wrote = File::from(fd).write_all(&bytes);
-            crate::log!(
+            cosmic_ext_log::debug!(
+                "drag-sent",
                 "thumbnail: sent {} bytes as {mime}: {:?}",
                 bytes.len(),
                 wrote.map_err(|e| e.kind())
             );
         }
-        None => crate::log!("thumbnail: asked for {mime}, which is not offered"),
+        None => cosmic_ext_log::debug!(
+            "drag-not-offered",
+            "thumbnail: asked for {mime}, which is not offered"
+        ),
     });
 }

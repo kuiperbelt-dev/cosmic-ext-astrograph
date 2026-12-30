@@ -20,7 +20,9 @@ pub fn read(
         .text_picture(area)
         .ok_or_else(|| "The area is outside the picture.".to_string())?;
     ocr::recognize(&pic, cancel).map_err(|e| {
-        say!("{} text: {e:?}", crate::app::stamp());
+        if !matches!(e, ocr::Error::Canceled) {
+            cosmic_ext_log::warning!("text-read-failed", "Reading the text failed: {e}");
+        }
         e.to_string()
     })
 }

@@ -70,7 +70,7 @@ Astrograph doesn't collect anything and makes no network connections. Text is re
 |---|---|
 | `~/Pictures/Screenshots/` | Your pictures, unless you choose another folder |
 | `~/.config/cosmic-ext-astrograph/settings.ron` | Settings |
-| `~/.local/state/cosmic-ext-astrograph/` | A log with times and errors, and what your keys did before |
+| `~/.local/state/cosmic-ext-astrograph/` | What your keys did before |
 
 To remove Astrograph, run `cosmic-ext-astrograph keys remove` first, so the keys do again what they did before. Then `sudo apt remove cosmic-ext-astrograph`.
 

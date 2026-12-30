@@ -46,6 +46,7 @@ impl Env {
             .env("XDG_DATA_DIRS", self.p("home/none"))
             .env("ASTROGRAPH_SOCKET", self.socket())
             .env("ASTROGRAPH_NO_KEYS_OFFER", "1")
+            .env("KUIPERBELT_LOG", "stderr")
             .stdin(Stdio::null());
         c
     }
@@ -55,10 +56,11 @@ impl Env {
     }
 
     fn serve(&mut self) -> Child {
+        let log = fs::File::create(self.p("state/service.log")).unwrap();
         let mut child = self
             .command(&["serve"])
             .stdout(Stdio::null())
-            .stderr(Stdio::piped())
+            .stderr(log)
             .spawn()
             .unwrap();
         self.wait_for_socket();
@@ -80,7 +82,7 @@ impl Env {
     }
 
     fn log(&self) -> String {
-        fs::read_to_string(self.p("state/cosmic-ext-astrograph/log")).unwrap_or_default()
+        fs::read_to_string(self.p("state/service.log")).unwrap_or_default()
     }
 
     /// Every process of this user started for this environment's socket, found by its environment (a service a
@@ -99,15 +101,6 @@ impl Env {
                     })
                     .unwrap_or(false)
             })
-            .collect()
-    }
-
-    /// Process ids the service wrote to its log when it started.
-    fn logged_pids(&self) -> Vec<i32> {
-        self.log()
-            .lines()
-            .filter_map(|l| l.split("service starting, pid ").nth(1))
-            .filter_map(|p| p.trim().parse().ok())
             .collect()
     }
 }
@@ -181,9 +174,15 @@ fn a_screen_request_without_a_compositor_fails_with_a_sentence_and_the_service_s
     let mut child = env.serve();
     let out = env.run(&["screen"]);
     assert_eq!(out.status.code(), Some(1));
+    // The test run prints its debug lines beside the sentence.
+    let said: Vec<String> = text(&out.stderr)
+        .lines()
+        .filter(|l| !l.contains(" debug: "))
+        .map(str::to_owned)
+        .collect();
     assert_eq!(
-        text(&out.stderr),
-        "cosmic-ext-astrograph: The screen could not be read. Try again, or log out and back in.\n"
+        said,
+        ["cosmic-ext-astrograph: The screen could not be read. Try again, or log out and back in."]
     );
     assert_eq!(text(&env.run(&["status"]).stdout), "idle\n");
     assert!(
@@ -206,27 +205,18 @@ fn a_client_starts_the_service_when_none_runs() {
         "{}",
         text(&out.stderr)
     );
-    assert_eq!(env.logged_pids().len(), 1, "{}", env.log());
+    assert_eq!(env.ours().len(), 1);
     assert_eq!(text(&env.run(&["status"]).stdout), "idle\n");
 }
 
 #[test]
-fn every_log_line_starts_with_a_timestamp_and_names_no_folders() {
+fn the_log_names_no_folders() {
     let mut env = Env::new();
     let mut child = env.serve();
     env.run(&["screen"]);
     terminate(&mut child);
     let log = env.log();
-    assert!(log.lines().count() >= 3, "{log}");
-    for line in log.lines() {
-        let (date, rest) = line.split_once(' ').unwrap();
-        let (time, _) = rest.split_once(' ').unwrap();
-        assert_eq!(date.len(), 10, "{line}");
-        assert_eq!(time.len(), 12, "{line}");
-        assert_eq!(&date[4..5], "-", "{line}");
-        assert_eq!(&time[2..3], ":", "{line}");
-        assert_eq!(&time[8..9], ".", "{line}");
-    }
+    assert!(log.contains("capture failed"), "{log}");
     assert!(!log.contains(env.dir.path().to_str().unwrap()), "{log}");
 }
 

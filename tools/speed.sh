@@ -26,7 +26,7 @@ for size in 3440x1440 5120x2160; do
   app screen   # the first capture connects to the compositor
   echo "$size, load $(cut -d' ' -f1-3 /proc/loadavg)"
   for _ in $(seq 30); do app region; sleep 0.4; app cancel; sleep 0.3; done
-  sed -n 's/.*selection shown in \([0-9]*\) ms.*/\1/p' "$V/state/cosmic-ext-astrograph/log" |
+  sed -n 's/.*selection shown in \([0-9]*\) ms.*/\1/p' "$V/service.log" |
     stats "  request to drawn" || fail "no selection was drawn"
   for _ in $(seq 20); do
     sleep 0.6

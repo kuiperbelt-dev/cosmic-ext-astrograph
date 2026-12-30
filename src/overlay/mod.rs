@@ -499,7 +499,7 @@ impl Overlay {
     /// Learns the windows now, so the first selection after a start already has them.
     pub fn warm(&mut self) {
         if let Err(e) = self.capturer.windows() {
-            log(&format!("warm-up: {e}"));
+            cosmic_ext_log::warning!("windows-unlisted", "The windows could not be listed: {e}");
         }
     }
 
@@ -680,7 +680,10 @@ impl Overlay {
         let first_windows = match self.capturer.windows_now() {
             Ok(w) => w,
             Err(e) => {
-                log(&format!("windows: {e}"));
+                cosmic_ext_log::warning!(
+                    "windows-unlisted",
+                    "The windows could not be listed: {e}"
+                );
                 Vec::new()
             }
         };
@@ -708,7 +711,7 @@ impl Overlay {
         let mut seen = windows::Seen::default();
         let shown_names: Vec<String> = session.screens.iter().map(|s| s.name.clone()).collect();
         let mut window_list = seen.list(&first_windows, &shown_names);
-        log(&format!("{} windows offered", window_list.len()));
+        cosmic_ext_log::debug!("windows-offered", "{} windows offered", window_list.len());
         let mut refreshed_at = Instant::now();
         let setup = Setup {
             screens: session
@@ -1131,7 +1134,11 @@ impl Overlay {
         if let (Some(fallback), Some(pointer)) = (&mut session.fallback, &self.state.pointer)
             && !fallback.apply(pointer, serial, kind)
         {
-            log(&format!("cursor theme has no {}", kind.xcursor_name()));
+            cosmic_ext_log::debug!(
+                "cursor-missing",
+                "cursor theme has no {}",
+                kind.xcursor_name()
+            );
         }
     }
 
@@ -1259,7 +1266,10 @@ impl Overlay {
             }
         }
         if !self.state.sync_done {
-            log("the compositor did not answer the final round trip");
+            cosmic_ext_log::warning!(
+                "compositor-silent",
+                "The compositor did not answer the final round trip"
+            );
         }
         self.state.inbox.clear();
     }
@@ -1335,11 +1345,6 @@ fn config_home(config: &Config) -> PathBuf {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
             .unwrap_or_default()
     })
-}
-
-/// A line on stderr with a timestamp. Sizes, timings and errors only; never window titles or pixels.
-pub(crate) fn log(message: &str) {
-    crate::log!("overlay: {message}");
 }
 
 #[cfg(test)]
