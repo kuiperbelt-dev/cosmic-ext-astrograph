@@ -20,6 +20,9 @@ cosmic-ext-new-id = { path = "vendor/cosmic-ext-parts/new-id" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", default-features = false, features = ["client"] }
 libc = "0.2"
+i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
+i18n-embed-fl = "0.10"
+rust-embed = "8"
 png = "0.18"
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }

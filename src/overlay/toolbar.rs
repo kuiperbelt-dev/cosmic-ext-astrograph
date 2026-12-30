@@ -197,8 +197,8 @@ impl Toolbar {
     }
 
     /// The words on the keys switch.
-    pub fn keys_note(&self) -> &str {
-        self.keys_note.as_deref().unwrap_or(bar_layout::KEYS_SWITCH)
+    pub fn keys_note(&self) -> String {
+        self.keys_note.clone().unwrap_or_else(|| fl!("keys-switch"))
     }
 
     pub fn metrics(&self) -> &Metrics {

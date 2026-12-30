@@ -92,31 +92,31 @@ pub fn deliver(
     })
 }
 
-/// A sentence saying why a write failed, without folders or file names.
+/// Why a write failed, as the `save-failed` message names it.
 pub fn describe_io(e: &io::Error) -> &'static str {
     match e.raw_os_error() {
-        Some(libc::ENOSPC) | Some(libc::EDQUOT) => "there is no space left on the disk",
-        Some(libc::EACCES) | Some(libc::EPERM) => "Astrograph has no permission to write there",
-        Some(libc::EROFS) => "the folder is read-only",
-        Some(libc::ENOENT) => "the folder does not exist",
-        Some(libc::ENOTDIR) => "the folder is a file",
-        Some(libc::EMFILE) | Some(libc::ENFILE) => "too many files are open",
+        Some(libc::ENOSPC) | Some(libc::EDQUOT) => "full",
+        Some(libc::EACCES) | Some(libc::EPERM) => "permission",
+        Some(libc::EROFS) => "read-only",
+        Some(libc::ENOENT) => "no-folder",
+        Some(libc::ENOTDIR) => "not-folder",
+        Some(libc::EMFILE) | Some(libc::ENFILE) => "too-many-files",
         _ => match e.kind() {
-            io::ErrorKind::PermissionDenied => "Astrograph has no permission to write there",
-            io::ErrorKind::NotFound => "the folder does not exist",
-            io::ErrorKind::StorageFull => "there is no space left on the disk",
-            io::ErrorKind::ReadOnlyFilesystem => "the folder is read-only",
-            _ => "the disk reported an error",
+            io::ErrorKind::PermissionDenied => "permission",
+            io::ErrorKind::NotFound => "no-folder",
+            io::ErrorKind::StorageFull => "full",
+            io::ErrorKind::ReadOnlyFilesystem => "read-only",
+            _ => "disk",
         },
     }
 }
 
 /// What to do about a write that failed.
-pub fn io_advice(e: &io::Error) -> &'static str {
+pub fn io_advice(e: &io::Error) -> String {
     if e.kind() == io::ErrorKind::StorageFull || e.raw_os_error() == Some(libc::EDQUOT) {
-        "Free some space, or pick another folder under Options."
+        fl!("advice-free-space")
     } else {
-        "Pick another folder under Options."
+        fl!("advice-other-folder")
     }
 }
 
@@ -124,23 +124,15 @@ pub fn io_advice(e: &io::Error) -> &'static str {
 pub fn describe_capture(e: &capture::Error) -> String {
     use capture::Error::*;
     match e {
-        Connect(_) | Connection(_) => {
-            "The screen could not be read. Try again, or log out and back in.".into()
-        }
-        MissingProtocol(_) => {
-            "This version of the desktop can’t take screenshots with Astrograph. Update COSMIC, then try again."
-                .into()
-        }
-        Refused => {
-            "COSMIC did not allow the screenshot. Install the Astrograph package from its website, then try again.".into()
-        }
-        Stopped | Failed(_) => "COSMIC stopped the screenshot. Try again.".into(),
-        TimedOut => "COSMIC did not answer in time. Try again.".into(),
-        ScreenNotReady => "The screen was not ready. Try again.".into(),
-        NoSuchWindow => "That window is gone. Pick another one.".into(),
+        Connect(_) | Connection(_) => fl!("capture-unreadable-screen"),
+        MissingProtocol(_) => fl!("capture-old-desktop"),
+        Refused => fl!("capture-refused"),
+        Stopped | Failed(_) => fl!("capture-stopped"),
+        TimedOut => fl!("capture-timed-out"),
+        ScreenNotReady => fl!("capture-not-ready"),
+        NoSuchWindow => fl!("capture-window-gone"),
         NoFormat | BadSize(_) | Memory(_) | BadTransform(_) | BadPicture(_) => {
-            "The picture could not be read. Update COSMIC, then try again."
-                .into()
+            fl!("capture-bad-picture")
         }
     }
 }

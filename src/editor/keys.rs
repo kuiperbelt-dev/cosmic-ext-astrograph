@@ -52,23 +52,6 @@ impl Tool {
         }
     }
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Tool::Select => "Select",
-            Tool::Arrow => "Arrow",
-            Tool::Line => "Line",
-            Tool::Rect => "Rectangle",
-            Tool::Ellipse => "Ellipse",
-            Tool::Pen => "Pen",
-            Tool::Highlighter => "Highlighter",
-            Tool::Text => "Text",
-            Tool::Step => "Step number",
-            Tool::Redact => "Hide",
-            Tool::Crop => "Crop",
-            Tool::Grab => "Copy text from an area",
-        }
-    }
-
     pub fn from_key(c: char) -> Option<Tool> {
         Tool::ALL
             .into_iter()
@@ -151,12 +134,19 @@ pub enum Press {
     F1,
 }
 
+/// Where the list of keys puts a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    File,
+    Edit,
+    View,
+}
+
 /// One command's key outside typing. The editor routes keys through this table, and the menus and the list of
 /// keys are built from it.
 #[derive(Debug)]
 pub struct Shortcut {
-    pub group: &'static str,
-    pub label: &'static str,
+    pub group: Group,
     /// How the key is written.
     pub shown: &'static str,
     pub ctrl: bool,
@@ -183,8 +173,7 @@ impl Shortcut {
 }
 
 const fn ctrl(
-    group: &'static str,
-    label: &'static str,
+    group: Group,
     shown: &'static str,
     shift: Option<bool>,
     letters: &'static [char],
@@ -192,7 +181,6 @@ const fn ctrl(
 ) -> Shortcut {
     Shortcut {
         group,
-        label,
         shown,
         ctrl: true,
         shift,
@@ -201,16 +189,9 @@ const fn ctrl(
     }
 }
 
-const fn bare(
-    group: &'static str,
-    label: &'static str,
-    shown: &'static str,
-    press: Press,
-    cmd: Cmd,
-) -> Shortcut {
+const fn bare(group: Group, shown: &'static str, press: Press, cmd: Cmd) -> Shortcut {
     Shortcut {
         group,
-        label,
         shown,
         ctrl: false,
         shift: None,
@@ -220,96 +201,29 @@ const fn bare(
 }
 
 pub static SHORTCUTS: &[Shortcut] = &[
-    ctrl("File", "Open", "Ctrl+O", None, &['o'], Cmd::Open),
-    ctrl("File", "Save", "Ctrl+S", Some(false), &['s'], Cmd::Save),
+    ctrl(Group::File, "Ctrl+O", None, &['o'], Cmd::Open),
+    ctrl(Group::File, "Ctrl+S", Some(false), &['s'], Cmd::Save),
+    ctrl(Group::File, "Ctrl+Shift+S", Some(true), &['s'], Cmd::SaveAs),
+    ctrl(Group::File, "Ctrl+Q, Ctrl+W", None, &['q', 'w'], Cmd::Close),
+    ctrl(Group::Edit, "Ctrl+Z", Some(false), &['z'], Cmd::Undo),
+    ctrl(Group::Edit, "Ctrl+Shift+Z", Some(true), &['z'], Cmd::Redo),
+    ctrl(Group::Edit, "Ctrl+Y", None, &['y'], Cmd::Redo),
+    ctrl(Group::Edit, "Ctrl+C", Some(false), &['c'], Cmd::Copy),
     ctrl(
-        "File",
-        "Save as",
-        "Ctrl+Shift+S",
-        Some(true),
-        &['s'],
-        Cmd::SaveAs,
-    ),
-    ctrl(
-        "File",
-        "Quit",
-        "Ctrl+Q, Ctrl+W",
-        None,
-        &['q', 'w'],
-        Cmd::Close,
-    ),
-    ctrl("Edit", "Undo", "Ctrl+Z", Some(false), &['z'], Cmd::Undo),
-    ctrl(
-        "Edit",
-        "Redo",
-        "Ctrl+Shift+Z",
-        Some(true),
-        &['z'],
-        Cmd::Redo,
-    ),
-    ctrl("Edit", "Redo", "Ctrl+Y", None, &['y'], Cmd::Redo),
-    ctrl(
-        "Edit",
-        "Copy the picture",
-        "Ctrl+C",
-        Some(false),
-        &['c'],
-        Cmd::Copy,
-    ),
-    ctrl(
-        "Edit",
-        "Copy text",
+        Group::Edit,
         "Ctrl+Shift+C",
         Some(true),
         &['c'],
         Cmd::CopyText,
     ),
-    bare(
-        "Edit",
-        "Delete the selected mark",
-        "Delete",
-        Press::Delete,
-        Cmd::DeleteSelected,
-    ),
-    bare("Edit", "Crop", "Enter", Press::Enter, Cmd::ApplyCrop),
-    bare("Edit", "Deselect", "Esc", Press::Escape, Cmd::Deselect),
-    ctrl(
-        "View",
-        "Fit the window",
-        "Ctrl+0",
-        None,
-        &['0'],
-        Cmd::ZoomFit,
-    ),
-    ctrl("View", "Zoom in", "Ctrl++", None, &['=', '+'], Cmd::ZoomIn),
-    ctrl("View", "Zoom out", "Ctrl+−", None, &['-'], Cmd::ZoomOut),
-    ctrl(
-        "View",
-        "Keyboard shortcuts",
-        "Ctrl+?",
-        None,
-        &['?', '/'],
-        Cmd::Shortcuts,
-    ),
-    bare(
-        "View",
-        "Keyboard shortcuts",
-        "F1",
-        Press::F1,
-        Cmd::Shortcuts,
-    ),
-];
-
-/// Keys that are not commands of their own: while typing a text mark, and between the controls.
-pub const OTHER_KEYS: &[(&str, &str, &str)] = &[
-    ("While typing", "Finish the text", "Esc, Ctrl+Enter"),
-    ("While typing", "New line", "Enter"),
-    ("While typing", "Undo the typing", "Ctrl+Z"),
-    ("While typing", "Select all, paste", "Ctrl+A, Ctrl+V"),
-    ("Controls", "Move between buttons", "Tab, Shift+Tab"),
-    ("Controls", "Press the focused button", "Enter"),
-    ("Zoomed in", "Move the picture", "Space and drag, scroll"),
-    ("Zoomed in", "Zoom", "Ctrl and scroll"),
+    bare(Group::Edit, "Delete", Press::Delete, Cmd::DeleteSelected),
+    bare(Group::Edit, "Enter", Press::Enter, Cmd::ApplyCrop),
+    bare(Group::Edit, "Esc", Press::Escape, Cmd::Deselect),
+    ctrl(Group::View, "Ctrl+0", None, &['0'], Cmd::ZoomFit),
+    ctrl(Group::View, "Ctrl++", None, &['=', '+'], Cmd::ZoomIn),
+    ctrl(Group::View, "Ctrl+−", None, &['-'], Cmd::ZoomOut),
+    ctrl(Group::View, "Ctrl+?", None, &['?', '/'], Cmd::Shortcuts),
+    bare(Group::View, "F1", Press::F1, Cmd::Shortcuts),
 ];
 
 /// The commands for one key press, in the order to run them.

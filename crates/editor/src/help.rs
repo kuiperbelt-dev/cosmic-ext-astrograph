@@ -11,9 +11,10 @@ use cosmic::{Application, Apply, Element};
 use cosmic_ext_parts::drawer::{self as panel, drawer as with};
 use cosmic_ext_parts::feedback::feedback_link;
 
-use cosmic_ext_astrograph::editor::keys::{Cmd, OTHER_KEYS, Press, SHORTCUTS, Tool};
+use cosmic_ext_astrograph::editor::keys::{Cmd, Press, SHORTCUTS, Tool};
 
 use crate::app::{App, Message};
+use crate::words;
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// The name people see, in the menu and in About.
@@ -54,13 +55,13 @@ pub fn about() -> About {
         .icon(widget::icon::from_name(ICON))
         .version(env!("CARGO_PKG_VERSION"))
         .author("Preston Brown")
-        .comments("Take and mark up screenshots on the COSMIC™ desktop")
+        .comments(fl!("about-comments"))
         .license(env!("CARGO_PKG_LICENSE"))
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later")
         .links([
-            ("Source code", REPOSITORY.to_string()),
+            (fl!("source-code"), REPOSITORY.to_string()),
             (
-                "Send feedback",
+                fl!("send-feedback"),
                 feedback_link("astrograph", env!("CARGO_PKG_VERSION")),
             ),
         ])
@@ -97,48 +98,48 @@ pub fn menu_keys() -> HashMap<KeyBind, Entry> {
 }
 
 pub fn menu_bar<'a>(app: &App) -> Element<'a, Message> {
-    let item = |label: &str, cmd: Cmd, enabled: bool| {
+    let item = |label: String, cmd: Cmd, enabled: bool| {
         let entry = Entry::Run(row_of(&cmd).expect("every menu command is in the table"));
         if enabled {
-            menu::Item::Button(label.to_owned(), None, entry)
+            menu::Item::Button(label, None, entry)
         } else {
-            menu::Item::ButtonDisabled(label.to_owned(), None, entry)
+            menu::Item::ButtonDisabled(label, None, entry)
         }
     };
     let s = app.session.as_ref();
     let open = s.is_some();
     let file = vec![
-        item("Open…", Cmd::Open, true),
-        item("Save", Cmd::Save, open),
-        item("Save as…", Cmd::SaveAs, open),
+        item(fl!("open"), Cmd::Open, true),
+        item(fl!("save"), Cmd::Save, open),
+        item(fl!("save-as-menu"), Cmd::SaveAs, open),
         if open {
-            menu::Item::Button("Show in Files".to_owned(), None, Entry::ShowInFiles)
+            menu::Item::Button(fl!("show-in-files"), None, Entry::ShowInFiles)
         } else {
-            menu::Item::ButtonDisabled("Show in Files".to_owned(), None, Entry::ShowInFiles)
+            menu::Item::ButtonDisabled(fl!("show-in-files"), None, Entry::ShowInFiles)
         },
         menu::Item::Divider,
-        item("Quit", Cmd::Close, true),
+        item(fl!("quit"), Cmd::Close, true),
     ];
     let edit = vec![
-        item("Undo", Cmd::Undo, s.is_some_and(|s| s.can_undo())),
-        item("Redo", Cmd::Redo, s.is_some_and(|s| s.can_redo())),
+        item(fl!("undo"), Cmd::Undo, s.is_some_and(|s| s.can_undo())),
+        item(fl!("redo"), Cmd::Redo, s.is_some_and(|s| s.can_redo())),
         menu::Item::Divider,
-        item("Copy the picture", Cmd::Copy, open),
-        item("Copy text", Cmd::CopyText, open),
+        item(fl!("copy-picture"), Cmd::Copy, open),
+        item(fl!("copy-text"), Cmd::CopyText, open),
         item(
-            "Delete the selected mark",
+            fl!("delete-mark"),
             Cmd::DeleteSelected,
             s.is_some_and(|s| s.selected.is_some()),
         ),
     ];
     let view = vec![
-        item("Fit the window", Cmd::ZoomFit, open),
-        item("Zoom in", Cmd::ZoomIn, open),
-        item("Zoom out", Cmd::ZoomOut, open),
+        item(fl!("fit-window"), Cmd::ZoomFit, open),
+        item(fl!("zoom-in"), Cmd::ZoomIn, open),
+        item(fl!("zoom-out"), Cmd::ZoomOut, open),
         menu::Item::Divider,
-        item("Keyboard shortcuts…", Cmd::Shortcuts, true),
+        item(fl!("keys-menu"), Cmd::Shortcuts, true),
         menu::Item::Divider,
-        menu::Item::Button(format!("About {NAME}…"), None, Entry::About),
+        menu::Item::Button(fl!("about-app", app = NAME), None, Entry::About),
     ];
     widget::responsive_menu_bar()
         .item_height(ItemHeight::Dynamic(40))
@@ -149,9 +150,9 @@ pub fn menu_bar<'a>(app: &App) -> Element<'a, Message> {
             app.menus.id(),
             Message::Surface,
             vec![
-                ("File".to_owned(), file),
-                ("Edit".to_owned(), edit),
-                ("View".to_owned(), view),
+                (fl!("menu-file"), file),
+                (fl!("menu-edit"), edit),
+                (fl!("menu-view"), view),
             ],
         )
 }
@@ -160,11 +161,11 @@ pub fn menu_bar<'a>(app: &App) -> Element<'a, Message> {
 pub fn drawer(app: &App, which: Drawer) -> panel::Drawer<'_, Message> {
     match which {
         Drawer::Keys => {
-            with(keys_list(), "Close", Message::CloseDrawer).title("Keyboard shortcuts")
+            with(keys_list(), fl!("close"), Message::CloseDrawer).title(fl!("keys-title"))
         }
         Drawer::About => with(
             widget::about(&app.about, |url| Message::OpenUrl(url.to_owned())),
-            "Close",
+            fl!("close"),
             Message::CloseDrawer,
         ),
     }
@@ -173,8 +174,8 @@ pub fn drawer(app: &App, which: Drawer) -> panel::Drawer<'_, Message> {
 /// The list of keys, by group.
 fn keys_list<'a>() -> Element<'a, Message> {
     // One row per label, its keys joined: a command with two keys is listed once.
-    let mut groups: Vec<(&str, Vec<(String, String)>)> = Vec::new();
-    let mut add = |group: &'static str, label: String, keys: String| {
+    let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let mut add = |group: String, label: String, keys: String| {
         let at = match groups.iter().position(|(g, _)| *g == group) {
             Some(at) => at,
             None => {
@@ -191,17 +192,17 @@ fn keys_list<'a>() -> Element<'a, Message> {
         }
     };
     for s in SHORTCUTS {
-        add(s.group, s.label.to_owned(), s.shown.to_owned());
+        add(words::group(s.group), words::command(&s.cmd), words::key(s));
     }
     for t in Tool::ALL {
         add(
-            "Tools",
-            t.name().to_owned(),
+            fl!("group-tools"),
+            words::tool(t),
             t.key().to_ascii_uppercase().to_string(),
         );
     }
-    for (group, label, keys) in OTHER_KEYS {
-        add(group, (*label).to_owned(), (*keys).to_owned());
+    for (group, label, keys) in words::other_keys() {
+        add(group, label, keys);
     }
     groups
         .into_iter()

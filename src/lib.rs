@@ -4,6 +4,8 @@
 
 #[macro_use]
 mod say;
+#[macro_use]
+pub mod fl;
 pub mod capture;
 pub mod carried;
 pub mod client;
@@ -30,6 +32,7 @@ pub mod settings;
 pub mod sound;
 pub mod testing;
 pub mod thumb;
+pub mod words;
 
 #[cfg(test)]
 mod test_script;

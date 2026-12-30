@@ -22,7 +22,7 @@ use super::image::{decode_png, resize};
 use super::layout::{CARD_H, CARD_W, picture_rect};
 use super::paint::{Picture, picture_radius};
 use super::screen::{Card, Screen};
-use super::state::Effect;
+use super::state::{Effect, Note};
 use super::{Cmd, NewShot, Shared, Source};
 use crate::clipboard::ClipboardSink;
 use crate::geometry::Point;
@@ -76,28 +76,13 @@ enum Action {
 
 impl Action {
     /// What the user is told when the action failed.
-    fn failure(self) -> (&'static str, &'static str) {
+    fn failure(self) -> (String, String) {
         match self {
-            Action::CopyText => (
-                "Could not copy text",
-                "The text could not be read. Open the picture and try the Copy text tool.",
-            ),
-            Action::Copy => (
-                "Could not copy",
-                "The picture could not be copied. Open it and copy it from there.",
-            ),
-            Action::Save => (
-                "Could not save",
-                "The picture is still on the clipboard. Pick another folder under Options.",
-            ),
-            Action::Delete => (
-                "Could not delete",
-                "The picture could not be moved to the trash. Delete it in your file manager.",
-            ),
-            Action::Undo => (
-                "Could not undo",
-                "The picture is still in the trash. Restore it in your file manager.",
-            ),
+            Action::CopyText => (fl!("could-not-copy-text"), fl!("could-not-copy-text-body")),
+            Action::Copy => (fl!("could-not-copy"), fl!("could-not-copy-body")),
+            Action::Save => (fl!("could-not-save"), fl!("could-not-save-body")),
+            Action::Delete => (fl!("could-not-delete"), fl!("could-not-delete-body")),
+            Action::Undo => (fl!("could-not-undo"), fl!("could-not-undo-body")),
         }
     }
 }
@@ -736,7 +721,7 @@ impl Shell {
                             "The picture could not be copied: {e}"
                         );
                         let (summary, body) = Action::Copy.failure();
-                        notifier.failure(summary, body);
+                        notifier.failure(&summary, &body);
                     }
                 }
             });
@@ -766,10 +751,7 @@ impl Shell {
                     "The editor did not start: {:?}",
                     e.kind()
                 );
-                self.notify_failure(
-                    "Could not open the editor",
-                    "The editor did not start. Install Astrograph again.",
-                );
+                self.notify_failure(&fl!("editor-not-opened"), &fl!("editor-not-opened-body"));
             }
         }
     }
@@ -863,8 +845,8 @@ impl Shell {
                                     e.kind()
                                 );
                                 self.notify_failure(
-                                    "Could not open the editor",
-                                    "The editor did not start. Install Astrograph again.",
+                                    &fl!("editor-not-opened"),
+                                    &fl!("editor-not-opened-body"),
                                 );
                             }
                         }
@@ -891,7 +873,7 @@ impl Shell {
                             let path = std::env::var_os("PATH");
                             actions::copy_text(&source, path.as_deref(), &cancel, &*clipboard)
                                 .map(|()| None)
-                                .map_err(|e| e.to_string())
+                                .map_err(|e| crate::words::ocr_error(&e))
                         });
                     }
                 }
@@ -930,8 +912,8 @@ impl Shell {
                                         e.kind()
                                     );
                                     notifier.failure(
-                                        "Could not show the file",
-                                        "No program opened the folder. Open it in Files.",
+                                        &fl!("file-not-shown"),
+                                        &fl!("file-not-shown-body"),
                                     );
                                 }
                             });
@@ -990,10 +972,7 @@ impl Shell {
                         if self.pin(&source, &name, scale) {
                             self.dismiss(screen, id, now);
                         } else {
-                            self.notify_failure(
-                                "Could not pin",
-                                "The picture could not be pinned. Take it again.",
-                            );
+                            self.notify_failure(&fl!("could-not-pin"), &fl!("could-not-pin-body"));
                         }
                     }
                 }
@@ -1086,7 +1065,7 @@ impl Shell {
             self.pending.finish(&screen_name, card, action);
             cosmic_ext_log::error!("thread-failed", "An action could not start: {:?}", e.kind());
             let (summary, body) = action.failure();
-            self.notify_failure(summary, body);
+            self.notify_failure(&summary, &body);
         }
     }
 
@@ -1110,7 +1089,7 @@ impl Shell {
                     let now = self.now();
                     self.done(&done.screen, done.card, done.action, trashed, now);
                 }
-                Err(kind) if kind == crate::ocr::Error::Canceled.to_string() => {
+                Err(kind) if kind == crate::words::ocr_error(&crate::ocr::Error::Canceled) => {
                     cosmic_ext_log::debug!("canceled", "copy text canceled");
                 }
                 Err(kind) => {
@@ -1130,9 +1109,9 @@ impl Shell {
                     let body = if done.action == Action::CopyText {
                         &kind
                     } else {
-                        body
+                        &body
                     };
-                    self.notify_failure(summary, body);
+                    self.notify_failure(&summary, body);
                     self.failed(&done.screen, done.card, done.action);
                 }
             }
@@ -1151,8 +1130,8 @@ impl Shell {
             // A copy that finishes after Delete leaves Undo on show.
             Action::Copy | Action::CopyText if card.deleting => {}
             // The card stays: the next thing to do with the picture is still a click away.
-            Action::Copy => s.stack.say(id, "Copied", now),
-            Action::CopyText => s.stack.say(id, "Text copied", now),
+            Action::Copy => s.stack.say(id, Note::Copied, now),
+            Action::CopyText => s.stack.say(id, Note::TextCopied, now),
             Action::Delete => {
                 card.trashed = trashed;
                 s.stack.deleted(id, now);

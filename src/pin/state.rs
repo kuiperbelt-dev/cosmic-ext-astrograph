@@ -127,11 +127,17 @@ pub enum Entry {
     Close,
 }
 
-pub const ENTRIES: [(Entry, &str); 3] = [
-    (Entry::Copy, "Copy"),
-    (Entry::MarkUp, "Mark up"),
-    (Entry::Close, "Close"),
-];
+pub const ENTRIES: [Entry; 3] = [Entry::Copy, Entry::MarkUp, Entry::Close];
+
+impl Entry {
+    pub fn label(self) -> String {
+        match self {
+            Entry::Copy => fl!("copy"),
+            Entry::MarkUp => fl!("mark-up"),
+            Entry::Close => fl!("close"),
+        }
+    }
+}
 pub const MENU_W: f64 = 144.0;
 pub const MENU_ROW: f64 = 32.0;
 pub const MENU_PAD: f64 = 4.0;
@@ -161,7 +167,7 @@ pub fn entry_at(menu: Rect, p: Point) -> Option<Entry> {
         .iter()
         .enumerate()
         .find(|(i, _)| row_rect(menu, *i).contains(p))
-        .map(|(_, (e, _))| *e)
+        .map(|(_, e)| *e)
 }
 
 /// Finds double clicks among presses.

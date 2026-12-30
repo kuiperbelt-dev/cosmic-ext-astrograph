@@ -53,8 +53,27 @@ pub const BUTTONS: [Button; 5] = [
 /// Those of a picture that is only on the clipboard.
 pub const UNSAVED_BUTTONS: [Button; 4] =
     [Button::Copy, Button::CopyText, Button::Pin, Button::Save];
-/// The line on a card whose picture is only on the clipboard.
-pub const UNSAVED: &str = "Copied, not saved";
+/// A line on a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Note {
+    Saved,
+    Copied,
+    TextCopied,
+    /// The picture is only on the clipboard.
+    Unsaved,
+}
+
+impl Note {
+    pub fn words(self) -> String {
+        match self {
+            Note::Saved => fl!("saved"),
+            Note::Copied => fl!("copied"),
+            Note::TextCopied => fl!("text-copied"),
+            Note::Unsaved => fl!("copied-not-saved"),
+        }
+    }
+}
+
 /// How long a line that answers a button stays.
 pub const NOTE_MS: Ms = 2000;
 
@@ -74,15 +93,15 @@ fn buttons_on(card: Rect, deleted: bool, unsaved: bool) -> Vec<(Button, Rect)> {
 
 impl Button {
     /// Its name, shown beside it under the pointer.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Button::Copy => "Copy",
-            Button::CopyText => "Copy text",
-            Button::Pin => "Pin",
-            Button::Show => "Show in Files",
-            Button::Delete => "Delete",
-            Button::Save => "Save",
-            Button::Undo => "Undo",
+            Button::Copy => fl!("copy"),
+            Button::CopyText => fl!("copy-text"),
+            Button::Pin => fl!("pin"),
+            Button::Show => fl!("show-in-files"),
+            Button::Delete => fl!("delete"),
+            Button::Save => fl!("save"),
+            Button::Undo => fl!("undo"),
         }
     }
 
@@ -163,7 +182,7 @@ struct Item {
     /// The picture has no file.
     unsaved: bool,
     /// A line said for a while, and until when.
-    note: Option<(&'static str, Ms)>,
+    note: Option<(Note, Ms)>,
     /// The pointer has moved since the card appeared. A card that appears under a resting pointer is not hovered.
     armed: bool,
 }
@@ -195,7 +214,7 @@ pub struct View {
     /// Each button, where it is, and whether the pointer is on it.
     pub buttons: Vec<(Button, Rect, bool)>,
     /// A line across the foot of the picture.
-    pub note: Option<&'static str>,
+    pub note: Option<Note>,
 }
 
 /// The cards of one screen.
@@ -286,13 +305,13 @@ impl Stack {
     /// A copied picture got its file: the card is a saved one from now, and says so.
     pub fn saved(&mut self, id: u32, now: Ms) {
         self.set_unsaved(id, false);
-        self.say(id, "Saved", now);
+        self.say(id, Note::Saved, now);
         // The second click of a double click must not press the button that took Save's place.
         self.shifted = Some(now);
     }
 
     /// Says `text` on a card for [`NOTE_MS`], and keeps the card [`SHOW_MS`] from now.
-    pub fn say(&mut self, id: u32, text: &'static str, now: Ms) {
+    pub fn say(&mut self, id: u32, text: Note, now: Ms) {
         if let Some(i) = self.index_of(id) {
             let item = &mut self.items[i];
             item.note = Some((text, now + NOTE_MS));
@@ -474,7 +493,7 @@ impl Stack {
                     .note
                     .filter(|(_, until)| *until > now)
                     .map(|(text, _)| text)
-                    .or_else(|| item.unsaved.then_some(UNSAVED));
+                    .or_else(|| item.unsaved.then_some(Note::Unsaved));
                 let buttons = buttons_on(card, deleted, item.unsaved)
                     .into_iter()
                     .map(|(b, r)| (b, r, pointer.is_some_and(|p| r.contains(p))))

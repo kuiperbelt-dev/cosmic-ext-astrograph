@@ -11,6 +11,7 @@ use cosmic_ext_astrograph::editor::session::Session;
 
 use crate::app::{App, CLOSE_CANCEL, CLOSE_DISCARD, CLOSE_SAVE, Message, OPEN_ANOTHER};
 use crate::icons;
+use crate::words;
 
 const SWATCHES: [[u8; 3]; 8] = [
     [0xe5, 0x39, 0x35],
@@ -121,10 +122,10 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
                 ))
             },
         );
-        col = col.push(widget::text::caption("Color")).push(swatches);
+        col = col.push(widget::text::caption(fl!("color"))).push(swatches);
     }
     if rel.thickness {
-        col = col.push(widget::text::caption("Thickness")).push(
+        col = col.push(widget::text::caption(fl!("thickness"))).push(
             widget::slider(
                 1.0..=(24.0 * s.unit()).round(),
                 s.style.thickness,
@@ -134,7 +135,7 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
         );
     }
     if rel.text_size {
-        col = col.push(widget::text::caption("Text size")).push(
+        col = col.push(widget::text::caption(fl!("text-size"))).push(
             widget::slider(
                 10.0..=(120.0 * s.unit()).round(),
                 s.style.text_size,
@@ -144,7 +145,7 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
         );
     }
     if rel.redact {
-        let pick = |label: &'static str, r: RedactStyle| {
+        let pick = |label: String, r: RedactStyle| {
             let b = widget::button::text(label).on_press(Message::Redact(r));
             if s.style.redact == r {
                 b.class(theme::Button::Suggested)
@@ -152,19 +153,19 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
                 b.class(theme::Button::Standard)
             }
         };
-        col = col.push(widget::text::caption("Hide")).push(
+        col = col.push(widget::text::caption(fl!("hide"))).push(
             widget::row::with_capacity(8)
                 .spacing(space.space_xxs)
-                .push(pick("Solid", RedactStyle::Solid))
-                .push(pick("Blocks", RedactStyle::Blocks)),
+                .push(pick(fl!("solid"), RedactStyle::Solid))
+                .push(pick(fl!("blocks"), RedactStyle::Blocks)),
         );
     }
     if s.tool == Tool::Crop {
         col = col.push(
             widget::row::with_capacity(2)
                 .spacing(cosmic::theme::spacing().space_xxs)
-                .push(widget::button::suggested("Crop").on_press(Message::ApplyCrop))
-                .push(widget::button::standard("Cancel").on_press(Message::CancelCrop)),
+                .push(widget::button::suggested(fl!("crop")).on_press(Message::ApplyCrop))
+                .push(widget::button::standard(fl!("cancel")).on_press(Message::CancelCrop)),
         );
     }
     col.into()
@@ -196,7 +197,7 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
                 }
             }
             None => {
-                let b = widget::button::text(t.name()).on_press(press);
+                let b = widget::button::text(words::tool(t)).on_press(press);
                 if picked {
                     b.class(theme::Button::Suggested).into()
                 } else {
@@ -204,7 +205,11 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
                 }
             }
         };
-        let tip = format!("{}  ({})", t.name(), t.key().to_ascii_uppercase());
+        let tip = fl!(
+            "tool-tip",
+            name = words::tool(t),
+            key = t.key().to_ascii_uppercase().to_string()
+        );
         row = row.push(widget::tooltip(
             b,
             widget::text::body(tip),
@@ -222,10 +227,10 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
     });
     row = row.push(widget::Space::new().width(Length::Fill));
     if app.reading_text() && !app.narrow {
-        row = row.push(widget::text::caption("Reading text…"));
+        row = row.push(widget::text::caption(fl!("reading-text")));
     }
     if app.narrow {
-        let button = widget::button::text("Style").on_press(Message::ToggleStyle);
+        let button = widget::button::text(fl!("style")).on_press(Message::ToggleStyle);
         let base: Element<'_, Message> = button.into();
         row = row.push(if app.style_open {
             popover(base)
@@ -237,7 +242,7 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
             base
         });
     }
-    let named = |glyph: widget::icon::Handle, tip: &'static str, m: Option<Message>| {
+    let named = |glyph: widget::icon::Handle, tip: String, m: Option<Message>| {
         let b = widget::button::icon(glyph).on_press_maybe(m);
         widget::tooltip(
             b,
@@ -250,26 +255,26 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
             widget::icon::from_name("edit-undo-symbolic")
                 .symbolic(true)
                 .into(),
-            "Undo  (Ctrl+Z)",
+            fl!("tip-undo"),
             s.can_undo().then_some(Message::Undo),
         ))
         .push(named(
             widget::icon::from_name("edit-redo-symbolic")
                 .symbolic(true)
                 .into(),
-            "Redo  (Ctrl+Shift+Z)",
+            fl!("tip-redo"),
             s.can_redo().then_some(Message::Redo),
         ))
         .push(named(
             widget::icon::from_name("edit-copy-symbolic")
                 .symbolic(true)
                 .into(),
-            "Copy  (Ctrl+C)",
+            fl!("tip-copy"),
             Some(Message::Copy),
         ))
         .push(widget::tooltip(
-            widget::button::suggested("Save").on_press(Message::Save),
-            widget::text::body("Save  (Ctrl+S)"),
+            widget::button::suggested(fl!("save")).on_press(Message::Save),
+            widget::text::body(fl!("tip-save")),
             widget::tooltip::Position::Bottom,
         ));
     match tools {
@@ -288,7 +293,7 @@ fn banner(app: &App) -> Option<Element<'_, Message>> {
         .spacing(space.space_xxs)
         .align_y(Alignment::Center)
         .push(text)
-        .push(widget::button::text("Dismiss").on_press(Message::DismissBanner));
+        .push(widget::button::text(fl!("dismiss")).on_press(Message::DismissBanner));
     Some(
         widget::container(row)
             .padding([space.space_xxs, space.space_xs])
@@ -306,14 +311,14 @@ pub fn content(app: &App) -> Element<'_, Message> {
             .spacing(space.space_xs)
             .padding(space.space_s)
             .align_x(Alignment::Center)
-            .push(widget::text::title3("Cannot open this file"))
+            .push(widget::text::title3(fl!("cannot-open")))
             .push(widget::text::body(msg))
             .push(
-                widget::button::suggested("Open another picture…")
+                widget::button::suggested(fl!("open-another"))
                     .id(OPEN_ANOTHER.clone())
                     .on_press(Message::Run(Cmd::Open)),
             )
-            .push(widget::button::standard("Close").on_press(Message::CloseDiscard));
+            .push(widget::button::standard(fl!("close")).on_press(Message::CloseDiscard));
         if let Some(b) = banner(app) {
             col = col.push(b);
         }
@@ -344,20 +349,20 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
     let question = app.dialog.as_ref()?;
     Some(
         widget::dialog()
-            .title("Save your changes?")
+            .title(fl!("save-changes"))
             .body(question.body.clone())
             .primary_action(
-                widget::button::suggested("Save")
+                widget::button::suggested(fl!("save"))
                     .id(CLOSE_SAVE.clone())
                     .on_press(Message::CloseSave),
             )
             .secondary_action(
-                widget::button::standard("Cancel")
+                widget::button::standard(fl!("cancel"))
                     .id(CLOSE_CANCEL.clone())
                     .on_press(Message::DialogCancel),
             )
             .tertiary_action(
-                widget::button::standard("Discard")
+                widget::button::standard(fl!("discard"))
                     .id(CLOSE_DISCARD.clone())
                     .on_press(Message::CloseDiscard),
             )

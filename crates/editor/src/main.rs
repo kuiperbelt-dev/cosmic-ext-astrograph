@@ -5,6 +5,8 @@
 #[macro_use]
 #[path = "../../../src/say.rs"]
 mod say;
+#[macro_use]
+mod fl;
 mod app;
 mod exit;
 mod help;
@@ -13,6 +15,7 @@ mod icons;
 mod panel;
 mod surface;
 mod text;
+mod words;
 
 use std::path::PathBuf;
 

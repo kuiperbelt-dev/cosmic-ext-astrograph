@@ -160,20 +160,23 @@ impl Chooser {
                             true => s.ctrl_to = Some(folder),
                             false => s.save_to = folder,
                         }) {
-                            cosmic_ext_log::warning!("settings-save-failed", "The settings could not be saved: {:?}", e.kind());
-                            notifier.failure(
-                                "Could not keep the folder",
-                                "The settings could not be saved. The disk may be full, or your settings folder is write-protected.",
+                            cosmic_ext_log::warning!(
+                                "settings-save-failed",
+                                "The settings could not be saved: {:?}",
+                                e.kind()
                             );
+                            notifier.failure(&fl!("folder-not-kept"), &fl!("folder-not-kept-body"));
                         }
                     }
-                    Ok(None) => cosmic_ext_log::debug!("canceled", "the folder chooser was canceled"),
+                    Ok(None) => {
+                        cosmic_ext_log::debug!("canceled", "the folder chooser was canceled")
+                    }
                     Err(_) => {
-                        cosmic_ext_log::error!("folder-chooser-failed", "The folder chooser failed");
-                        notifier.failure(
-                            "Could not choose a folder",
-                            "The folder window did not open. Install the “xdg-desktop-portal-cosmic” package, then log out and back in.",
+                        cosmic_ext_log::error!(
+                            "folder-chooser-failed",
+                            "The folder chooser failed"
                         );
+                        notifier.failure(&fl!("folder-not-chosen"), &fl!("folder-not-chosen-body"));
                     }
                 }
                 busy.store(false, Ordering::SeqCst);
@@ -267,7 +270,7 @@ pub struct OverlaySelector {
 impl OverlaySelector {
     /// The desktop portal's folder chooser, given up on after `CHOOSER_LIMIT`.
     pub fn folder_chooser() -> Arc<dyn Fn() -> Result<Option<PathBuf>, String> + Send + Sync> {
-        Arc::new(|| portal::choose_folder("Folder for screenshots", CHOOSER_LIMIT))
+        Arc::new(|| portal::choose_folder(&fl!("folder-title"), CHOOSER_LIMIT))
     }
 
     /// Starts the overlay thread. The compositor connection is made on that thread, and again whenever it is
@@ -420,7 +423,7 @@ fn key_name(key: &str) -> String {
 pub fn keys_answer(result: Result<keys::Report, String>, set: bool) -> KeysDone {
     match result {
         Ok(report) if !report.refused => KeysDone {
-            text: "Keys set".to_owned(),
+            text: fl!("keys-set"),
             set,
             undo: true,
             failed: false,
@@ -435,9 +438,8 @@ pub fn keys_answer(result: Result<keys::Report, String>, set: bool) -> KeysDone 
                         .map(|(k, _)| key_name(k))
                 })
                 .collect();
-            let verb = if taken.len() == 1 { "is" } else { "are" };
             KeysDone {
-                text: format!("{} {verb} taken", taken.join(", ")),
+                text: fl!("keys-taken", count = taken.len(), keys = taken.join(", ")),
                 set,
                 undo,
                 failed: true,
@@ -446,7 +448,7 @@ pub fn keys_answer(result: Result<keys::Report, String>, set: bool) -> KeysDone 
         Err(_) => {
             cosmic_ext_log::error!("keys-failed", "The keys could not be set up");
             KeysDone {
-                text: "Could not set up the keys".to_owned(),
+                text: fl!("keys-not-set"),
                 set,
                 undo: false,
                 failed: true,
@@ -487,7 +489,7 @@ fn change_keys(change: Keys) -> KeysDone {
         .inspect_err(|_| cosmic_ext_log::error!("keys-failed", "The keys could not be removed"))
         .is_err();
     KeysDone {
-        text: "Could not remove the keys".to_owned(),
+        text: fl!("keys-not-removed"),
         set: keys::is_set_up(&setup),
         undo: false,
         failed,

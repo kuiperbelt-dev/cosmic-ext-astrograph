@@ -1,8 +1,8 @@
 //! Draws the toolbar into a pixel buffer from its layout and state, in the theme's colors.
 
 use super::bar_layout::{
-    CTRL_LABEL, Dest, Item, KEYS_BUTTON, Label, Layout, SHUTTER_LABEL, TextKind, bar_label,
-    ctrl_value, save_label, timer_label, tooltip, tooltip_rect,
+    Dest, Item, Label, Layout, TextKind, bar_label, ctrl_value, save_label, timer_label, tooltip,
+    tooltip_rect,
 };
 use super::canvas::{Canvas, FRect, Rgba};
 use super::icons::{Icon, Icons};
@@ -199,6 +199,7 @@ impl Painter<'_> {
                         Item::Region => Icon::Region,
                         _ => Icon::Options,
                     };
+                    let name = bar_label(*item);
                     self.bar_button(
                         c,
                         fr,
@@ -206,7 +207,7 @@ impl Painter<'_> {
                         if *item == Item::Options {
                             &layout.options_label
                         } else {
-                            bar_label(*item)
+                            &name
                         },
                         ink,
                         ink_rgb,
@@ -218,16 +219,16 @@ impl Painter<'_> {
                 Item::Cancel => {
                     self.bar_button(c, fr, Icon::Close, "", ink, ink_rgb, true, tb, icons);
                 }
-                Item::Timer(x) => self.put_text(c, timer_label(*x), fr, None, BODY_PX, ink),
-                Item::SetUp => self.put_text(c, "Set up", fr, None, BODY_PX, ink),
-                Item::NotNow => self.put_text(c, "Not now", fr, None, BODY_PX, ink),
-                Item::Close => self.put_text(c, "OK", fr, None, BODY_PX, ink),
-                Item::Undo => self.put_text(c, "Undo", fr, None, BODY_PX, ink),
-                Item::KeysSwitch => self.row(c, fr, tb.keys_note(), tb.keys_set, false, icons, tb),
+                Item::Timer(x) => self.put_text(c, &timer_label(*x), fr, None, BODY_PX, ink),
+                Item::SetUp => self.put_text(c, &fl!("set-up"), fr, None, BODY_PX, ink),
+                Item::NotNow => self.put_text(c, &fl!("not-now"), fr, None, BODY_PX, ink),
+                Item::Close => self.put_text(c, &fl!("ok"), fr, None, BODY_PX, ink),
+                Item::Undo => self.put_text(c, &fl!("undo"), fr, None, BODY_PX, ink),
+                Item::KeysSwitch => self.row(c, fr, &tb.keys_note(), tb.keys_set, false, icons, tb),
                 Item::CopyToClipboard => self.row(
                     c,
                     fr,
-                    "Copy to clipboard",
+                    &fl!("copy-to-clipboard"),
                     tb.options.copy_to_clipboard,
                     false,
                     icons,
@@ -236,17 +237,24 @@ impl Painter<'_> {
                 Item::ShutterSound => self.row(
                     c,
                     fr,
-                    SHUTTER_LABEL,
+                    &fl!("shutter-sound"),
                     tb.options.shutter_sound,
                     false,
                     icons,
                     tb,
                 ),
-                Item::Keys => self.put_text(c, KEYS_BUTTON, fr, None, SMALL_PX, ink),
+                Item::Keys => self.put_text(c, &fl!("keys-button"), fr, None, SMALL_PX, ink),
                 Item::CtrlMenu => {
                     let value = ctrl_value(tb.ctrl_dest(), tb.ctrl_folder_name());
                     let width = self.text.advance(&value, BODY_PX * self.scale as f32);
-                    self.put_text(c, CTRL_LABEL, fr, Some(fr.x + self.px(2)), BODY_PX, ink);
+                    self.put_text(
+                        c,
+                        &fl!("with-ctrl"),
+                        fr,
+                        Some(fr.x + self.px(2)),
+                        BODY_PX,
+                        ink,
+                    );
                     let left = fr.x + fr.w - self.px(2) - width;
                     self.put_text(c, &value, fr, Some(left), BODY_PX, ink);
                 }
@@ -260,7 +268,7 @@ impl Painter<'_> {
                 Item::ShowPointer => self.row(
                     c,
                     fr,
-                    "Show pointer",
+                    &fl!("show-pointer"),
                     tb.options.show_pointer,
                     false,
                     icons,
@@ -269,7 +277,7 @@ impl Painter<'_> {
                 Item::Remember => self.row(
                     c,
                     fr,
-                    "Remember last selection",
+                    &fl!("remember-selection"),
                     tb.options.remember,
                     false,
                     icons,
@@ -278,7 +286,7 @@ impl Painter<'_> {
                 Item::ShowThumbnail => self.row(
                     c,
                     fr,
-                    "Show thumbnail",
+                    &fl!("show-thumbnail"),
                     tb.options.show_thumbnail,
                     false,
                     icons,
@@ -287,7 +295,7 @@ impl Painter<'_> {
                 Item::ShowMagnifier => self.row(
                     c,
                     fr,
-                    "Show magnifier",
+                    &fl!("show-magnifier"),
                     tb.options.show_magnifier,
                     false,
                     icons,
@@ -416,7 +424,7 @@ impl Painter<'_> {
             return;
         };
         let w = Widths::new(self.text, self.scale);
-        let Some(r) = tooltip_rect(layout, item, tb.screen(), w.small(text), tb.metrics()) else {
+        let Some(r) = tooltip_rect(layout, item, tb.screen(), w.small(&text), tb.metrics()) else {
             return;
         };
         let t = self.theme;
@@ -428,7 +436,7 @@ impl Painter<'_> {
             self.scale.round().max(1.0) as f32,
             alpha(t.text, 60),
         );
-        self.put_text(c, text, fr, None, SMALL_PX, alpha(t.text, 255));
+        self.put_text(c, &text, fr, None, SMALL_PX, alpha(t.text, 255));
     }
 }
 

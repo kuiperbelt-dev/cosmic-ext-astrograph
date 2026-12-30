@@ -1,7 +1,7 @@
 //! Where every part of the toolbar goes, in logical pixels on the screen that shows it. Pure arithmetic on whole
 //! pixels in multiples of four, so edges land on real pixels at scales 1, 1.25, 1.5 and 2.
 
-use super::keys::HELP;
+use super::keys::help;
 use super::layout::IRect;
 use super::theme::Spacing;
 use super::toolbar::KeysDone;
@@ -59,9 +59,6 @@ pub enum Item {
     /// Takes back the shortcuts that were just set.
     Undo,
 }
-
-/// The switch for the sound of a picture being taken.
-pub const SHUTTER_LABEL: &str = "Shutter sound";
 
 /// What the first-run line says.
 #[derive(Clone, Debug, PartialEq)]
@@ -177,14 +174,12 @@ pub struct Layout {
 
 /// The Options button's label: a choice that changes what the next picture does is named beside it.
 pub fn options_label(timer_seconds: u32, clipboard_only: bool) -> String {
-    let mut label = "Options".to_owned();
-    if timer_seconds > 0 {
-        label.push_str(&format!(" \u{b7} {timer_seconds} s"));
+    match (timer_seconds, clipboard_only) {
+        (0, false) => fl!("options"),
+        (0, true) => fl!("options-clipboard"),
+        (seconds, false) => fl!("options-timed", seconds = seconds),
+        (seconds, true) => fl!("options-timed-clipboard", seconds = seconds),
     }
-    if clipboard_only {
-        label.push_str(" \u{b7} Clipboard only");
-    }
-    label
 }
 
 pub fn up4(v: i32) -> i32 {
@@ -192,41 +187,39 @@ pub fn up4(v: i32) -> i32 {
 }
 
 /// The label of a bar button.
-pub fn bar_label(item: Item) -> &'static str {
+pub fn bar_label(item: Item) -> String {
     match item {
-        Item::Screen => "Screen",
-        Item::Window => "Window",
-        Item::Region => "Region",
-        _ => "Options",
+        Item::Screen => fl!("screen"),
+        Item::Window => fl!("window"),
+        Item::Region => fl!("region"),
+        _ => fl!("options"),
     }
 }
 
 /// The hint under a bar button.
-pub fn tooltip(item: Item) -> Option<&'static str> {
+pub fn tooltip(item: Item) -> Option<String> {
     Some(match item {
-        Item::Screen => "Screen \u{b7} Enter",
-        Item::Window => "Window \u{b7} Space",
-        Item::Region => "Region \u{b7} Space",
-        Item::Options => "Options \u{b7} O",
-        Item::Cancel => "Cancel \u{b7} Esc",
+        Item::Screen => fl!("tip-screen"),
+        Item::Window => fl!("tip-window"),
+        Item::Region => fl!("tip-region"),
+        Item::Options => fl!("tip-options"),
+        Item::Cancel => fl!("tip-cancel"),
         _ => return None,
     })
 }
 
 pub fn save_label(dest: Dest, folder_name: Option<&str>) -> String {
     match dest {
-        Dest::Screenshots => "Pictures/Screenshots".into(),
-        Dest::Desktop => "Desktop".into(),
-        Dest::Clipboard => "Clipboard only".into(),
+        Dest::Screenshots => fl!("save-screenshots"),
+        Dest::Desktop => fl!("desktop"),
+        Dest::Clipboard => fl!("clipboard-only"),
         Dest::Other => match folder_name {
-            Some(n) => format!("Other folder: {n}"),
-            None => "Other folder\u{2026}".into(),
+            Some(n) => fl!("other-folder-named", name = n),
+            None => fl!("other-folder"),
         },
     }
 }
 
-/// The name of the row that says where Ctrl sends a picture.
-pub const CTRL_LABEL: &str = "With Ctrl";
 /// The mark after its value that says a list opens.
 pub const CTRL_ARROW: &str = "\u{203a}";
 
@@ -240,20 +233,15 @@ pub fn ctrl_value(dest: Dest, folder_name: Option<&str>) -> String {
     format!("{name}  {CTRL_ARROW}")
 }
 
-pub fn timer_label(t: Timer) -> &'static str {
+pub fn timer_label(t: Timer) -> String {
     match t {
-        Timer::None => "None",
-        Timer::Secs5 => "5 s",
-        Timer::Secs10 => "10 s",
+        Timer::None => fl!("timer-none"),
+        Timer::Secs5 => fl!("timer-seconds", seconds = 5),
+        Timer::Secs10 => fl!("timer-seconds", seconds = 10),
     }
 }
 
-pub const KEYS_BUTTON: &str = "Keys  ?";
 const HELP_LINE: i32 = 20;
-pub const OFFER_QUESTION: &str = "Use Super+Shift+S and Print Screen for this?";
-pub const CTRL_OFFER_QUESTION: &str = "Add the keys with Ctrl too?";
-/// The name of the switch under Options.
-pub const KEYS_SWITCH: &str = "Super+Shift+S and Print Screen";
 
 /// Lays everything out. `width` is the logical width of body text; small text is measured with `small`.
 pub fn layout(
@@ -274,14 +262,14 @@ pub fn layout(
     let bar_w = |icons_only: bool, options: &str| {
         let seg: i32 = [Item::Screen, Item::Window, Item::Region]
             .iter()
-            .map(|i| button_w(bar_label(*i), icons_only))
+            .map(|i| button_w(&bar_label(*i), icons_only))
             .sum();
         let cancel = button_w("", true);
         m.pad + 2 * m.inner + seg + m.gap + button_w(options, icons_only) + m.inner + cancel + m.pad
     };
     let icons_only = bar_w(false, input.options_label) > max_w;
     let total_w = bar_w(icons_only, input.options_label);
-    let plain_w = bar_w(icons_only, "Options");
+    let plain_w = bar_w(icons_only, &fl!("options"));
     let bar_h = m.bar_h();
     // Centered as with the plain label: a longer one grows to the right, and nothing else moves.
     let plain_x = ((sw - plain_w) / 2).max(0) / 4 * 4;
@@ -294,7 +282,7 @@ pub fn layout(
     let mut labels = Vec::new();
     let seg_w: i32 = [Item::Screen, Item::Window, Item::Region]
         .iter()
-        .map(|i| button_w(bar_label(*i), icons_only))
+        .map(|i| button_w(&bar_label(*i), icons_only))
         .sum();
     let segments = IRect::new(
         bar.x + m.pad,
@@ -304,7 +292,7 @@ pub fn layout(
     );
     let mut x = segments.x + m.inner;
     for item in [Item::Screen, Item::Window, Item::Region] {
-        let w = button_w(bar_label(item), icons_only);
+        let w = button_w(&bar_label(item), icons_only);
         items.push((item, IRect::new(x, segments.y + m.inner, w, m.item_h)));
         x += w;
     }
@@ -331,10 +319,10 @@ pub fn layout(
         _ => "",
     };
     let question = match input.offer {
-        Offer::AskCtrl => CTRL_OFFER_QUESTION,
-        _ => OFFER_QUESTION,
+        Offer::AskCtrl => fl!("offer-question-ctrl"),
+        _ => fl!("offer-question"),
     };
-    let offer_w = up4((width(question).max(width(answer)) + 2 * m.panel_pad)
+    let offer_w = up4((width(&question).max(width(answer)) + 2 * m.panel_pad)
         .max(plain_w)
         .min(max_w));
     let offer_rect = IRect::new(
@@ -350,7 +338,7 @@ pub fn layout(
         let inner_w = offer_rect.w - 2 * m.panel_pad;
         let text = match input.offer {
             Offer::Done(done) => done.text.clone(),
-            _ => question.to_owned(),
+            _ => question,
         };
         offer_labels.push(Label {
             text,
@@ -363,17 +351,17 @@ pub fn layout(
             kind: TextKind::Body,
         });
         // The buttons, from the right edge.
-        let buttons: Vec<(Item, &str)> = match input.offer {
+        let buttons: Vec<(Item, String)> = match input.offer {
             Offer::Ask | Offer::AskCtrl => {
-                vec![(Item::SetUp, "Set up"), (Item::NotNow, "Not now")]
+                vec![(Item::SetUp, fl!("set-up")), (Item::NotNow, fl!("not-now"))]
             }
             Offer::Done(done) => {
                 let mut b = Vec::new();
                 if done.failed {
-                    b.push((Item::Close, "OK"));
+                    b.push((Item::Close, fl!("ok")));
                 }
                 if done.undo {
-                    b.push((Item::Undo, "Undo"));
+                    b.push((Item::Undo, fl!("undo")));
                 }
                 b
             }
@@ -383,10 +371,10 @@ pub fn layout(
         let mut right = offer_rect.right() - m.panel_pad;
         // A lone Undo stays clear of where Set up was, so a double click cannot take the keys back.
         if matches!(input.offer, Offer::Done(done) if !done.failed) {
-            right -= up4(width("Set up") + 2 * m.x_pad).max(64) + m.gap;
+            right -= up4(width(&fl!("set-up")) + 2 * m.x_pad).max(64) + m.gap;
         }
         for (item, label) in buttons {
-            let w = up4(width(label) + 2 * m.x_pad).max(64);
+            let w = up4(width(&label) + 2 * m.x_pad).max(64);
             offer_items.push((item, IRect::new(right - w, by, w, m.item_h)));
             right -= w + m.gap;
         }
@@ -407,17 +395,19 @@ pub fn layout(
         .max()
         .unwrap_or(0);
     let toggles = [
-        "Show pointer",
-        "Remember last selection",
-        "Show thumbnail",
-        "Show magnifier",
-        "Copy to clipboard",
-        SHUTTER_LABEL,
-        input.keys_note.unwrap_or(KEYS_SWITCH),
+        fl!("show-pointer"),
+        fl!("remember-selection"),
+        fl!("show-thumbnail"),
+        fl!("show-magnifier"),
+        fl!("copy-to-clipboard"),
+        fl!("shutter-sound"),
+        input
+            .keys_note
+            .map_or_else(|| fl!("keys-switch"), str::to_owned),
     ];
     let toggle_w = toggles.iter().map(|t| width(t)).max().unwrap_or(0);
     let ctrl_text = ctrl_value(input.ctrl_dest, input.ctrl_folder_name);
-    let ctrl_w = width(CTRL_LABEL) + 2 * m.gap + width(&ctrl_text) - radio;
+    let ctrl_w = width(&fl!("with-ctrl")) + 2 * m.gap + width(&ctrl_text) - radio;
     let ctrl_list_w = rows
         .iter()
         .map(|d| width(&save_label(*d, input.ctrl_folder_name)))
@@ -447,10 +437,11 @@ pub fn layout(
         tall_h
     };
     // The list of keys: a heading and one line a key, in two columns.
-    let help_key_w = HELP.iter().map(|(k, _)| small(k)).max().unwrap_or(0);
-    let help_what_w = HELP.iter().map(|(_, w)| small(w)).max().unwrap_or(0);
+    let help = help();
+    let help_key_w = help.iter().map(|(k, _)| small(k)).max().unwrap_or(0);
+    let help_what_w = help.iter().map(|(_, w)| small(w)).max().unwrap_or(0);
     let sheet_w = up4((2 * m.panel_pad + help_key_w + m.x_pad + help_what_w).min(max_w.max(160)));
-    let sheet_h = 2 * m.panel_pad + heading_h + HELP_LINE * HELP.len() as i32;
+    let sheet_h = 2 * m.panel_pad + heading_h + HELP_LINE * help.len() as i32;
     let shown_h = if input.keys_open { sheet_h } else { panel_h };
     // On a screen too short for the panel above the line, the line steps aside while the panel is open.
     let offer_shown = show_offer && !(input.panel_open && offer_rect.y - m.stack_gap - shown_h < 0);
@@ -478,7 +469,7 @@ pub fn layout(
         let px = panel_rect.x + m.panel_pad;
         let mut y = panel_rect.y + m.panel_pad;
         panel_labels.push(Label {
-            text: "Save to".into(),
+            text: fl!("save-to"),
             rect: IRect::new(px, y, inner_w, top_h),
             kind: TextKind::Heading,
         });
@@ -510,7 +501,7 @@ pub fn layout(
         }
         y += m.stack_gap;
         panel_labels.push(Label {
-            text: "Timer".into(),
+            text: fl!("timer"),
             rect: IRect::new(px, y, inner_w, heading_h),
             kind: TextKind::Heading,
         });
@@ -546,7 +537,7 @@ pub fn layout(
             y += m.row_h;
         }
         // The list of keys opens from the corner beside the first heading.
-        let keys_w = up4(width(KEYS_BUTTON) + 2 * m.x_pad);
+        let keys_w = up4(width(&fl!("keys-button")) + 2 * m.x_pad);
         panel_items.push((
             Item::Keys,
             IRect::new(
@@ -574,20 +565,20 @@ pub fn layout(
         let mut y = sheet_rect.y + m.panel_pad;
         let inner = sheet_w - 2 * m.panel_pad;
         labels.push(Label {
-            text: "Keys".into(),
+            text: fl!("keys-heading"),
             rect: IRect::new(x, y, inner, heading_h),
             kind: TextKind::Heading,
         });
         y += heading_h;
         let what_x = x + help_key_w + m.x_pad;
-        for (key, what) in HELP {
+        for (key, what) in &help {
             labels.push(Label {
-                text: (*key).into(),
+                text: key.clone(),
                 rect: IRect::new(x, y, help_key_w, HELP_LINE),
                 kind: TextKind::Key,
             });
             labels.push(Label {
-                text: (*what).into(),
+                text: what.clone(),
                 rect: IRect::new(what_x, y, (sheet_rect.right() - what_x).max(0), HELP_LINE),
                 kind: TextKind::Muted,
             });

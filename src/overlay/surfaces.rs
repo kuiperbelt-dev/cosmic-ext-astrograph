@@ -267,7 +267,8 @@ const WIDEST_SIZE: &str = "99999 \u{d7} 99999";
 /// The widest lines the label ring has room for: a size or the hint, then where the picture goes.
 fn widest_labels() -> [String; 2] {
     let name = "W".repeat(crate::place::NAME_CHARS);
-    [WIDEST_SIZE, super::plan::HINT].map(|first| format!("{first} \u{b7} {name}"))
+    [WIDEST_SIZE.to_owned(), super::plan::hint()]
+        .map(|first| fl!("label-to", what = first, to = name.as_str()))
 }
 
 impl Screen {

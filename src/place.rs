@@ -77,13 +77,13 @@ pub const NAME_CHARS: usize = 24;
 /// A place in a word or two, for the line at the pointer.
 pub fn short_name(place: &SaveTo) -> Cow<'static, str> {
     match place {
-        SaveTo::Screenshots => "Screenshots".into(),
-        SaveTo::Desktop => "Desktop".into(),
-        SaveTo::Clipboard => "Clipboard".into(),
+        SaveTo::Screenshots => fl!("place-screenshots").into(),
+        SaveTo::Desktop => fl!("place-desktop").into(),
+        SaveTo::Clipboard => fl!("place-clipboard").into(),
         SaveTo::Folder(path) => {
             let name = path
                 .file_name()
-                .map_or_else(|| "Folder".into(), |n| n.to_string_lossy());
+                .map_or_else(|| fl!("place-folder").into(), |n| n.to_string_lossy());
             if name.chars().count() > NAME_CHARS {
                 let cut: String = name.chars().take(NAME_CHARS - 1).collect();
                 format!("{cut}\u{2026}").into()

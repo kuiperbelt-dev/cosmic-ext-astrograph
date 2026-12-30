@@ -1,6 +1,5 @@
 //! Opening a picture for editing and writing the result back.
 
-use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -46,30 +45,17 @@ impl Picture {
 pub enum OpenError {
     Missing,
     NotAPicture,
+    /// Reading was not allowed.
+    Denied,
     Unreadable(String),
-}
-
-impl fmt::Display for OpenError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            OpenError::Missing => {
-                f.write_str("This file is gone. It was moved or deleted. Open another picture.")
-            }
-            OpenError::NotAPicture => f.write_str(
-                "This file is not a picture the editor can open. It opens PNG, JPEG, WebP and GIF.",
-            ),
-            OpenError::Unreadable(why) => {
-                write!(f, "This file cannot be read: {why}. Check its permissions.")
-            }
-        }
-    }
 }
 
 /// Reads and decodes `path`.
 pub fn open(path: &Path) -> Result<Picture, OpenError> {
     let bytes = std::fs::read(path).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => OpenError::Missing,
-        _ => OpenError::Unreadable(plain(&e)),
+        io::ErrorKind::PermissionDenied => OpenError::Denied,
+        _ => OpenError::Unreadable(e.to_string()),
     })?;
     decode(&bytes)
 }
@@ -299,31 +285,9 @@ pub enum SaveError {
     NoFolder,
     /// The disk has no room left.
     Full,
+    /// No name beside the original is free.
+    NoFreeName,
     Other(String),
-}
-
-impl fmt::Display for SaveError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SaveError::Vanished => f.write_str("The file is gone. Use Save as to keep your marks."),
-            SaveError::ReadOnly => {
-                f.write_str("This file or its folder is read-only. Use Save as to pick another.")
-            }
-            SaveError::Changed => f.write_str(
-                "Another program changed this file. Saving would undo that. Use Save as to keep your marks.",
-            ),
-            SaveError::Exists => f.write_str("A file with this name already exists."),
-            SaveError::BadName => f.write_str("The name must end in .png, .jpg or .jpeg."),
-            SaveError::NoFolder => f.write_str("That folder does not exist. Pick another name."),
-            SaveError::Full => f.write_str(
-                "There is no space left on the disk. Free some space and save again, or use Save as to save somewhere else. Your marks are still here.",
-            ),
-            SaveError::Other(why) => write!(
-                f,
-                "Saving failed: {why}. Your marks are still here; try Save as."
-            ),
-        }
-    }
 }
 
 /// Replaces `path` with `bytes`. With `must_exist` a file that has gone away is an error instead of being made

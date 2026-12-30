@@ -87,7 +87,7 @@ impl Worker {
             }
         }
         let Some(chosen) = chosen else {
-            return self.not_delivered("there is no screen to capture");
+            return self.not_delivered(&fl!("no-screen-to-capture"));
         };
         self.taken(&settings);
         let images = match all_rgb(&screens) {
@@ -111,7 +111,7 @@ impl Worker {
         let image = match (composed, images.first()) {
             (Some(c), _) => c,
             (None, Some(only)) if images.len() == 1 => only.clone(),
-            _ => return self.not_delivered("the screens could not be put together"),
+            _ => return self.not_delivered(&fl!("screens-not-joined")),
         };
         let composed_at = begun.elapsed();
         let rect = PixelRect::new(0, 0, image.width, image.height);
@@ -143,10 +143,9 @@ impl Worker {
         };
         let Some(window) = found else {
             cosmic_ext_log::debug!("no-window", "active window: no window has the focus");
-            self.deps.notifier.failure(
-                "Nothing to capture",
-                "No window is active. Click a window, then press the key again.",
-            );
+            self.deps
+                .notifier
+                .failure(&fl!("nothing-to-capture"), &fl!("no-window-active"));
             return Reply::Error("no window has the focus".into());
         };
         self.taken(&settings);

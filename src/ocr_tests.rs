@@ -122,7 +122,7 @@ fn without_tesseract_the_error_names_the_package() {
     let empty = scratch("none");
     let got = recognize_on(Some(empty.as_os_str()), &white(10, 10), &never());
     assert_eq!(got, Err(Error::Missing));
-    let words = Error::Missing.to_string();
+    let words = crate::words::ocr_error(&Error::Missing);
     assert!(words.contains("tesseract-ocr"), "{words}");
 }
 

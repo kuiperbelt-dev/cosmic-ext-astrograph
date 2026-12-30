@@ -151,12 +151,13 @@ impl Surface {
             [tr, tg, tb, 255],
         );
         let small = 18.0 * self.scale as f32;
-        let x = (real as f32 - text.advance("Cancel", small)) / 2.0;
+        let cancel = fl!("cancel");
+        let x = (real as f32 - text.advance(&cancel, small)) / 2.0;
         text.paint(
             &mut canvas,
             x,
             real as f32 - 28.0 * self.scale as f32,
-            "Cancel",
+            &cancel,
             small,
             [tr, tg, tb, 255],
         );

@@ -18,9 +18,6 @@ use std::time::Duration;
 /// Set to anything to keep the service from offering the keys by notification, for tests and check scripts.
 pub const NO_OFFER: &str = "ASTROGRAPH_NO_KEYS_OFFER";
 
-const SUMMARY: &str = "Use Super+Shift+S and Print Screen for screenshots?";
-/// Names the other keys Set up takes, and what to do where the daemon draws no buttons.
-const BODY: &str = "Also with Shift, Alt or Ctrl. Click to choose.";
 const DEFAULT: &str = "default";
 const SET_UP: &str = "set-up";
 const NOT_NOW: &str = "not-now";
@@ -284,9 +281,16 @@ impl Offer {
                     "Astrograph",
                     0u32,
                     "camera-photo-symbolic",
-                    SUMMARY,
-                    BODY,
-                    vec![DEFAULT, "", SET_UP, "Set up", NOT_NOW, "Not now"],
+                    fl!("offer-summary"),
+                    fl!("offer-body"),
+                    vec![
+                        DEFAULT,
+                        "",
+                        SET_UP,
+                        &fl!("set-up"),
+                        NOT_NOW,
+                        &fl!("not-now"),
+                    ],
                     hints,
                     -1i32,
                 ),
@@ -332,7 +336,7 @@ impl Offer {
                     "Astrograph",
                     0u32,
                     "camera-photo-symbolic",
-                    "Astrograph keys",
+                    fl!("offer-result"),
                     body,
                     actions,
                     hints,

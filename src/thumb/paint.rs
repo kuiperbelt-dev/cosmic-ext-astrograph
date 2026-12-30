@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::image::Image;
 use super::layout::{PAD, TIP_PAD, note_rect, picture_rect, tip_rect};
-use super::state::View;
+use super::state::{Note, View};
 use crate::geometry::Rect;
 use crate::overlay::bar_paint::{Painter, SMALL_PX, on_color};
 use crate::overlay::canvas::{Canvas, FRect, Rgba};
@@ -115,11 +115,11 @@ pub fn paint(
                     canvas.stroke_rrect(b, round, line, rgba(theme.text, 90));
                     theme.text
                 };
-                painter.put_text(canvas, button.label(), b, None, SMALL_PX, rgba(ink, 255));
+                painter.put_text(canvas, &button.label(), b, None, SMALL_PX, rgba(ink, 255));
                 let left = fr(Rect::new(v.card.x, v.card.y, rect.x - v.card.x, v.card.h));
                 painter.put_text(
                     canvas,
-                    "Deleted",
+                    &fl!("deleted"),
                     left,
                     None,
                     SMALL_PX,
@@ -140,7 +140,8 @@ pub fn paint(
                 rgba(theme.text, 46),
             );
         }
-        if let Some(note) = v.note {
+        if let Some(note) = v.note.map(Note::words) {
+            let note = note.as_str();
             let width = text.advance(note, SMALL_PX * s) / s;
             let strip = fr(note_rect(v.card, f64::from(width)));
             let round = theme.radius.min(6.0) * s;
@@ -177,8 +178,9 @@ pub fn paint(
         }
         if let Some((button, rect, _)) = v.buttons.iter().find(|b| b.2) {
             let width = |t: &str| text.advance(t, SMALL_PX * s) / s;
-            let tip = tip_rect(v.card, *rect, f64::from(width(button.label())));
-            let label = shortened(button.label(), (tip.w - 2.0 * TIP_PAD) as f32, width);
+            let name = button.label();
+            let tip = tip_rect(v.card, *rect, f64::from(width(&name)));
+            let label = shortened(&name, (tip.w - 2.0 * TIP_PAD) as f32, width);
             let t = fr(tip);
             let round = theme.radius.min(6.0) * s;
             canvas.fill_rrect(t, round, rgba(theme.panel, 250));

@@ -61,8 +61,8 @@ impl Ask {
                 let kind =
                     |label: &str, mime: &str| (label.to_owned(), vec![(1u32, mime.to_owned())]);
                 let (png, jpeg) = (
-                    kind("PNG image", "image/png"),
-                    kind("JPEG image", "image/jpeg"),
+                    kind(&fl!("png-image"), "image/png"),
+                    kind(&fl!("jpeg-image"), "image/jpeg"),
                 );
                 let current = match crate::editor::io::format_for_name(Path::new(name)) {
                     Some(crate::editor::io::Format::Jpeg) => jpeg.clone(),

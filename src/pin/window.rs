@@ -514,7 +514,8 @@ impl PinWindow {
                 line,
                 [theme.text[0], theme.text[1], theme.text[2], 60],
             );
-            for (i, (entry, label)) in ENTRIES.iter().enumerate() {
+            for (i, entry) in ENTRIES.iter().enumerate() {
+                let label = &entry.label();
                 let row = row_rect(Rect::new(0.0, 0.0, MENU_W, menu.h), i);
                 let fr = FRect::new(
                     row.x as f32 * s,

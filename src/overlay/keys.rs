@@ -42,24 +42,23 @@ pub fn nav_from_keysym(sym: u32) -> Option<Nav> {
 }
 
 /// The keys of the open selection, as the list on the overlay shows them.
-pub const HELP: &[(&str, &str)] = &[
-    ("Drag", "Take that region"),
-    ("Space", "Region or window"),
-    ("Space while dragging", "Move the region"),
-    (
-        "Shift, Alt while dragging",
-        "Lock a direction, size from center",
-    ),
-    ("Ctrl on release or click", "The other place (With Ctrl)"),
-    ("Arrows, Shift+arrows", "Nudge by 1 or 10 pixels"),
-    ("Enter", "Whole screen or drawn region"),
-    ("Tab", "Next window under the pointer"),
-    ("O", "Options"),
-    ("F6", "Move to the toolbar and back"),
-    ("Z", "Magnifier"),
-    ("?, F1", "This list"),
-    ("Esc", "Close, then cancel"),
-];
+pub fn help() -> Vec<(String, String)> {
+    vec![
+        (fl!("help-drag"), fl!("help-drag-does")),
+        (fl!("help-space"), fl!("help-space-does")),
+        (fl!("help-space-drag"), fl!("help-space-drag-does")),
+        (fl!("help-shift-alt"), fl!("help-shift-alt-does")),
+        (fl!("help-ctrl"), fl!("help-ctrl-does")),
+        (fl!("help-arrows"), fl!("help-arrows-does")),
+        (fl!("help-enter"), fl!("help-enter-does")),
+        (fl!("help-tab"), fl!("help-tab-does")),
+        (fl!("help-o"), fl!("help-o-does")),
+        (fl!("help-f6"), fl!("help-f6-does")),
+        (fl!("help-z"), fl!("help-z-does")),
+        (fl!("help-list"), fl!("help-list-does")),
+        (fl!("help-esc"), fl!("help-esc-does")),
+    ]
+}
 
 /// Whether the key is Z on its own (Shift allowed), which shows or hides the magnifier for the open selection.
 /// Ctrl+Z and Alt+Z are not ours.

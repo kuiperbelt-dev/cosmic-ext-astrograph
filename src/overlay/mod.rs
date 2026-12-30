@@ -411,7 +411,7 @@ fn apply_effects(
                     _ => Action::InstallKeys,
                 };
                 let done = host.act(action).unwrap_or_else(|| KeysDone {
-                    text: "Could not set up the keys".to_owned(),
+                    text: fl!("keys-not-set"),
                     failed: true,
                     ..KeysDone::default()
                 });

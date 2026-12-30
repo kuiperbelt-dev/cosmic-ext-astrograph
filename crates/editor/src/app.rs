@@ -21,7 +21,7 @@ use cosmic_ext_astrograph::editor::io;
 use cosmic_ext_astrograph::editor::io::SaveError;
 use cosmic_ext_astrograph::editor::keys::{Cmd, Key, Mods, Tool};
 use cosmic_ext_astrograph::editor::marks::{Color, Doc, Rect, RedactStyle, Shape, Style};
-use cosmic_ext_astrograph::editor::notes::{close_body, save_note};
+use cosmic_ext_astrograph::editor::notes::save_note;
 use cosmic_ext_astrograph::editor::reading::{Finish, Reading};
 use cosmic_ext_astrograph::editor::session::{Button, SaveDone, Session};
 use cosmic_ext_astrograph::editor::textedit::Motion;
@@ -35,6 +35,8 @@ use crate::help::{self, Drawer, Entry};
 use crate::holders::{cover_within_limit, hand_over_within_limit};
 use crate::panel;
 use crate::surface::{Input, LINE, Surface, redraw_summary};
+use crate::text::Fail;
+use crate::words;
 
 pub const APP_ID: &str = cosmic_ext_astrograph::carried::EDITOR_ID;
 /// Below this window width the style controls move into a popover.
@@ -47,9 +49,6 @@ const BESIDE_DRAWER: f32 = NARROW;
 const DEFAULT_WIDTH: f32 = 1200.0;
 /// How long the file chooser may stay open.
 const CHOOSER_LIMIT: std::time::Duration = std::time::Duration::from_secs(3600);
-/// What a read that the document outran says.
-const STALE_READ: &str = "The picture changed, so no text was copied";
-const NO_CHOOSER: &str = "The file window did not open. Install the “xdg-desktop-portal-cosmic” package, then log out and back in.";
 /// The buttons of the question before closing, in the order Tab visits them.
 pub static CLOSE_DISCARD: std::sync::LazyLock<widget::Id> =
     std::sync::LazyLock::new(|| widget::Id::new("close-discard"));
@@ -83,8 +82,8 @@ pub enum Message {
     Undo,
     Redo,
     Copy,
-    /// The read with this number finished: copied, or the sentence that says why not.
-    TextRead(u32, Result<String, String>),
+    /// The read with this number finished: copied, or why not.
+    TextRead(u32, Result<String, Fail>),
     /// The text read was handed to the clipboard.
     TextHanded(Result<Report, String>),
     Save,
@@ -331,8 +330,7 @@ impl App {
             let result =
                 tokio::task::spawn_blocking(move || crate::text::read(&job, area, &cancel))
                     .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|r| r);
+                    .unwrap_or_else(|e| Err(Fail::Ocr(ocr::Error::Failed(e.to_string()))));
             Message::TextRead(number, result)
         })
     }
@@ -359,13 +357,13 @@ impl App {
         };
         if r.cancel_if_changed(&s.doc) {
             self.reading = None;
-            return self.toast(STALE_READ, false);
+            return self.toast(fl!("stale-read"), false);
         }
         Task::none()
     }
 
     /// A read finished: its text is copied only if the document is still the one it was read from.
-    fn text_read(&mut self, number: u32, result: Result<String, String>) -> Task<Message> {
+    fn text_read(&mut self, number: u32, result: Result<String, Fail>) -> Task<Message> {
         let (Some(r), Some(s)) = (&self.reading, &self.session) else {
             return Task::none();
         };
@@ -373,7 +371,7 @@ impl App {
             Finish::Ignore => Task::none(),
             Finish::Stale => {
                 self.reading = None;
-                self.toast(STALE_READ, false)
+                self.toast(fl!("stale-read"), false)
             }
             Finish::Copy => {
                 self.reading = None;
@@ -393,11 +391,12 @@ impl App {
                         .and_then(|r| r);
                         Message::TextHanded(result)
                     }),
-                    Err(e) if e == ocr::Error::NoText.to_string() => {
-                        self.toast("No text found", false)
-                    }
+                    Err(Fail::Ocr(ocr::Error::NoText)) => self.toast(fl!("no-text-found"), false),
                     Err(e) => {
-                        self.banner(e);
+                        self.banner(match e {
+                            Fail::OutsidePicture => fl!("outside-picture"),
+                            Fail::Ocr(e) => cosmic_ext_astrograph::words::ocr_error(&e),
+                        });
                         Task::none()
                     }
                 }
@@ -423,9 +422,9 @@ impl App {
         };
         if placed && let Ok(report) = &result {
             remember_copy(&mut self.copies, report.digest, true);
-            self.toast("Text copied", false)
+            self.toast(fl!("text-copied"), false)
         } else {
-            self.banner("The text could not be copied to the clipboard.");
+            self.banner(fl!("text-not-copied"));
             Task::none()
         }
     }
@@ -473,8 +472,8 @@ impl App {
             return Task::none();
         };
         let body = match s.save_target() {
-            Ok((target, new_file)) => close_body(&s.path, &target, new_file),
-            Err(e) => e.to_string(),
+            Ok((target, new_file)) => words::close_body(&s.path, &target, new_file),
+            Err(e) => words::save_error(&e),
         };
         self.style_open = false;
         self.dialog = Some(CloseQuestion { body, focus: 2 });
@@ -552,7 +551,7 @@ impl App {
                 })
             }
             Err(e) => {
-                self.banner(e.to_string());
+                self.banner(words::save_error(&e));
                 Task::none()
             }
         }
@@ -588,7 +587,7 @@ impl App {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                let note = save_note(outcome, &name, redacted, first_save, first_redaction);
+                let note = save_note(outcome, redacted, first_save, first_redaction);
                 if let Some(t) = took {
                     cosmic_ext_log::debug!(
                         "timing",
@@ -598,7 +597,7 @@ impl App {
                         t.write
                     );
                 }
-                let said = self.toast(note.text, note.important);
+                let said = self.toast(words::save_note(&note, &name), note.important);
                 self.core.set_header_title(name);
                 // The clipboard may still hold the file as it was: that is what a redaction must not leave there.
                 let replaced =
@@ -613,7 +612,7 @@ impl App {
                 Task::batch([said, Self::hand_task(png, then == Then::Copy, replaced)])
             }
             Err(e) => {
-                self.banner(e.to_string());
+                self.banner(words::save_error(&e));
                 Task::none()
             }
         }
@@ -655,16 +654,14 @@ impl App {
                 return self.quit();
             }
             self.gate.call_off();
-            self.banner(
-                "The picture without the cover may still be on the clipboard. Copy something else, then close.",
-            );
+            self.banner(fl!("cover-failed-closing"));
             return Task::none();
         }
         if !placed {
-            self.banner("The picture could not be copied to the clipboard.");
+            self.banner(fl!("picture-not-copied"));
         } else if kind.record {
             // A save's own hand-over says nothing: the save already has.
-            return self.toast("Copied", false);
+            return self.toast(fl!("copied"), false);
         }
         Task::none()
     }
@@ -736,7 +733,7 @@ impl App {
             }
         };
         if unsafe_now {
-            self.banner("The picture without the cover may still be on the clipboard.");
+            self.banner(fl!("cover-failed"));
         }
     }
 
@@ -782,7 +779,7 @@ impl App {
     /// Asks for another picture. It opens in a window of its own, so this one's marks are never at risk.
     fn open_another(&mut self) -> Task<Message> {
         self.ask_chooser(Message::Chosen, || {
-            portal::choose_file("Open a picture", CHOOSER_LIMIT)
+            portal::choose_file(&fl!("open-picture-title"), CHOOSER_LIMIT)
         })
     }
 
@@ -828,7 +825,7 @@ impl App {
             .and_then(|p| p.parent().map(PathBuf::from))
             .unwrap_or_default();
         self.ask_chooser(Message::SaveChosen, move || {
-            portal::save_file("Save as", &name, &folder, CHOOSER_LIMIT)
+            portal::save_file(&fl!("save-as-title"), &name, &folder, CHOOSER_LIMIT)
         })
     }
 
@@ -840,13 +837,13 @@ impl App {
                     Some((path, replace)) => {
                         return self.start_save(Some(path), replace, Then::Copy);
                     }
-                    None => self.banner(SaveError::BadName.to_string()),
+                    None => self.banner(words::save_error(&SaveError::BadName)),
                 }
             }
             Ok(None) => {}
             Err(_) => {
                 cosmic_ext_log::error!("file-chooser-failed", "The file chooser failed");
-                self.banner(NO_CHOOSER);
+                self.banner(fl!("no-chooser"));
             }
         }
         Task::none()
@@ -862,13 +859,13 @@ impl App {
                         "Another window did not start: {:?}",
                         e.kind()
                     );
-                    self.banner("Another window did not start.");
+                    self.banner(fl!("window-not-started"));
                 }
             }
             Ok(None) => {}
             Err(_) => {
                 cosmic_ext_log::error!("file-chooser-failed", "The file chooser failed");
-                self.banner(NO_CHOOSER);
+                self.banner(fl!("no-chooser"));
             }
         }
     }
@@ -991,9 +988,9 @@ impl Application for App {
             }
             (Err(e), _) => {
                 cosmic_ext_log::error!("open-failed", "open failed");
-                (None, Some(e.to_string()))
+                (None, Some(words::open_error(&e)))
             }
-            (_, Err(e)) => (None, Some(format!("No font could be loaded: {e}."))),
+            (_, Err(e)) => (None, Some(fl!("no-font", why = e.to_string()))),
         };
         let (menus, menu_actions) = Menus::new("astrograph-menu");
         let app = App {
@@ -1266,7 +1263,7 @@ impl Application for App {
                         "The web page could not be opened: {:?}",
                         e.kind()
                     );
-                    self.banner(format!("Could not open a browser. The address is {url}"));
+                    self.banner(fl!("no-browser", url = url));
                 }
             }
             Message::Chosen(result) => self.chosen(result),
@@ -1368,9 +1365,10 @@ pub fn surface(app: &App) -> Element<'_, Message> {
     let Some(at) = app.mark_menu else {
         return picture.into();
     };
-    let menu = widget::container(widget::button::standard("Delete").on_press(Message::DeleteMark))
-        .padding(cosmic::theme::spacing().space_xxxs)
-        .class(cosmic::theme::Container::Dialog(false));
+    let menu =
+        widget::container(widget::button::standard(fl!("delete")).on_press(Message::DeleteMark))
+            .padding(cosmic::theme::spacing().space_xxxs)
+            .class(cosmic::theme::Container::Dialog(false));
     widget::popover(picture)
         .position(widget::popover::Position::Point(at))
         .popup(menu)

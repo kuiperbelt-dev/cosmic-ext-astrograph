@@ -37,7 +37,9 @@ pub struct Show<'a> {
 }
 
 /// What the line at the pointer says to someone who has not taken a picture yet.
-pub const HINT: &str = "Drag to select";
+pub fn hint() -> String {
+    fl!("hint-drag")
+}
 
 /// The plan for screen `screen`. `logical` is the screen's size in logical pixels, `pixels` the size of its
 /// picture in real pixels.
@@ -75,9 +77,9 @@ pub fn plan(
         .then(|| view.size_px.map(|(w, h)| label_text(w, h)))
         .flatten();
     let nothing_yet = here && shown.is_none() && !view.dragging && view.mode == Mode::Region;
-    let text = size.or_else(|| (show.hint && nothing_yet).then(|| HINT.to_owned()));
+    let text = size.or_else(|| (show.hint && nothing_yet).then(hint));
     let text = match (text, show.to.filter(|_| here)) {
-        (Some(text), Some(to)) => Some(format!("{text} \u{b7} {to}")),
+        (Some(text), Some(to)) => Some(fl!("label-to", what = text, to = to)),
         (None, Some(to)) if nothing_yet => Some(to.to_owned()),
         (text, _) => text,
     };

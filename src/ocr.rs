@@ -36,22 +36,6 @@ pub enum Error {
     Failed(String),
 }
 
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Error::Missing => f.write_str(
-                "Copy text needs one more part. Install the “tesseract-ocr” package, then try again.",
-            ),
-            Error::NoText => f.write_str("No text was found in the picture."),
-            Error::Canceled => f.write_str("Reading the text was canceled."),
-            Error::MissingLanguage => f.write_str(
-                "Copy text can’t read English yet. Install the “tesseract-ocr-eng” package, then try again.",
-            ),
-            Error::Failed(_) => f.write_str("The text could not be read."),
-        }
-    }
-}
-
 /// The first executable named `tesseract` in the folders of `path`.
 pub fn find_in(path: Option<&OsStr>) -> Option<PathBuf> {
     std::env::split_paths(path?)

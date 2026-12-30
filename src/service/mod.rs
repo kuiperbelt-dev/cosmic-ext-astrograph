@@ -359,14 +359,11 @@ pub fn pick_screen(
         match wanted(name) {
             Some(i) => (i, Rule::Named),
             None => {
-                return Err(format!(
-                    "no screen is named {name}; the screens are {}",
-                    if names.is_empty() {
-                        "none".to_owned()
-                    } else {
-                        names.join(", ")
-                    }
-                ));
+                return Err(if names.is_empty() {
+                    fl!("screen-unknown-none", name = name)
+                } else {
+                    fl!("screen-unknown", name = name, screens = names.join(", "))
+                });
             }
         }
     } else {
@@ -374,11 +371,11 @@ pub fn pick_screen(
             .iter()
             .map(|(n, r)| (n.as_str(), r.is_ok()))
             .collect();
-        default_screen(&screens, pointer, active).ok_or_else(|| "no screens".to_owned())?
+        default_screen(&screens, pointer, active).ok_or_else(|| fl!("screen-none"))?
     };
     match results.into_iter().nth(index).expect("index is in range") {
         (_, Ok(screen)) => Ok((screen, rule)),
-        (n, Err(e)) => Err(format!("{n}: {}", describe_capture(&e))),
+        (n, Err(e)) => Err(fl!("screen-failed", name = n, why = describe_capture(&e))),
     }
 }
 
@@ -515,9 +512,7 @@ impl Worker {
                     "screen-request-failed",
                     "The screen asked for could not be chosen"
                 );
-                self.deps
-                    .notifier
-                    .failure("Could not take the screenshot", &format!("{why}."));
+                self.deps.notifier.failure(&fl!("shot-failed"), &why);
                 return Reply::Error(why);
             }
         };
@@ -561,10 +556,9 @@ impl Worker {
             }
             Err(SelectError::Failed(why)) => {
                 cosmic_ext_log::error!("selection-failed", "The selection failed: {why}");
-                self.deps.notifier.failure(
-                    "Could not take the screenshot",
-                    "The selection screen failed to open. Press the key again.",
-                );
+                self.deps
+                    .notifier
+                    .failure(&fl!("shot-failed"), &fl!("selection-failed"));
                 return;
             }
         };
@@ -618,7 +612,7 @@ impl Worker {
                 ctrl: _,
             } => {
                 let Some(s) = screens.get(screen) else {
-                    return Some(self.not_delivered("the selected screen has no picture"));
+                    return Some(self.not_delivered(&fl!("screen-no-picture")));
                 };
                 if settings.remember_selection {
                     self.remember_region(s, &rect);
@@ -633,7 +627,7 @@ impl Worker {
             }
             Outcome::Screen { screen, .. } => {
                 let Some(s) = screens.get(screen) else {
-                    return Some(self.not_delivered("the selected screen has no picture"));
+                    return Some(self.not_delivered(&fl!("screen-no-picture")));
                 };
                 Some(match to_rgb(&s.picture) {
                     Ok(image) => {
@@ -645,7 +639,7 @@ impl Worker {
             }
             Outcome::Window { screen, .. } => {
                 let Some(picture) = window else {
-                    return Some(self.not_delivered("the selected window has no picture"));
+                    return Some(self.not_delivered(&fl!("window-no-picture")));
                 };
                 Some(self.window(
                     &picture,
@@ -708,9 +702,7 @@ impl Worker {
 
     fn not_delivered(&self, why: &str) -> Reply {
         cosmic_ext_log::error!("not-delivered", "No screenshot: {why}");
-        self.deps
-            .notifier
-            .failure("Could not take the screenshot", &format!("{why}."));
+        self.deps.notifier.failure(&fl!("shot-failed"), why);
         Reply::Error(why.to_owned())
     }
 
@@ -723,7 +715,7 @@ impl Worker {
         }
         self.deps
             .notifier
-            .failure("Could not take the screenshot", &describe_capture(e));
+            .failure(&fl!("shot-failed"), &describe_capture(e));
         Reply::Error(describe_capture(e))
     }
 
@@ -757,10 +749,9 @@ impl Worker {
                     "The picture could not be made: {:?}",
                     e.kind()
                 );
-                self.deps.notifier.failure(
-                    "Could not take the screenshot",
-                    "The picture could not be made. Take it again.",
-                );
+                self.deps
+                    .notifier
+                    .failure(&fl!("shot-failed"), &fl!("picture-not-made"));
                 return Reply::Error("the picture could not be encoded".into());
             }
         };
@@ -798,7 +789,7 @@ impl Worker {
                 e.raw_os_error(),
                 e.kind()
             );
-            problems.push(format!("Could not save the screenshot: {}", describe_io(e)));
+            problems.push(fl!("save-failed", reason = describe_io(e)));
             advice = Some(io_advice(e));
         }
         if let Some(Err(e)) = &copied {
@@ -806,21 +797,24 @@ impl Worker {
                 "clipboard-failed",
                 "The screenshot could not be copied: {e}"
             );
-            problems.push("Could not copy the screenshot to the clipboard".to_owned());
+            problems.push(fl!("copy-failed"));
         }
         let copied = copied == Some(Ok(()));
         if !problems.is_empty() {
             let kept = match (&file, copied) {
-                (Some(_), _) => " It is saved in the folder.",
-                (None, true) => " It is on the clipboard.",
-                (None, false) => " The picture was lost. Take it again.",
+                (Some(_), _) => fl!("kept-in-folder"),
+                (None, true) => fl!("kept-on-clipboard"),
+                (None, false) => fl!("picture-lost"),
             };
-            let mut text = format!("{}.{kept}", problems.join(". "));
+            // Each is a whole sentence.
+            let mut text = format!("{} {kept}", problems.join(" "));
             if let Some(advice) = advice {
                 text.push(' ');
-                text.push_str(advice);
+                text.push_str(&advice);
             }
-            self.deps.notifier.failure("Screenshot problem", &text);
+            self.deps
+                .notifier
+                .failure(&fl!("screenshot-problem"), &text);
             return Reply::Error(text);
         }
         let name = file

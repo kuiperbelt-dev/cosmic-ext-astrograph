@@ -254,7 +254,7 @@ impl Session {
         }
         io::unused_png_name(&self.path, |p| p.symlink_metadata().is_ok())
             .map(|p| (p, true))
-            .ok_or_else(|| SaveError::Other("no free file name beside the original".into()))
+            .ok_or(SaveError::NoFreeName)
     }
 
     /// Prepares a save over the file this came from, or to `to`, to run with [`SaveJob::run`] and hand back to
