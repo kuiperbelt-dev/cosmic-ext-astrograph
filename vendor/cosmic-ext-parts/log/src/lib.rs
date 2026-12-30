@@ -129,11 +129,19 @@ fn name(program: &'static str) -> bool {
 #[doc(hidden)]
 pub fn line(level: Level, kind: &'static str, text: Arguments) {
     // Every program calls `start` first, so a process without a name is a test run: standard error only.
-    let log = LOG.get_or_init(|| Log {
-        journal: None,
-        print: true,
-        ..Log::new(env!("CARGO_PKG_NAME"))
-    });
+    // It is not kept, so that a line ahead of `start` does not take the name's place.
+    let unnamed;
+    let log = match LOG.get() {
+        Some(log) => log,
+        None => {
+            unnamed = Log {
+                journal: None,
+                print: true,
+                ..Log::new(env!("CARGO_PKG_NAME"))
+            };
+            &unnamed
+        }
+    };
     if level == Level::Debug && !log.debug {
         return;
     }

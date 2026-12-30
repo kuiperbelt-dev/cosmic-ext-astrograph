@@ -19,7 +19,12 @@ use std::path::PathBuf;
 const USAGE: &str = "usage: cosmic-ext-astrograph-editor FILE | --version | --help";
 
 fn main() {
-    cosmic_ext_log::start("cosmic-ext-astrograph-editor", env!("CARGO_PKG_VERSION"));
+    // --help and --version print their answer alone: the start is noted only for a window.
+    let start = match std::env::args_os().nth(1) {
+        Some(a) if !a.as_encoded_bytes().starts_with(b"-") => cosmic_ext_log::start,
+        _ => cosmic_ext_log::start_quietly,
+    };
+    start("cosmic-ext-astrograph-editor", env!("CARGO_PKG_VERSION"));
     // Only the service ends on a login item that is off, so the answer does not matter here.
     let _ = cosmic_ext_astrograph::carried::take_over(&[]);
     let args: Vec<String> = match std::env::args_os()
