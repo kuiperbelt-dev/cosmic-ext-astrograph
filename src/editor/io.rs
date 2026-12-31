@@ -205,15 +205,15 @@ pub fn format_for_name(path: &Path) -> Option<Format> {
 }
 
 /// Where a picture of another format goes: a PNG beside `path` under the first name nobody uses (`a.png`,
-/// `a (2).png`, ... up to 1000 names, then `None`). The caller still writes it without replacing, so a name taken meanwhile is skipped.
+/// `a (1).png`, ... up to 1000 names, then `None`). The caller still writes it without replacing, so a name taken meanwhile is skipped.
 pub fn unused_png_name(path: &Path, taken: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "picture".into());
-    (1u32..=1000)
+    (0u32..1000)
         .map(|n| match n {
-            1 => path.with_file_name(format!("{stem}.png")),
+            0 => path.with_file_name(format!("{stem}.png")),
             n => path.with_file_name(format!("{stem} ({n}).png")),
         })
         .find(|p| !taken(p))
@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(
             picked_target(Path::new("/p/report.v2"), |p| p
                 == Path::new("/p/report.v2.png")),
-            Some((PathBuf::from("/p/report.v2 (2).png"), false))
+            Some((PathBuf::from("/p/report.v2 (1).png"), false))
         );
     }
     use std::fs;

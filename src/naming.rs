@@ -11,10 +11,10 @@ use crate::settings::SaveTo;
 /// How many " (n)" suffixes are tried before giving up.
 const MAX_ATTEMPTS: u32 = 10_000;
 
-/// `Screenshot 2026-12-18 at 20.42.10.png`, or with " (n)" before the extension when `n` is 2 or more.
+/// `Screenshot 2026-12-18 at 20.42.10.png`, or with " (n)" before the extension when `n` is 1 or more.
 pub fn file_name(time: &NaiveDateTime, n: u32) -> String {
     let stamp = time.format("%Y-%m-%d at %H.%M.%S");
-    if n <= 1 {
+    if n == 0 {
         format!("Screenshot {stamp}.png")
     } else {
         format!("Screenshot {stamp} ({n}).png")
@@ -29,7 +29,7 @@ pub fn claim(
     time: &NaiveDateTime,
     mut make: impl FnMut(&Path) -> io::Result<()>,
 ) -> io::Result<PathBuf> {
-    for n in 1..=MAX_ATTEMPTS {
+    for n in 0..MAX_ATTEMPTS {
         let path = dir.join(file_name(time, n));
         match make(&path) {
             Ok(()) => return Ok(path),
@@ -161,11 +161,11 @@ mod tests {
         );
         assert_eq!(
             second.file_name().unwrap(),
-            "Screenshot 2026-12-18 at 20.42.10 (2).png"
+            "Screenshot 2026-12-18 at 20.42.10 (1).png"
         );
         assert_eq!(
             third.file_name().unwrap(),
-            "Screenshot 2026-12-18 at 20.42.10 (3).png"
+            "Screenshot 2026-12-18 at 20.42.10 (2).png"
         );
         assert_eq!(fs::read(&first).unwrap(), b"keep me");
     }

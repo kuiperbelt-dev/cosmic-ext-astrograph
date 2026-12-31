@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(
             files(tmp.path()),
             vec![
-                "Screenshot 2026-12-18 at 20.42.10 (2).png",
+                "Screenshot 2026-12-18 at 20.42.10 (1).png",
                 "Screenshot 2026-12-18 at 20.42.10.png"
             ]
         );

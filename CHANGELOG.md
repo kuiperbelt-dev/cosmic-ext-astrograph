@@ -1,5 +1,9 @@
 # Astrograph changelog
 
+## 0.2.6 (not released yet)
+
+- A second picture of the same name gets (1), then (2), instead of starting at (2).
+
 ## 0.2.5 (2026-12-30)
 
 - Buttons and spacing follow the density set in COSMIC.

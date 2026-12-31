@@ -138,9 +138,9 @@ fn move_to_trash_with(
         None => (name.clone(), String::new()),
     };
     // The info file is the claim on a name: creating it fails if another file already holds it.
-    let mut n = 1;
+    let mut n = 0;
     let (target, mut info) = loop {
-        let candidate = if n == 1 {
+        let candidate = if n == 0 {
             name.clone()
         } else {
             format!("{stem} ({n}){ext}")
@@ -349,14 +349,14 @@ mod tests {
             "first"
         );
         assert_eq!(
-            fs::read_to_string(data.join("Trash/files/a (2).png")).unwrap(),
+            fs::read_to_string(data.join("Trash/files/a (1).png")).unwrap(),
             "second"
         );
         assert_eq!(
-            fs::read_to_string(data.join("Trash/files/a (3).png")).unwrap(),
+            fs::read_to_string(data.join("Trash/files/a (2).png")).unwrap(),
             "third"
         );
-        assert!(data.join("Trash/info/a (3).png.trashinfo").exists());
+        assert!(data.join("Trash/info/a (2).png.trashinfo").exists());
     }
 
     #[test]
@@ -412,10 +412,10 @@ mod tests {
         move_to_trash(&shot, &data, &when()).unwrap();
         assert_eq!(fs::read(data.join("Trash/files/a.png")).unwrap(), b"older");
         assert_eq!(
-            fs::read(data.join("Trash/files/a (2).png")).unwrap(),
+            fs::read(data.join("Trash/files/a (1).png")).unwrap(),
             b"newer"
         );
-        assert!(data.join("Trash/info/a (2).png.trashinfo").exists());
+        assert!(data.join("Trash/info/a (1).png.trashinfo").exists());
         assert!(!data.join("Trash/info/a.png.trashinfo").exists());
     }
 }
