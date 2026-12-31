@@ -2,13 +2,13 @@
 
 # Astrograph
 
-A better screenshot tool that feels familiar. Grab the whole desktop, one window or just a piece of it, draw an arrow on it, black out the private stuff and show somebody exactly what you mean.
+A screenshot tool. Capture the desktop, a window or a region, draw on it, black out private parts, pin it above your windows, or copy the text out of it.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/astrograph](https://kuiperbelt.dev/astrograph/) · [What's new](CHANGELOG.md)
 
 ![The markup window: a map with numbered steps, a text with an arrow, a highlighted line and two hidden ones](docs/images/editor.png)
 
-The picture is saved and copied, and a thumbnail shows up in the corner. Click it to draw on the picture, drag it into another app, or pin it above your other windows. It can also copy the text out of a picture.
+The picture is saved and copied, and a thumbnail shows up in the corner. Click it to draw on the picture, drag it into another app, or pin it above your other windows.
 
 ## Install
 
