@@ -37,6 +37,8 @@ pub enum Button {
     Pin,
     /// Shows the file in the file manager.
     Show,
+    /// Encodes a recording again, smaller.
+    Shrink,
     Delete,
     /// On a picture that is only copied, in place of Delete.
     Save,
@@ -56,7 +58,7 @@ pub const BUTTONS: [Button; 5] = [
 pub const UNSAVED_BUTTONS: [Button; 4] =
     [Button::Copy, Button::CopyText, Button::Pin, Button::Save];
 /// Those of a recording.
-pub const VIDEO_BUTTONS: [Button; 2] = [Button::Show, Button::Delete];
+pub const VIDEO_BUTTONS: [Button; 3] = [Button::Show, Button::Shrink, Button::Delete];
 
 /// What a card stands for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,6 +99,8 @@ pub enum Note {
     Unsaved,
     /// How long the recording is.
     Length(Duration),
+    /// The recording is being made smaller.
+    Shrinking,
 }
 
 impl Note {
@@ -106,6 +110,7 @@ impl Note {
             Note::Copied => fl!("copied"),
             Note::TextCopied => fl!("text-copied"),
             Note::Unsaved => fl!("copied-not-saved"),
+            Note::Shrinking => fl!("making-smaller"),
             Note::Length(length) => crate::words::clock(length),
         }
     }
@@ -136,6 +141,7 @@ impl Button {
             Button::CopyText => fl!("copy-text"),
             Button::Pin => fl!("pin"),
             Button::Show => fl!("show-in-files"),
+            Button::Shrink => fl!("make-smaller"),
             Button::Delete => fl!("delete"),
             Button::Save => fl!("save"),
             Button::Undo => fl!("undo"),
@@ -149,6 +155,7 @@ impl Button {
             Button::CopyText => Icon::CopyText,
             Button::Pin => Icon::Pin,
             Button::Show => Icon::Folder,
+            Button::Shrink => Icon::Shrink,
             Button::Delete => Icon::Delete,
             Button::Save => Icon::Save,
             Button::Undo => return None,
@@ -192,6 +199,8 @@ pub enum Effect {
     Delete(u32),
     /// Show the card's file in the file manager.
     Show(u32),
+    /// Make the card's recording smaller.
+    Shrink(u32),
     /// Give a picture that is only copied its file.
     Save(u32),
     /// Take the picture back out of the trash.
@@ -695,6 +704,7 @@ impl Stack {
                     Button::CopyText => Effect::CopyText(id),
                     Button::Pin => Effect::Pin(id),
                     Button::Show => Effect::Show(id),
+                    Button::Shrink => Effect::Shrink(id),
                     Button::Delete => Effect::Delete(id),
                     Button::Save => Effect::Save(id),
                     Button::Undo => Effect::Undo(id),

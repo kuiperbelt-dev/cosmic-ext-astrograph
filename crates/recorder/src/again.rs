@@ -1,0 +1,150 @@
+//! Work on a finished file: an ordinary MP4 out of one written in pieces, and a smaller version.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use anyhow::{Context, Result, anyhow, bail};
+use gstreamer as gst;
+use gstreamer::prelude::*;
+
+/// Turns a file written in pieces into an ordinary one, which every program can seek in and edit. The streams are
+/// copied as they are. Until the new file is whole the old one stays.
+pub fn tidy(file: &Path) -> Result<()> {
+    let name = file.file_name().context("no file name")?.to_string_lossy();
+    let new = file.with_file_name(format!(".{name}.part"));
+    let outcome = copy_streams(file, &new, None, 120)
+        .and_then(|()| std::fs::File::open(&new)?.sync_all().context("sync"))
+        .and_then(|()| std::fs::rename(&new, file).context("rename"));
+    if outcome.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    outcome
+}
+
+/// What makes a video stream smaller, best first. Each looks at a second or more at a time, which a recorder has no time
+/// for. The first is made for what screens show and keeps to a few cores.
+const SMALLER: [&str; 3] = [
+    "video/x-raw,format=I420 ! svtav1enc crf=34 preset=10 intra-period-length=300 \
+     parameters-string=\"scm=1:lp=2:lookahead=0\" ! av1parse",
+    "video/x-raw,format=NV12 ! nvh265enc rc-mode=vbr bitrate=0 const-quality=29 preset=p6 bframes=2 rc-lookahead=20 \
+     gop-size=300 ! h265parse",
+    "video/x-raw,format=NV12 ! vah265enc rate-control=cqp qpi=29 qpp=29 key-int-max=300 ! h265parse",
+];
+
+/// Writes a smaller version of a finished recording. The sound is copied as it is.
+pub fn shrink(from: &Path, to: &Path) -> Result<()> {
+    gst::init()?;
+    let mut last = anyhow!("no encoder is installed");
+    for encoder in SMALLER {
+        match copy_streams(from, to, Some(encoder), u64::MAX) {
+            Ok(()) => return std::fs::File::open(to)?.sync_all().context("sync"),
+            Err(e) => {
+                let name = encoder.split(' ').nth(2).unwrap_or_default();
+                cosmic_ext_log::warning!("encoder-refused", "{name} does not work here: {e:#}");
+                last = e;
+            }
+        }
+    }
+    Err(last)
+}
+
+/// Copies sound and pictures to a new file. With `encoder`, in `gst-launch` words, the pictures are encoded again, and
+/// it is an error if one is missing afterwards.
+fn copy_streams(from: &Path, to: &Path, encoder: Option<&'static str>, seconds: u64) -> Result<()> {
+    let counts: Arc<[AtomicU64; 2]> = Arc::default();
+    let pipeline = gst::Pipeline::new();
+    let make = |kind: &str| {
+        gst::ElementFactory::make(kind)
+            .build()
+            .context("missing element")
+    };
+    let (source, demux, mux, sink) = (
+        make("filesrc")?,
+        make("qtdemux")?,
+        make("mp4mux")?,
+        make("filesink")?,
+    );
+    source.set_property("location", from);
+    sink.set_property("location", to);
+    sink.set_property("sync", false);
+    // A start that differs by less than a picture would otherwise cost the first picture, and with it two seconds.
+    mux.set_property("start-gap-threshold", 50_000_000u64);
+    pipeline.add_many([&source, &demux, &mux, &sink])?;
+    source.link(&demux)?;
+    mux.link(&sink)?;
+    demux.connect_pad_added({
+        let (pipeline, mux) = (pipeline.downgrade(), mux.downgrade());
+        let counts = counts.clone();
+        move |demux, pad| {
+            let (Some(pipeline), Some(mux)) = (pipeline.upgrade(), mux.upgrade()) else {
+                return;
+            };
+            let h265 = pad
+                .current_caps()
+                .is_some_and(|c| c.to_string().starts_with("video/x-h265"));
+            let (parser, decoder) = match pad.name().as_str() {
+                n if n.starts_with("audio") => ("aacparse", None),
+                _ if h265 => ("h265parse", Some("avdec_h265")),
+                _ => ("h264parse", Some("avdec_h264")),
+            };
+            let again = encoder.zip(decoder);
+            let words = match again {
+                Some((encoder, decoder)) => {
+                    format!("{parser} ! {decoder} ! videoconvert n-threads=2 ! {encoder}")
+                }
+                None => parser.to_owned(),
+            };
+            let linked = (|| -> Result<()> {
+                let part = gst::parse::bin_from_description(
+                    &format!(
+                        "{words} ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=10000000000"
+                    ),
+                    true,
+                )?;
+                pipeline.add(&part)?;
+                part.link(&mux)?;
+                let (sink, src) = (part.static_pad("sink"), part.static_pad("src"));
+                let sink = sink.context("no pad")?;
+                if again.is_some() {
+                    for (i, pad) in [Some(&sink), src.as_ref()].into_iter().flatten().enumerate() {
+                        let counts = counts.clone();
+                        pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                            counts[i].fetch_add(1, Ordering::Relaxed);
+                            gst::PadProbeReturn::Ok
+                        });
+                    }
+                }
+                pad.link(&sink)?;
+                part.sync_state_with_parent()?;
+                Ok(())
+            })();
+            if let Err(e) = linked {
+                gst::element_error!(demux, gst::StreamError::Failed, ["{e:#}"]);
+            }
+        }
+    });
+    let outcome = (|| -> Result<()> {
+        pipeline.set_state(gst::State::Playing)?;
+        let wanted = [gst::MessageType::Eos, gst::MessageType::Error];
+        let longest = gst::ClockTime::from_seconds(seconds.min(u64::from(u32::MAX)));
+        match pipeline
+            .bus()
+            .context("no bus")?
+            .timed_pop_filtered(longest, &wanted)
+        {
+            Some(m) => match m.view() {
+                gst::MessageView::Error(e) => bail!("{} {:?}", e.error(), e.debug()),
+                _ => Ok(()),
+            },
+            None => bail!("took too long"),
+        }
+    })();
+    let _ = pipeline.set_state(gst::State::Null);
+    outcome?;
+    let [before, after] = [0, 1].map(|i| counts[i].load(Ordering::Relaxed));
+    if before != after {
+        bail!("{before} pictures became {after}");
+    }
+    Ok(())
+}

@@ -10,7 +10,7 @@ use crate::slots::Kind;
 /// How pictures are cropped, turned and converted on the way to the encoder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Road {
-    /// OpenGL, which NVIDIA's encoder reads from.
+    /// OpenGL, which NVIDIA's encoder reads from, and the only one that draws the ring around the pointer.
     Gl,
     /// The video part of AMD and Intel graphics.
     Va,
@@ -20,6 +20,7 @@ enum Road {
 #[derive(Clone, Debug)]
 pub struct Candidate {
     pub name: String,
+    maker: Maker,
     road: Road,
     pub kind: Kind,
     converter: String,
@@ -77,18 +78,61 @@ fn modifiers(element: &str) -> Vec<u64> {
         .collect()
 }
 
+/// Who made the encoder; each has settings of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Maker {
+    Nvidia,
+    Va,
+    Processor,
+}
+
 /// The encoders of this computer for a card, best first: its own from its memory, its own from shared memory, the
-/// processor.
-pub fn candidates(card: Option<&(String, String)>, codec: Codec) -> Vec<Candidate> {
+/// processor. With a `ring`, those that can draw it come before the same ones without.
+pub fn candidates(card: Option<&(String, String)>, codec: Codec, ring: bool) -> Vec<Candidate> {
+    let mut list = of_card(card, codec);
+    if codec == Codec::H265 {
+        list.extend(of_card(card, Codec::H264));
+    }
+    if there("openh264enc") {
+        list.push(Candidate {
+            name: "openh264enc".into(),
+            maker: Maker::Processor,
+            road: Road::Processor,
+            kind: Kind::Memory,
+            converter: String::new(),
+            codec: Codec::H264,
+            most: 30,
+        });
+    }
+    if !ring || !there("glupload") {
+        return list;
+    }
+    list.into_iter()
+        .flat_map(|plain| {
+            let drawing = (plain.road != Road::Gl).then(|| Candidate {
+                road: Road::Gl,
+                kind: match plain.kind {
+                    Kind::Card { .. } => Kind::Card { only: None },
+                    Kind::Memory => Kind::Memory,
+                },
+                ..plain.clone()
+            });
+            [drawing, Some(plain)].into_iter().flatten()
+        })
+        .collect()
+}
+
+fn of_card(card: Option<&(String, String)>, codec: Codec) -> Vec<Candidate> {
     let mut list = Vec::new();
     let word = match codec {
         Codec::H264 => "h264enc",
         Codec::H265 => "h265enc",
     };
-    let mut both = |name: String, road, converter: String, only| {
+    let mut both = |name: String, maker, road, converter: String, only| {
         for kind in [Kind::Card { only }, Kind::Memory] {
             list.push(Candidate {
                 name: name.clone(),
+                maker,
                 road,
                 kind,
                 converter: converter.clone(),
@@ -101,43 +145,43 @@ pub fn candidates(card: Option<&(String, String)>, codec: Codec) -> Vec<Candidat
         Some((_, driver)) if driver == "nvidia" => {
             let name = format!("nv{word}");
             if there(&name) && there("glupload") {
-                both(name, Road::Gl, String::new(), None);
+                both(name, Maker::Nvidia, Road::Gl, String::new(), None);
             }
         }
         Some((node, _)) => {
             if let (Some(name), Some(converter)) = (va(node, word), va(node, "postproc")) {
                 let only = modifiers(&converter);
-                both(name, Road::Va, converter, Some(only));
+                both(name, Maker::Va, Road::Va, converter, Some(only));
             }
         }
         None => {}
-    }
-    if there("openh264enc") {
-        list.push(Candidate {
-            name: "openh264enc".into(),
-            road: Road::Processor,
-            kind: Kind::Memory,
-            converter: String::new(),
-            codec: Codec::H264,
-            most: 30,
-        });
     }
     list
 }
 
 impl Candidate {
     pub fn hardware(&self) -> bool {
-        self.road != Road::Processor
+        self.maker != Maker::Processor
     }
 
     pub fn limit(&self) -> u32 {
         limit(self.codec)
     }
 
-    /// Kilobits a second: about 20,000 for 3440x1440 at 60. A still screen takes far less.
+    /// Draws the ring around the pointer.
+    pub fn draws(&self) -> bool {
+        self.road == Road::Gl
+    }
+
+    /// Kilobits a second: about 20,000 for 3440x1440 at 60, and for H.265 three fifths of that. A still screen takes
+    /// far less.
     fn bitrate(&self, fit: &Fit, fps: u32) -> u32 {
         let pixels = u64::from(fit.video.0) * u64::from(fit.video.1) * u64::from(fps);
-        (pixels * 7 / 100_000).clamp(2_000, 60_000) as u32
+        let rate = (pixels * 7 / 100_000).clamp(2_000, 60_000);
+        match self.codec {
+            Codec::H264 => rate as u32,
+            Codec::H265 => (rate * 3 / 5) as u32,
+        }
     }
 
     /// The crop a picture has to carry, for the converters that read it there.
@@ -153,11 +197,21 @@ impl Candidate {
         let turn = fit.turn.undo();
         let name = &self.name;
         let road = match self.road {
-            Road::Gl => format!(
-                "glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA,texture-target=2D \
-                 ! glshader name=converted ! video/x-raw(memory:GLMemory),format=RGBA,{size} \
-                 ! glcolorconvert ! video/x-raw(memory:GLMemory),format=NV12,colorimetry=bt709"
-            ),
+            Road::Gl => {
+                let format = match self.maker {
+                    Maker::Processor => "I420",
+                    _ => "NV12",
+                };
+                let fetch = match self.maker {
+                    Maker::Nvidia => "",
+                    _ => " ! gldownload ! video/x-raw ! queue max-size-buffers=2",
+                };
+                format!(
+                    "glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA,texture-target=2D \
+                     ! glshader name=converted ! video/x-raw(memory:GLMemory),format=RGBA,{size} \
+                     ! glcolorconvert ! video/x-raw(memory:GLMemory),format={format},colorimetry=bt709{fetch}"
+                )
+            }
             Road::Va => {
                 let converter = &self.converter;
                 let (bw, bh) = if fit.turn.swaps_axes() {
@@ -201,8 +255,8 @@ impl Candidate {
                 )
             }
         };
-        let out = match (self.codec, self.road) {
-            (Codec::H264, Road::Processor) => "h264parse",
+        let out = match (self.codec, self.maker) {
+            (Codec::H264, Maker::Processor) => "h264parse",
             (Codec::H264, _) => "video/x-h264,profile=high ! h264parse",
             (Codec::H265, _) => "h265parse",
         };
@@ -221,8 +275,8 @@ impl Candidate {
             (rate * 1000).to_string(),
         );
         let gop = (fps * 2).to_string();
-        let settings: &[(&str, &str)] = match self.road {
-            Road::Gl => &[
+        let settings: &[(&str, &str)] = match self.maker {
+            Maker::Nvidia => &[
                 ("bitrate", &rate),
                 ("max-bitrate", &max),
                 ("rc-mode", "vbr"),
@@ -230,13 +284,13 @@ impl Candidate {
                 ("bframes", "0"),
                 ("zerolatency", "true"),
             ],
-            Road::Va => &[
+            Maker::Va => &[
                 ("rate-control", "vbr"),
                 ("bitrate", &rate),
                 ("key-int-max", &gop),
                 ("b-frames", "0"),
             ],
-            Road::Processor => &[
+            Maker::Processor => &[
                 ("rate-control", "bitrate"),
                 ("bitrate", &bits),
                 ("gop-size", &gop),
@@ -262,18 +316,21 @@ impl Candidate {
             return;
         };
         match self.road {
-            Road::Gl => {
-                let mut numbers = gst::Structure::new_empty("uniforms");
-                for (name, value) in fit.numbers() {
-                    numbers.set(name, value);
-                }
-                converter.set_property("uniforms", numbers);
-            }
+            Road::Gl => converter.set_property("uniforms", uniforms(&fit.numbers())),
             // It measures the whole picture, not the cropped part, so a region must go without.
             Road::Va => converter.set_property("add-borders", fit.whole_buffer()),
             Road::Processor => {}
         }
     }
+}
+
+/// The shader's numbers, as it takes them.
+pub fn uniforms(numbers: &[(&'static str, f32)]) -> gst::Structure {
+    let mut all = gst::Structure::new_empty("uniforms");
+    for (name, value) in numbers {
+        all.set(*name, *value);
+    }
+    all
 }
 
 /// The sound half of a pipeline.

@@ -1,5 +1,6 @@
 //! One encoder at work, from captured pictures to the file.
 
+use std::collections::VecDeque;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -13,7 +14,7 @@ use gstreamer_gl::{self as gst_gl, prelude::*};
 use gstreamer_video as gst_video;
 use record_link::{Job, Target};
 
-use crate::encoders::{Candidate, Sound};
+use crate::encoders::{Candidate, Sound, uniforms};
 use crate::fit::Fit;
 use crate::gate::Gate;
 use crate::slots::{Slot, Slots};
@@ -86,8 +87,36 @@ struct Work {
     last_answer: Option<Instant>,
 }
 
+/// The ring around the pointer. The shader gets its place with the picture it belongs to.
+struct Ring {
+    radius: f32,
+    numbers: Vec<(&'static str, f32)>,
+    /// Where the pointer is in each picture not yet drawn, by time.
+    places: VecDeque<(u64, Option<(i32, i32)>)>,
+}
+
+impl Ring {
+    /// The shader's numbers for the picture of time `at`, if that one is known.
+    fn numbers(&mut self, at: u64) -> Option<Vec<(&'static str, f32)>> {
+        let mut found = None;
+        while let Some((_, place)) = self.places.pop_front_if(|(time, _)| *time <= at) {
+            found = Some(place);
+        }
+        let place = found?;
+        let (x, y) = place.unwrap_or_default();
+        let mut numbers = self.numbers.clone();
+        numbers.extend([
+            ("ring", if place.is_some() { self.radius } else { 0.0 }),
+            ("ring_x", x as f32),
+            ("ring_y", y as f32),
+        ]);
+        Some(numbers)
+    }
+}
+
 pub struct Pipeline {
     pipeline: gst::Pipeline,
+    ring: Option<Arc<Mutex<Ring>>>,
     source: gst_app::AppSrc,
     pub gate: Arc<Mutex<Gate>>,
     work: Arc<Mutex<Work>>,
@@ -137,6 +166,27 @@ impl Pipeline {
 
         let gate = Arc::new(Mutex::new(Gate::default()));
         let work = Arc::new(Mutex::new(Work::default()));
+        let ring = job.ring.filter(|_| candidate.draws()).map(|radius| {
+            Arc::new(Mutex::new(Ring {
+                radius: radius as f32,
+                numbers: fit.numbers().to_vec(),
+                places: VecDeque::new(),
+            }))
+        });
+        if let Some(ring) = ring.clone() {
+            let shader = element("converted")?;
+            let pad = shader.static_pad("sink").context("no pad")?;
+            let shader = shader.downgrade();
+            pad.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+                if let (Some(buffer), Some(shader)) = (info.buffer(), shader.upgrade())
+                    && let Some((_, at)) = running_time(pad, buffer)
+                    && let Some(numbers) = ring.lock().unwrap().numbers(at)
+                {
+                    shader.set_property("uniforms", uniforms(&numbers));
+                }
+                gst::PadProbeReturn::Ok
+            });
+        }
         let converted = element("converted")?.static_pad("src").context("no pad")?;
         converted.add_probe(gst::PadProbeType::BUFFER, {
             let (work, bell) = (work.clone(), bell.clone());
@@ -209,6 +259,7 @@ impl Pipeline {
         }
         let pipeline = Pipeline {
             pipeline,
+            ring,
             source,
             gate,
             work,
@@ -229,6 +280,7 @@ impl Pipeline {
         slot: &Slot,
         shown: u64,
         crop: Option<crate::fit::Area>,
+        pointer: Option<(i32, i32)>,
     ) -> Result<bool> {
         let Some(at) = self.time(shown) else {
             return Ok(false);
@@ -237,6 +289,9 @@ impl Pipeline {
             return Ok(false);
         }
         self.last = Some(at);
+        if let Some(ring) = &self.ring {
+            ring.lock().unwrap().places.push_back((at, pointer));
+        }
         let picture = slot.picture(gst::ClockTime::from_nseconds(at), crop)?;
         {
             let mut work = self.work.lock().unwrap();
@@ -258,7 +313,7 @@ impl Pipeline {
         let begun = Instant::now();
         let first = crate::monotonic();
         for i in 0..PICTURES {
-            self.give(slot, first + i * 1_000, crop)?;
+            self.give(slot, first + i * 1_000, crop, None)?;
         }
         let mut warm = None;
         loop {
@@ -281,6 +336,9 @@ impl Pipeline {
     /// The source changed its size.
     pub fn refit(&self, candidate: &Candidate, fit: &Fit, slots: &Slots) {
         candidate.refit(&self.pipeline, fit);
+        if let Some(ring) = &self.ring {
+            ring.lock().unwrap().numbers = fit.numbers().to_vec();
+        }
         self.source.set_caps(Some(&slots.caps));
     }
 
@@ -347,93 +405,4 @@ impl Drop for Pipeline {
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(gst::State::Null);
     }
-}
-
-/// Turns a file written in pieces into an ordinary one, which every program can seek in and edit. The streams are
-/// copied as they are. Until the new file is whole the old one stays.
-pub fn tidy(file: &Path) -> Result<()> {
-    let name = file.file_name().context("no file name")?.to_string_lossy();
-    let new = file.with_file_name(format!(".{name}.part"));
-    let outcome = copy_streams(file, &new)
-        .and_then(|()| std::fs::File::open(&new)?.sync_all().context("sync"))
-        .and_then(|()| std::fs::rename(&new, file).context("rename"));
-    if outcome.is_err() {
-        let _ = std::fs::remove_file(&new);
-    }
-    outcome
-}
-
-fn copy_streams(from: &Path, to: &Path) -> Result<()> {
-    let pipeline = gst::Pipeline::new();
-    let make = |kind: &str| {
-        gst::ElementFactory::make(kind)
-            .build()
-            .context("missing element")
-    };
-    let (source, demux, mux, sink) = (
-        make("filesrc")?,
-        make("qtdemux")?,
-        make("mp4mux")?,
-        make("filesink")?,
-    );
-    source.set_property("location", from);
-    sink.set_property("location", to);
-    sink.set_property("sync", false);
-    // A start that differs by less than a picture would otherwise cost the first picture, and with it two seconds.
-    mux.set_property("start-gap-threshold", 50_000_000u64);
-    pipeline.add_many([&source, &demux, &mux, &sink])?;
-    source.link(&demux)?;
-    mux.link(&sink)?;
-    demux.connect_pad_added({
-        let (pipeline, mux) = (pipeline.downgrade(), mux.downgrade());
-        move |demux, pad| {
-            let (Some(pipeline), Some(mux)) = (pipeline.upgrade(), mux.upgrade()) else {
-                return;
-            };
-            let parser = match pad.name().as_str() {
-                n if n.starts_with("audio") => "aacparse",
-                _ if pad
-                    .current_caps()
-                    .is_some_and(|c| c.to_string().starts_with("video/x-h265")) =>
-                {
-                    "h265parse"
-                }
-                _ => "h264parse",
-            };
-            let linked = (|| -> Result<()> {
-                let parser = gst::ElementFactory::make(parser).build()?;
-                let queue = gst::ElementFactory::make("queue")
-                    .property("max-size-buffers", 0u32)
-                    .property("max-size-bytes", 0u32)
-                    .property("max-size-time", 5_000_000_000u64)
-                    .build()?;
-                pipeline.add_many([&parser, &queue])?;
-                gst::Element::link_many([&parser, &queue, &mux])?;
-                pad.link(&parser.static_pad("sink").context("no pad")?)?;
-                parser.sync_state_with_parent()?;
-                queue.sync_state_with_parent()?;
-                Ok(())
-            })();
-            if let Err(e) = linked {
-                gst::element_error!(demux, gst::StreamError::Failed, ["{e:#}"]);
-            }
-        }
-    });
-    let outcome = (|| -> Result<()> {
-        pipeline.set_state(gst::State::Playing)?;
-        let wanted = [gst::MessageType::Eos, gst::MessageType::Error];
-        match pipeline
-            .bus()
-            .context("no bus")?
-            .timed_pop_filtered(gst::ClockTime::from_seconds(120), &wanted)
-        {
-            Some(m) => match m.view() {
-                gst::MessageView::Error(e) => bail!("{} {:?}", e.error(), e.debug()),
-                _ => Ok(()),
-            },
-            None => bail!("took too long"),
-        }
-    })();
-    let _ = pipeline.set_state(gst::State::Null);
-    outcome
 }

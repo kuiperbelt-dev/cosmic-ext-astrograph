@@ -18,6 +18,8 @@ pub struct Options {
     pub timer: Timer,
     pub show_pointer: bool,
     pub show_pointer_in_video: bool,
+    pub highlight: bool,
+    pub h265: bool,
     pub system_sound: bool,
     pub microphone: bool,
     pub remember: bool,
@@ -512,6 +514,19 @@ impl Toolbar {
                     Kind::Video => &mut self.options.show_pointer_in_video,
                 };
                 *shown = !*shown;
+                // The ring goes around a pointer that is shown.
+                if self.kind == Kind::Video && !*shown {
+                    self.options.highlight = false;
+                }
+                vec![Effect::Changed(self.options.clone())]
+            }
+            Item::Highlight => {
+                self.options.highlight = !self.options.highlight;
+                self.options.show_pointer_in_video |= self.options.highlight;
+                vec![Effect::Changed(self.options.clone())]
+            }
+            Item::H265 => {
+                self.options.h265 = !self.options.h265;
                 vec![Effect::Changed(self.options.clone())]
             }
             Item::Remember => {
@@ -610,6 +625,8 @@ impl Toolbar {
                     | Item::SystemSound
                     | Item::Microphone
                     | Item::ShowPointer
+                    | Item::Highlight
+                    | Item::H265
                     | Item::Remember
                     | Item::ShowThumbnail
                     | Item::ShowMagnifier
@@ -772,7 +789,7 @@ impl Toolbar {
             self.focus = Some(Item::CtrlTo(all[next]));
             return;
         }
-        let rows: [Vec<Item>; 15] = [
+        let rows: [Vec<Item>; 17] = [
             vec![Item::Keys],
             vec![Item::Save(Dest::Screenshots)],
             vec![Item::Save(Dest::Desktop)],
@@ -787,6 +804,8 @@ impl Toolbar {
             vec![Item::SystemSound],
             vec![Item::Microphone],
             vec![Item::ShowPointer],
+            vec![Item::Highlight],
+            vec![Item::H265],
             vec![Item::Remember],
             vec![Item::ShowThumbnail],
             vec![Item::ShowMagnifier],

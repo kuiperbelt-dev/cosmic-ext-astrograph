@@ -339,7 +339,7 @@ fn start(job: &Job, events: Sender<Event>) -> std::io::Result<(Child, impl Write
 }
 
 /// The recorder beside this program, else the one on the search path.
-fn program() -> std::io::Result<PathBuf> {
+pub(super) fn program() -> std::io::Result<PathBuf> {
     let beside = std::env::current_exe()?.with_file_name(PROGRAM);
     Ok(if beside.exists() {
         beside

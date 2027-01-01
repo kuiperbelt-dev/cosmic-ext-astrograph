@@ -91,6 +91,13 @@ awk "BEGIN { exit !(${same:-0} > 0.1) }" || fail "the Options panel is not in th
 send "key f1"; sleep 0.8
 picture keys
 client cancel; sleep 1
+# The map being recorded, after the countdown.
+client region; sleep 1.5
+send "move 800 470" "wait 0.3" "key v" "wait 0.6" "key enter"; sleep 6
+send "move 700 400"; sleep 0.5
+picture recording
+# Its thumbnail is gone before the next one comes.
+client region; sleep 8
 # The map window with a little of the desktop around it: the picture the editor opens.
 settings "(keys_offer_answered: true, show_thumbnail: false, remember_selection: true, last_region: Some((screen: \"$SCREEN\", x: 194.0, y: 80.0, w: 892.0, h: 572.0, screen_size: ($W, $H))))"
 client region; sleep 1.5

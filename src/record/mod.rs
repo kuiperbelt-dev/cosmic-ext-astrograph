@@ -4,6 +4,7 @@
 //! each recording. This module runs that program and shows that a recording is on.
 
 pub mod session;
+pub mod shrink;
 pub mod signs;
 
 pub use session::{Recordings, Wanted};

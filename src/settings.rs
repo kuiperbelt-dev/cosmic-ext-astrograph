@@ -90,6 +90,10 @@ pub struct Settings {
     pub show_pointer: bool,
     /// The pointer in a recording.
     pub show_pointer_in_video: bool,
+    /// A ring around the pointer in a recording that shows it.
+    pub highlight_pointer: bool,
+    /// H.265 instead of H.264: wide screens at full size, in a file that fewer programs open.
+    pub record_h265: bool,
     /// What the computer plays, in a recording.
     pub record_system_sound: bool,
     /// The default microphone, in a recording.
@@ -118,6 +122,8 @@ impl Default for Settings {
             timer: Timer::default(),
             show_pointer: false,
             show_pointer_in_video: true,
+            highlight_pointer: false,
+            record_h265: false,
             record_system_sound: false,
             record_microphone: false,
             remember_selection: false,
@@ -222,6 +228,8 @@ impl Settings {
         read!(timer);
         read!(show_pointer);
         read!(show_pointer_in_video);
+        read!(highlight_pointer);
+        read!(record_h265);
         read!(record_system_sound);
         read!(record_microphone);
         read!(remember_selection);
@@ -417,6 +425,8 @@ mod tests {
             timer: Timer::Secs10,
             show_pointer: true,
             show_pointer_in_video: false,
+            highlight_pointer: true,
+            record_h265: true,
             record_system_sound: true,
             record_microphone: true,
             remember_selection: true,

@@ -50,6 +50,8 @@ pub enum Item {
     SystemSound,
     Microphone,
     ShowPointer,
+    Highlight,
+    H265,
     Remember,
     ShowThumbnail,
     ShowMagnifier,
@@ -429,11 +431,13 @@ pub fn layout(
         .map(|d| width(&save_label(*d, input.folder_name)))
         .max()
         .unwrap_or(0);
-    // A video has no timer, clipboard, shutter or choice of folder, and a photo has no sound.
+    // A video has no timer, clipboard, shutter or choice of folder, and a photo has no sound, ring or codec.
     let switches: Vec<Item> = [
         Item::SystemSound,
         Item::Microphone,
         Item::ShowPointer,
+        Item::Highlight,
+        Item::H265,
         Item::Remember,
         Item::ShowThumbnail,
         Item::ShowMagnifier,
@@ -443,7 +447,7 @@ pub fn layout(
     ]
     .into_iter()
     .filter(|i| match i {
-        Item::SystemSound | Item::Microphone => input.video,
+        Item::SystemSound | Item::Microphone | Item::Highlight | Item::H265 => input.video,
         Item::CopyToClipboard | Item::ShutterSound => !input.video,
         _ => true,
     })
@@ -454,6 +458,8 @@ pub fn layout(
             Item::SystemSound => fl!("record-system-sound"),
             Item::Microphone => fl!("record-microphone"),
             Item::ShowPointer => fl!("show-pointer"),
+            Item::Highlight => fl!("highlight-pointer"),
+            Item::H265 => fl!("record-h265"),
             Item::Remember => fl!("remember-selection"),
             Item::ShowThumbnail => fl!("show-thumbnail"),
             Item::ShowMagnifier => fl!("show-magnifier"),

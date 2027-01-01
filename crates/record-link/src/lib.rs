@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 /// The recorder's file name.
 pub const PROGRAM: &str = "cosmic-ext-astrograph-recorder";
+/// The recorder's first argument for encoding a finished recording again, smaller. The file and the new file follow. It
+/// says nothing and answers with its exit code.
+pub const SHRINK: &str = "shrink";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Target {
@@ -23,7 +26,7 @@ pub enum Codec {
     /// Pictures wider or higher than 4096 pixels are scaled down to it.
     #[default]
     H264,
-    /// Full size up to 8192 pixels.
+    /// Full size up to 8192 pixels, in a smaller file. H.264 where the graphics card has no H.265.
     H265,
 }
 
@@ -34,6 +37,8 @@ pub struct Job {
     pub region: Option<(u32, u32, u32, u32)>,
     pub file: PathBuf,
     pub pointer: bool,
+    /// The radius of a ring around the pointer, in real pixels. `None` is no ring.
+    pub ring: Option<u32>,
     /// A sound source by name; an empty name is the default microphone.
     pub microphone: Option<String>,
     /// Record what the computer plays.

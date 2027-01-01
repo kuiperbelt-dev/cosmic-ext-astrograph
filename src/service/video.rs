@@ -20,6 +20,8 @@ use crate::thumb::{NewShot, Source};
 
 /// The most pictures a second.
 const FPS: u32 = 60;
+/// The radius of the ring around the pointer, in logical pixels.
+const RING: f64 = 22.0;
 
 impl Worker {
     /// Starts the countdown to recording what was selected.
@@ -88,6 +90,8 @@ impl Worker {
             picture_scale: on.picture_scale,
             logical: on.logical,
         });
+        // A window is captured at its logical size.
+        let scale = if window.is_some() { 1.0 } else { s.scale };
         self.deps.recordings.begin(Wanted {
             job: Job {
                 target: match &window {
@@ -97,10 +101,16 @@ impl Worker {
                 region: region.map(|_| (pixels.x, pixels.y, pixels.w, pixels.h)),
                 file,
                 pointer: settings.show_pointer_in_video,
+                ring: (settings.show_pointer_in_video && settings.highlight_pointer)
+                    .then(|| (RING * scale).round() as u32),
                 // An empty name is the default microphone.
                 microphone: settings.record_microphone.then(String::new),
                 system_sound: settings.record_system_sound,
-                codec: Codec::default(),
+                codec: if settings.record_h265 {
+                    Codec::H265
+                } else {
+                    Codec::H264
+                },
                 fps: FPS,
             },
             area: Area {

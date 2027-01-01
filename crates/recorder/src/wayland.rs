@@ -1,11 +1,13 @@
 //! The compositor's side: screens, windows, and the capture sessions' events.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use wayland_client::protocol::{
     wl_buffer::WlBuffer,
     wl_output::{self, WlOutput},
+    wl_pointer::WlPointer,
     wl_registry::{self, WlRegistry},
+    wl_seat::WlSeat,
     wl_shm::{self, WlShm},
     wl_shm_pool::WlShmPool,
 };
@@ -23,6 +25,9 @@ use wayland_protocols::ext::{
         ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
     },
     image_copy_capture::v1::client::{
+        ext_image_copy_capture_cursor_session_v1::{
+            self as cursor, ExtImageCopyCaptureCursorSessionV1,
+        },
         ext_image_copy_capture_frame_v1::{self as frame, ExtImageCopyCaptureFrameV1},
         ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1,
         ext_image_copy_capture_session_v1::{self as session, ExtImageCopyCaptureSessionV1},
@@ -81,8 +86,30 @@ pub struct State {
     pub constraints: Option<Constraints>,
     coming: Constraints,
     pub frames: [Frame; SESSIONS],
+    pub seat: Option<WlSeat>,
+    /// Where the pointer's tip was last, in pixels of the buffer, and since when. `None` is outside the picture. Told
+    /// only with a ring.
+    pointer: VecDeque<(u64, Option<(i32, i32)>)>,
     /// The compositor ended the capture: the window closed or the screen is gone.
     pub stopped: bool,
+}
+
+/// How long the pointer's places are kept: longer than a picture takes from the compositor to here.
+const KEPT: u64 = 500_000_000;
+
+impl State {
+    fn pointer_now(&mut self, place: Option<(i32, i32)>) {
+        let now = crate::monotonic();
+        self.pointer.push_back((now, place));
+        while self.pointer.len() > 1 && self.pointer[1].0 + KEPT < now {
+            self.pointer.pop_front();
+        }
+    }
+
+    /// Where the pointer was at a moment of the monotonic clock.
+    pub fn pointer_at(&self, at: u64) -> Option<(i32, i32)> {
+        self.pointer.iter().rev().find(|(since, _)| *since <= at)?.1
+    }
 }
 
 impl Dispatch<WlRegistry, ()> for State {
@@ -103,6 +130,9 @@ impl Dispatch<WlRegistry, ()> for State {
                 "wl_output" => {
                     let output = registry.bind(name, version.min(4), qh, name);
                     state.outputs.push((name, output, String::new()));
+                }
+                "wl_seat" if state.seat.is_none() => {
+                    state.seat = Some(registry.bind(name, 1, qh, ()))
                 }
                 "wl_shm" => state.shm = Some(registry.bind(name, 1, qh, ())),
                 "zwp_linux_dmabuf_v1" if version >= 3 => {
@@ -262,6 +292,25 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, usize> for State {
     }
 }
 
+impl Dispatch<ExtImageCopyCaptureCursorSessionV1, ()> for State {
+    fn event(
+        state: &mut State,
+        _: &ExtImageCopyCaptureCursorSessionV1,
+        event: cursor::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<State>,
+    ) {
+        match event {
+            cursor::Event::Position { x, y } => state.pointer_now(Some((x, y))),
+            cursor::Event::Leave => state.pointer_now(None),
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(State: ignore WlSeat);
+delegate_noop!(State: ignore WlPointer);
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: ignore WlShmPool);
 delegate_noop!(State: ignore WlBuffer);

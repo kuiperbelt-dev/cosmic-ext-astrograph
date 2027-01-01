@@ -132,18 +132,25 @@ impl Fit {
              #ifdef GL_ES\nprecision highp float;\n#endif\n\
              varying vec2 v_texcoord; uniform sampler2D tex;\n\
              uniform float to_x, to_y, to_w, to_h, from_x, from_y, from_w, from_h;\n\
+             uniform float wide, high, ring, ring_x, ring_y;\n\
              void main() {{\n\
              vec2 p = (v_texcoord - vec2(to_x, to_y)) / vec2(to_w, to_h);\n\
              if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) {{ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }}\n\
              vec2 u = vec2(from_x, from_y) + p * vec2(from_w, from_h);\n\
              vec2 t = vec2({:.1} * u.x + {:.1} * u.y + {:.1}, {:.1} * u.x + {:.1} * u.y + {:.1});\n\
-             gl_FragColor = vec4(texture2D(tex, t).rgb, 1.0);\n}}\n",
+             vec3 color = texture2D(tex, t).rgb;\n\
+             if (ring > 0.0) {{\n\
+             float off = length(t * vec2(wide, high) - vec2(ring_x, ring_y)) / ring;\n\
+             float inside = 1.0 - smoothstep(0.94, 1.0, off);\n\
+             float line = inside * smoothstep(0.78, 0.84, off);\n\
+             color = mix(color, vec3(1.0, 0.78, 0.0), 0.25 * inside + 0.6 * line);\n}}\n\
+             gl_FragColor = vec4(color, 1.0);\n}}\n",
             m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2],
         )
     }
 
     /// The shader's numbers by name, as shares of the video and of the upright source.
-    pub fn numbers(&self) -> [(&'static str, f32); 8] {
+    pub fn numbers(&self) -> [(&'static str, f32); 10] {
         let share = |v: u32, of: u32| (f64::from(v) / f64::from(of)) as f32;
         let (to, from) = (self.place(), self.part);
         let ((vw, vh), (uw, uh)) = (self.video, self.upright());
@@ -156,6 +163,8 @@ impl Fit {
             ("from_y", share(from.1, uh)),
             ("from_w", share(from.2, uw)),
             ("from_h", share(from.3, uh)),
+            ("wide", self.buffer.0 as f32),
+            ("high", self.buffer.1 as f32),
         ]
     }
 }

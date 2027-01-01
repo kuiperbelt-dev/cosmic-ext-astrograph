@@ -234,10 +234,17 @@ keys and the list come from one table (`editor/keys`). Tab moves between buttons
 - **A red border** surrounds a recorded region, drawn outside the recorded pixels.
 - **Sound**: microphone (pick one, or none) and system audio, each its own switch, both off at
   first. Both on are mixed to one track.
-- **Pointer**: shown by default. Mouse-click rings are drawn by Astrograph if the pointer data
-  allows it (see Risks).
+- **Pointer**: shown by default. **Highlight pointer** draws a ring around it. The compositor says where the pointer is
+  through a cursor session beside the two that capture; the shader that fits the picture draws the ring, at the position
+  the pointer had when the picture was shown. Without a GPU that can run the shader there is no ring. Mouse clicks are
+  not marked (see Risks).
 - **Files**: MP4 with H.264 (H.265 as an option for wide screens) and AAC in Videos/Screen recordings. Written in fragments, so a
   crash or power cut loses seconds, not the recording. At the end they are rewritten as an ordinary MP4.
+- **Make smaller**, on the thumbnail: the recorder program, started with `shrink FILE NEW`, encodes the pictures again and
+  copies the sound, at the lowest priority and one file at a time. AV1 (SVT) first, then H.265 on the GPU. The new file
+  takes the old one's place only if every picture is there and it is at least a tenth smaller; the old one goes to the
+  trash. 12 s of moving text and a small moving picture at 2560×1440: 28 MB became 1.3 MB in 6 s, using up to 1.1 GB of
+  memory; at 5120×2160 it uses 2.8 GB.
 - **GIF**: exported from a finished recording, with width, frame rate and the expected size shown
   before exporting.
 - **Low disk**: recording stops and saves itself below 1 GB free, and says why.
@@ -293,7 +300,7 @@ still fail or be too slow, so each candidate is timed at the recording's size an
 integrated AMD GPU on the test machine manages about 30 fps at 3440×1440, and 60 at 1600×900.
 
 **H.264 stops at 4096 pixels wide** on both test GPUs, so a 5120×2160 screen can't be recorded in it at full size.
-H.265 and AV1 on the NVIDIA card accepted that size in a test with a synthetic picture; speed wasn't settled. Wider recordings are scaled down to
+H.265 on the NVIDIA card takes that size at 60 fps, with the ring too. Wider recordings are scaled down to
 4096 (see Decisions).
 
 - The encoder starts during the countdown, because its first 0.2 s loses frames.

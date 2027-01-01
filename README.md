@@ -2,13 +2,15 @@
 
 # Astrograph
 
-A screenshot tool. Capture the desktop, a window or a region, draw on it, black out private parts, pin it above your windows, or copy the text out of it.
+A tool for screenshots and screen recordings. Capture the desktop, a window or a region, draw on the picture, black out private parts, pin it above your windows, or copy the text out of it.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/astrograph](https://kuiperbelt.dev/astrograph/) · [What's new](CHANGELOG.md)
 
 ![The markup window: a map with numbered steps, a text with an arrow, a highlighted line and two hidden ones](docs/images/editor.png)
 
 The picture is saved and copied, and a thumbnail shows up in the corner. Click it to draw on the picture, drag it into another app, or pin it above your other windows.
+
+Choose **Video** to record instead, with or without the system sound and your microphone.
 
 ## Install
 
@@ -48,6 +50,7 @@ Open Astrograph from the app library. It asks whether Super+Shift+S and Print Sc
 | Super+Shift+S, or Print Screen | Drag over a part of the screen |
 | Space | Switch to picking a window, and back |
 | Enter | Take the whole screen |
+| Super+Shift+S, while recording | Stop the recording |
 | Ctrl, while letting go | Copy only, save no file |
 | Shift+Print Screen | All screens at once |
 | Alt+Print Screen | The window you're using |
@@ -56,7 +59,8 @@ Press `?` while selecting, or Ctrl+? in the markup window, for the other keys. T
 
 ## Known limits
 
-- It doesn't record the screen.
+- Videos can't be trimmed or turned into a GIF yet.
+- A video is at most 4096 pixels wide unless you switch on H.265 under **Options**.
 - A region stays on one screen. No HDR.
 - If you hide something in a picture you already copied, a clipboard history can still have the first version.
 - There's no Flatpak. COSMIC doesn't let sandboxed apps capture the screen.
@@ -69,6 +73,7 @@ Astrograph doesn't collect anything and makes no network connections. Text is re
 | Where | What |
 |---|---|
 | `~/Pictures/Screenshots/` | Your pictures, unless you choose another folder |
+| `~/Videos/Screen recordings/` | Your videos |
 | `~/.config/cosmic-ext-astrograph/settings.ron` | Settings |
 | `~/.local/state/cosmic-ext-astrograph/` | What your keys did before |
 

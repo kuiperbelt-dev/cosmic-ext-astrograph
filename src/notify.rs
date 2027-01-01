@@ -31,6 +31,9 @@ fn error_code(e: &zbus::Error) -> String {
 /// Shows the user a plain sentence. Never blocks the caller.
 pub trait Notifier: Send + Sync {
     fn failure(&self, summary: &str, body: &str);
+
+    /// Something the user asked for is done.
+    fn news(&self, _summary: &str, _body: &str) {}
 }
 
 /// Sends to the session bus, or to an explicit address for tests.
@@ -66,7 +69,12 @@ impl DBusNotifier {
     }
 }
 
-fn send(address: &Option<(String, bool)>, summary: &str, body: &str) -> zbus::Result<u32> {
+fn send(
+    address: &Option<(String, bool)>,
+    icon: &str,
+    summary: &str,
+    body: &str,
+) -> zbus::Result<u32> {
     let builder = match address {
         None => Builder::session()?,
         Some((a, _)) => Builder::address(a.as_str())?,
@@ -87,7 +95,7 @@ fn send(address: &Option<(String, bool)>, summary: &str, body: &str) -> zbus::Re
         &(
             "Astrograph",
             0u32,
-            "dialog-warning-symbolic",
+            icon,
             summary,
             body,
             actions,
@@ -100,6 +108,16 @@ fn send(address: &Option<(String, bool)>, summary: &str, body: &str) -> zbus::Re
 
 impl Notifier for DBusNotifier {
     fn failure(&self, summary: &str, body: &str) {
+        self.show("dialog-warning-symbolic", summary, body);
+    }
+
+    fn news(&self, summary: &str, body: &str) {
+        self.show(crate::carried::APP_ID, summary, body);
+    }
+}
+
+impl DBusNotifier {
+    fn show(&self, icon: &'static str, summary: &str, body: &str) {
         if self.in_flight.fetch_add(1, Ordering::SeqCst) >= MAX_IN_FLIGHT {
             self.in_flight.fetch_sub(1, Ordering::SeqCst);
             cosmic_ext_log::warning!(
@@ -116,7 +134,7 @@ impl Notifier for DBusNotifier {
             .spawn({
                 let in_flight = in_flight.clone();
                 move || {
-                    if let Err(e) = send(&address, &summary, &body) {
+                    if let Err(e) = send(&address, icon, &summary, &body) {
                         cosmic_ext_log::warning!(
                             "notification-failed",
                             "A notification could not be shown: {}",

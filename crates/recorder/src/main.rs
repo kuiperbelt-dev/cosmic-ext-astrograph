@@ -3,6 +3,7 @@
 //! The service starts one of these for each recording and talks to it as `record_link` describes. It is a program of
 //! its own, so that a fault in a graphics driver or an encoder cannot take the service down.
 
+mod again;
 mod encoders;
 mod fit;
 mod gate;
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use gstreamer as gst;
-use record_link::{Command, End, Job, Report, Target, Trouble, line, read};
+use record_link::{Command, End, Job, Report, SHRINK, Target, Trouble, line, read};
 use wayland_client::{Connection, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::ext::image_capture_source::v1::client::ext_image_capture_source_v1::ExtImageCaptureSourceV1;
 use wayland_protocols::ext::image_copy_capture::v1::client::{
@@ -44,6 +45,8 @@ const APART: Duration = Duration::from_millis(4);
 const SAME: u64 = 4_000_000;
 const AFTER_SAME: Duration = Duration::from_millis(25);
 const AFTER_NOTHING: Duration = Duration::from_millis(2);
+/// The compositor tells the pointer's place up to this long after the picture with it is drawn, in nanoseconds.
+const TOLD_LATE: u64 = 5_000_000;
 /// Recording stops with less than this free.
 const LOW_DISK: u64 = 1_000_000_000;
 /// A file larger than this is left in pieces, because copying it would keep the person waiting.
@@ -125,6 +128,11 @@ impl Capture {
         let sessions = (0..SESSIONS)
             .map(|i| copy.create_session(&source, options, &qh, i))
             .collect();
+        // It tells where the pointer is. Its pictures are not asked for.
+        if let (Some(_), Some(seat)) = (job.ring, &state.seat) {
+            let pointer = seat.get_pointer(&qh, ());
+            copy.create_pointer_cursor_session(&source, &pointer, &qh, ());
+        }
         let mut capture = Capture {
             connection,
             queue,
@@ -263,7 +271,7 @@ fn choose(
     let mut last = (Trouble::Encoder, anyhow::anyhow!("no encoder is installed"));
     // For looking into a fault: try only the encoder with this name.
     let only = std::env::var("ASTROGRAPH_ENCODER").ok();
-    for candidate in encoders::candidates(card.as_ref(), job.codec) {
+    for candidate in encoders::candidates(card.as_ref(), job.codec, job.ring.is_some()) {
         if only.as_ref().is_some_and(|o| *o != candidate.name) {
             continue;
         }
@@ -503,7 +511,12 @@ fn record(
                 not_before[i] = Instant::now() + AFTER_NOTHING;
                 if closing || repeat || now.saturating_sub(last_given) >= REPEAT {
                     repeat = false;
-                    ready.pipeline.give(&ready.slots.slots[slot], now, crop)?;
+                    ready.pipeline.give(
+                        &ready.slots.slots[slot],
+                        now,
+                        crop,
+                        capture.state.pointer_at(now),
+                    )?;
                     last_given = now;
                 }
             } else {
@@ -520,7 +533,10 @@ fn record(
                 not_before[i] = Instant::now() + APART;
                 last_shown = shown;
                 if pace.take(shown) || closing {
-                    ready.pipeline.give(&ready.slots.slots[slot], shown, crop)?;
+                    let pointer = capture.state.pointer_at(shown + TOLD_LATE);
+                    ready
+                        .pipeline
+                        .give(&ready.slots.slots[slot], shown, crop, pointer)?;
                     last_given = now;
                 }
             }
@@ -537,7 +553,7 @@ fn tidy(file: &Path) {
     if size > TIDY_UP_TO || free_space(file).is_none_or(|free| free < size + LOW_DISK / 2) {
         return;
     }
-    if let Err(e) = pipeline::tidy(file) {
+    if let Err(e) = again::tidy(file) {
         cosmic_ext_log::warning!("recording-in-pieces", "The file stays in pieces: {e:#}");
     }
 }
@@ -632,6 +648,18 @@ fn run() -> Result<(), (Trouble, anyhow::Error, Option<PathBuf>)> {
 
 fn main() -> ExitCode {
     cosmic_ext_log::start_quietly("cosmic-ext-astrograph", env!("CARGO_PKG_VERSION"));
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let [what, from, to] = args.as_slice()
+        && what == SHRINK
+    {
+        return match again::shrink(Path::new(from), Path::new(to)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                cosmic_ext_log::error!("shrink-failed", "Encoding again failed: {e:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err((trouble, e, file)) => {

@@ -508,6 +508,8 @@ impl Host for Bridge {
                     s.timer = o.timer;
                     s.show_pointer = o.show_pointer;
                     s.show_pointer_in_video = o.show_pointer_in_video;
+                    s.highlight_pointer = o.highlight;
+                    s.record_h265 = o.h265;
                     s.record_system_sound = o.system_sound;
                     s.record_microphone = o.microphone;
                     s.remember_selection = o.remember;
@@ -732,6 +734,8 @@ impl Worker {
                     timer: settings.timer,
                     show_pointer: settings.show_pointer,
                     show_pointer_in_video: settings.show_pointer_in_video,
+                    highlight: settings.highlight_pointer,
+                    h265: settings.record_h265,
                     system_sound: settings.record_system_sound,
                     microphone: settings.record_microphone,
                     remember: settings.remember_selection,

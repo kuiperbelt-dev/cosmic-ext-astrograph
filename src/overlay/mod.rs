@@ -159,6 +159,8 @@ impl Default for Options {
             timer: Timer::None,
             show_pointer: false,
             show_pointer_in_video: true,
+            highlight: false,
+            h265: false,
             system_sound: false,
             microphone: false,
             remember: false,

@@ -948,6 +948,16 @@ impl Shell {
                         }
                     }
                 }
+                Effect::Shrink(id) => {
+                    if let Some(file) = file_of(self, id) {
+                        let (data_home, notifier) =
+                            (self.config.data_home.clone(), self.config.notifier.clone());
+                        crate::record::shrink::start(file, data_home, notifier);
+                        if let Some(s) = self.screens.iter_mut().find(|s| s.name == screen) {
+                            s.stack.say(id, Note::Shrinking, now);
+                        }
+                    }
+                }
                 Effect::Save(id) => {
                     if let Some(source) = source_of(self, id) {
                         let dirs = self.config.dirs.clone();

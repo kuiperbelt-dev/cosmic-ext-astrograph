@@ -1,12 +1,13 @@
 # Astrograph manual
 
-Astrograph takes screenshots on the COSMIC desktop and marks them up. For installing and for what it stores,
+Astrograph takes screenshots on the COSMIC desktop, marks them up, and records the screen. For installing and for what it stores,
 see the [README](../README.md).
 
 ## Contents
 
 - [Setting up the keys](#setting-up-the-keys)
 - [Taking a picture](#taking-a-picture)
+- [Recording the screen](#recording-the-screen)
 - [Options](#options)
 - [The thumbnail](#the-thumbnail)
 - [Marking up a picture](#marking-up-a-picture)
@@ -38,7 +39,7 @@ was there before. An entry you changed yourself since is left as you set it.
 ## Taking a picture
 
 Press Super+Shift+S or Print Screen. The screen freezes, dims, and shows a toolbar:
-**Screen**, **Window**, **Region**, **Options** and a close button. Esc or the close button cancels, and so does
+**Photo**, **Video**, **Screen**, **Window**, **Region**, **Options** and a close button. Esc or the close button cancels, and so does
 pressing the key again.
 
 **A region.** Drag a rectangle and let go. The size in pixels shows beside the pointer. Hold Space while
@@ -76,6 +77,40 @@ picture is taken at zero. Click the countdown or press the shortcut again to sto
 Files are named like `Screenshot 2026-12-18 at 20.42.10.png`. Pictures are saved at the screen's real pixels.
 On a scaled screen, the parts of a window that another window covers or that are off the screen are a little softer.
 
+## Recording the screen
+
+Press Super+Shift+S and click **Video** or press V. Then choose what to record:
+
+- **A region.** Drag a rectangle, adjust it if you like, and click **Record** or press Enter.
+- **A window.** Click **Window**, then the window. Anything covering it is left out.
+- **A screen.** Click **Screen**.
+
+A countdown from 3 runs before it starts. Click it to cancel.
+
+![A region being recorded: a red border around it, and the time, Pause and Stop below](images/recording.png)
+
+To stop, press Super+Shift+S again, click **Stop**, or click the red icon in the panel. The time, **Pause** and **Stop**
+stay where they aren't in the video. When you record a whole screen they are on another screen, and with one screen
+there is only the panel icon.
+
+The video is saved in Videos/Screen recordings as `Screen recording 2027-01-01 at 16.12.43.mp4`. If the disk is almost
+full, the recording stops and is saved.
+
+**Make smaller.** This button on the video's thumbnail writes the video again with more compression. It runs in the
+background, and a notification says how large the video was and is. The first version goes to the trash. The new one is
+AV1, or H.265 if the AV1 encoder is missing; an older TV, phone or Mac may not play it.
+
+### Options for videos
+
+With **Video** chosen, **Options** has other switches. Both sounds are off at first.
+
+- **Record system sound**: what the computer plays.
+- **Record microphone**: the microphone chosen in COSMIC Settings. With both on, the sounds are mixed.
+- **Show pointer**: include the pointer. On at first, and separate from the one for pictures.
+- **Highlight pointer**: a yellow ring around the pointer.
+- **H.265, for screens wider than 4K**: a video is at most 4096 pixels wide without it, and a wider screen is scaled down.
+  Some browsers and apps don't play H.265.
+
 ## Options
 
 Click **Options** or press O.
@@ -110,6 +145,9 @@ After a picture is saved, its thumbnail appears at the bottom right of that scre
 - Click the picture to mark it up.
 - Drag it into another app to drop the file there.
 - Swipe it to the right to dismiss it.
+
+A video's thumbnail shows its length and has **Show in Files**, **Make smaller** and **Delete**. A click on it plays the
+video.
 
 Up to three stack. **Delete** moves the file to the trash. **Undo**, shown in the thumbnail's place for a few seconds,
 brings it back.
@@ -175,6 +213,7 @@ Text under a redaction is not read. Reading happens on your machine. A large pic
 | Arrows, Shift+arrows | Nudge a drawn region by 1 or 10 pixels |
 | Enter | Take the whole screen, or the drawn region |
 | Tab | In window mode, the next window under the pointer |
+| V | Switch between photo and video |
 | O | Options |
 | F6 | Move the keyboard to the toolbar and back |
 | Z | Magnifier |
@@ -229,6 +268,9 @@ is running.
 
 **"Could not save the screenshot."** The notification says why. The picture is on the clipboard. Free disk
 space, or pick another folder under Options.
+
+**"No video encoder works here."** Install the GStreamer plugins: `gstreamer1.0-plugins-good`,
+`gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-extra`, `gstreamer1.0-gl` and `gstreamer1.0-libav`.
 
 **Copy text says it needs one more part.** Install the `tesseract-ocr` package (and `tesseract-ocr-eng` if it
 says it can’t read English).
