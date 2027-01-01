@@ -1,4 +1,7 @@
 # Toolbar of the selection screen
+photo = Photo
+video = Video
+record = Record
 screen = Screen
 window = Window
 region = Region
@@ -6,6 +9,10 @@ options = Options
 options-timed = Options · { $seconds } s
 options-clipboard = Options · Clipboard only
 options-timed-clipboard = Options · { $seconds } s · Clipboard only
+tip-photo = Photo · V
+tip-video = Video · V
+tip-record = Record · Enter
+tip-record-off = Drag a region to record it
 tip-screen = Screen · Enter
 tip-window = Window · Space
 tip-region = Region · Space
@@ -67,6 +74,8 @@ help-o = O
 help-o-does = Options
 help-f6 = F6
 help-f6-does = Move to the toolbar and back
+help-v = V
+help-v-does = Photo or video
 help-z = Z
 help-z-does = Magnifier
 help-list = ?, F1

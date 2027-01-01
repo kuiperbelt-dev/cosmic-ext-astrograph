@@ -12,6 +12,7 @@ mod scratch;
 
 use client::{Options, TestWindow, alpha_pixel, pattern};
 use cosmic_ext_astrograph::overlay::{Item, toolbar_rects};
+use cosmic_ext_astrograph::select::Kind;
 use cosmic_ext_astrograph::settings::Settings;
 use input::Input;
 use scratch::*;
@@ -246,7 +247,7 @@ impl Rig {
 
     /// The middle of a toolbar button in outer pixels.
     fn center(item: Item, scale: f64, panel: bool, offer: bool) -> (f64, f64) {
-        let rects = toolbar_rects(Rig::logical(scale), scale, panel, offer);
+        let rects = toolbar_rects(Rig::logical(scale), scale, panel, offer, Kind::Photo);
         let (_, r) = rects.iter().find(|(i, _)| *i == item).expect("a button");
         (
             ((f64::from(r.x) + f64::from(r.w) / 2.0) * scale).round(),

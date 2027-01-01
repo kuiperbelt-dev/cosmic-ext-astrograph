@@ -35,6 +35,7 @@ const SCREEN_CHANGE_RETRIES: u32 = 2;
 type Reply = Result<Selected, SelectError>;
 
 struct Job {
+    kind: Kind,
     mode: Mode,
     place: Place,
     settings: Settings,
@@ -349,9 +350,10 @@ impl OverlaySelector {
 }
 
 impl Selector for OverlaySelector {
-    fn select(&self, _kind: Kind, mode: Mode, place: Place, settings: &Settings) -> Reply {
+    fn select(&self, kind: Kind, mode: Mode, place: Place, settings: &Settings) -> Reply {
         let (reply, wait) = sync_channel(1);
         if !self.send(Task::Select(Job {
+            kind,
             mode,
             place,
             settings: settings.clone(),
@@ -717,6 +719,7 @@ impl Worker {
             let setup = keys::Setup::from_env();
             let keys_set = setup.as_ref().is_ok_and(keys::is_set_up);
             let request = Request {
+                kind: job.kind,
                 mode: job.mode,
                 pointer: settings.show_pointer,
                 remembered: remembered(settings),
@@ -781,6 +784,7 @@ impl Worker {
     fn finish(&mut self, done: Finished, request: &Request) -> Reply {
         let Finished {
             outcome,
+            kind,
             window,
             ended,
             mut screens,
@@ -806,7 +810,9 @@ impl Worker {
             }
         }
         let overlay = self.overlay.as_mut().expect("connected");
-        let seconds = options.timer.seconds();
+        // A recording counts down by itself and takes no picture here.
+        let photo = kind == Kind::Photo;
+        let seconds = if photo { options.timer.seconds() } else { 0 };
         let (screen_index, window_screen) = match &outcome {
             Outcome::Region { screen, .. } | Outcome::Screen { screen, .. } => {
                 (Some(*screen), None)
@@ -835,19 +841,20 @@ impl Worker {
             }
         }
         if let Some(i) = screen_index
+            && photo
             && picture_is_stale(seconds, request.pointer, options.show_pointer)
         {
             screens = recapture(overlay, screens, i, options.show_pointer)?;
         }
         let window_id = window.clone();
         let picture: Option<Picture> = match (&outcome, window) {
-            (Outcome::Window { .. }, Some(id)) => Some(
+            (Outcome::Window { .. }, Some(id)) if photo => Some(
                 overlay
                     .capturer()
                     .window(&id, options.show_pointer)
                     .map_err(SelectError::Capture)?,
             ),
-            (Outcome::Window { .. }, None) => {
+            (Outcome::Window { .. }, None) if photo => {
                 return Err(SelectError::Failed("the window is not known".into()));
             }
             _ => None,
@@ -856,7 +863,7 @@ impl Worker {
             outcome,
             screens,
             window: picture,
-            kind: Kind::Photo,
+            kind,
             window_id,
         })
     }

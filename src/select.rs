@@ -3,6 +3,10 @@
 //! Coordinates are logical, per screen. A region stays on the screen where its drag started. Windows come in
 //! most-recently-used order, first is newest; the one under the pointer that was used last is highlighted.
 
+mod handles;
+
+pub use handles::{Grab, HANDLES};
+
 use crate::geometry::{Point, Rect};
 
 /// A drag shorter than this many logical pixels is a click, not a capture.
@@ -168,6 +172,7 @@ impl Outcome {
 /// What to draw right now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
+    pub kind: Kind,
     pub mode: Mode,
     pub pointer_screen: usize,
     pub pointer: Point,
@@ -180,6 +185,17 @@ pub struct View {
     pub dragging: bool,
     /// Ctrl is down, which sends the picture to the other place.
     pub ctrl: bool,
+}
+
+impl View {
+    /// Whether a video's region is on show, with its handles.
+    pub fn adjustable(&self) -> bool {
+        self.kind == Kind::Video && self.region.is_some()
+    }
+
+    pub fn can_record(&self) -> bool {
+        self.adjustable() && !self.dragging
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -201,12 +217,23 @@ struct Drag {
     moving: bool,
     /// Shift's frozen axis and the coordinate it is frozen at.
     lock: Option<(Axis, f64)>,
+    /// Set when the drag adjusts the region of a video instead of drawing one.
+    edit: Option<Edit>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Edit {
+    grab: Grab,
+    /// Where the pointer and the region were at the press.
+    from: Point,
+    start: Rect,
 }
 
 #[derive(Clone, Debug)]
 pub struct Selection {
     screens: Vec<Screen>,
     windows: Vec<Window>,
+    kind: Kind,
     mode: Mode,
     screen: usize,
     pointer: Point,
@@ -239,6 +266,7 @@ impl Selection {
         };
         let mut sel = Selection {
             pointer: Point::default(),
+            kind: Kind::Photo,
             mode: Mode::Region,
             screen,
             region: None,
@@ -275,6 +303,46 @@ impl Selection {
         }
         self.mode = mode;
         self.picked = None;
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// Switches between photo and video. A video's region is adjusted before it is recorded; a photo is taken
+    /// when the drag ends. Does nothing during a drag or a press.
+    pub fn set_kind(&mut self, kind: Kind) {
+        if self.outcome.is_none() && self.drag.is_none() && !self.window_press {
+            self.kind = kind;
+        }
+    }
+
+    /// Records the region on show. Does nothing for a photo, without a region or during a drag.
+    pub fn record(&mut self) {
+        if self.outcome.is_some() || !self.view().can_record() {
+            return;
+        }
+        if let Some((screen, rect)) = self.region {
+            self.finish(Outcome::Region {
+                screen,
+                rect,
+                ctrl: self.mods.ctrl,
+            });
+        }
+    }
+
+    /// What the pointer holds of a video's region, or would take hold of with a press.
+    pub fn grab(&self) -> Option<Grab> {
+        if let Some(d) = &self.drag {
+            return d.edit.map(|e| e.grab);
+        }
+        if self.kind != Kind::Video || self.mode != Mode::Region {
+            return None;
+        }
+        let (screen, rect) = self.region?;
+        (screen == self.screen)
+            .then(|| handles::grab_at(&rect, self.pointer))
+            .flatten()
     }
 
     /// Replaces the window list while the selection is open, most recently used first. The window picked with Tab
@@ -342,6 +410,7 @@ impl Selection {
             _ => None,
         };
         View {
+            kind: self.kind,
             mode: self.mode,
             pointer_screen: self.screen,
             pointer: self.pointer,
@@ -377,7 +446,7 @@ impl Selection {
             let p = clamp_point(pos, &b);
             let delta = (p.x - self.pointer.x, p.y - self.pointer.y);
             self.pointer = p;
-            if drag.moving && drag.moved {
+            if drag.moving && drag.moved && drag.edit.is_none() {
                 self.move_drag(delta);
             } else {
                 self.update_drag();
@@ -397,14 +466,23 @@ impl Selection {
         match self.mode {
             Mode::Region => {
                 if self.drag.is_none() {
+                    let edit = self.grab().zip(self.region).map(|(grab, (_, start))| Edit {
+                        grab,
+                        from: self.pointer,
+                        start,
+                    });
                     self.drag = Some(Drag {
                         screen: self.screen,
                         anchor: self.pointer,
                         corner: self.pointer,
-                        rect: Rect::new(self.pointer.x, self.pointer.y, 0.0, 0.0),
+                        rect: edit.map_or_else(
+                            || Rect::new(self.pointer.x, self.pointer.y, 0.0, 0.0),
+                            |e| e.start,
+                        ),
                         moved: false,
                         moving: false,
                         lock: None,
+                        edit,
                     });
                 }
             }
@@ -425,8 +503,15 @@ impl Selection {
             return;
         }
         let Some(drag) = self.drag.take() else { return };
-        if drag.moved {
+        if drag.edit.is_some() {
+            if drag.moved {
+                self.region = (!drag.rect.is_empty()).then_some((drag.screen, drag.rect));
+            }
+        } else if drag.moved {
             self.region = Some((drag.screen, drag.rect));
+            if self.kind == Kind::Video {
+                return;
+            }
             self.finish(Outcome::Region {
                 screen: drag.screen,
                 rect: drag.rect,
@@ -507,6 +592,13 @@ impl Selection {
         let Some(drag) = &mut self.drag else { return };
         let b = self.screens[drag.screen].bounds();
         let p = self.pointer;
+        if let Some(edit) = drag.edit {
+            // No click slop: a handle is taken to move an edge by a pixel or two.
+            drag.moved |= p != edit.from;
+            let delta = (p.x - edit.from.x, p.y - edit.from.y);
+            drag.rect = handles::drag(edit.grab, edit.start, delta, &b);
+            return;
+        }
         if !drag.moved {
             let (dx, dy) = (p.x - drag.anchor.x, p.y - drag.anchor.y);
             if dx.hypot(dy) >= CLICK_SLOP {

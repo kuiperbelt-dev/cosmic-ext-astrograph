@@ -54,6 +54,7 @@ pub fn help() -> Vec<(String, String)> {
         (fl!("help-tab"), fl!("help-tab-does")),
         (fl!("help-o"), fl!("help-o-does")),
         (fl!("help-f6"), fl!("help-f6-does")),
+        (fl!("help-v"), fl!("help-v-does")),
         (fl!("help-z"), fl!("help-z-does")),
         (fl!("help-list"), fl!("help-list-does")),
         (fl!("help-esc"), fl!("help-esc-does")),
@@ -64,6 +65,11 @@ pub fn help() -> Vec<(String, String)> {
 /// Ctrl+Z and Alt+Z are not ours.
 pub fn is_magnifier_key(sym: u32, held: Modifiers) -> bool {
     matches!(sym, keysyms::KEY_z | keysyms::KEY_Z) && !held.ctrl && !held.alt
+}
+
+/// Whether the key is V on its own (Shift allowed), which switches between photo and video.
+pub fn is_video_key(sym: u32, held: Modifiers) -> bool {
+    matches!(sym, keysyms::KEY_v | keysyms::KEY_V) && !held.ctrl && !held.alt
 }
 
 /// Whether holding the key repeats it. Only the arrows do; Space and the rest act once.

@@ -2,6 +2,7 @@
 //! xcursor theme.
 
 use super::state::State;
+use crate::select::Grab;
 use wayland_client::protocol::{wl_pointer::WlPointer, wl_surface::WlSurface};
 use wayland_client::{Connection, QueueHandle};
 use wayland_cursor::CursorTheme;
@@ -16,14 +17,38 @@ pub enum Kind {
     Pointer,
     /// Over the toolbar's empty parts.
     Arrow,
+    /// Inside a video region.
+    Move,
+    /// On a handle, by the way it resizes.
+    Horizontal,
+    Vertical,
+    /// Top left to bottom right.
+    Falling,
+    /// Bottom left to top right.
+    Rising,
 }
 
 impl Kind {
+    pub fn for_grab(grab: Grab) -> Kind {
+        match (grab.x, grab.y) {
+            (0, 0) => Kind::Move,
+            (_, 0) => Kind::Horizontal,
+            (0, _) => Kind::Vertical,
+            (x, y) if x == y => Kind::Falling,
+            _ => Kind::Rising,
+        }
+    }
+
     pub fn shape(self) -> Shape {
         match self {
             Kind::Crosshair => Shape::Crosshair,
             Kind::Pointer => Shape::Pointer,
             Kind::Arrow => Shape::Default,
+            Kind::Move => Shape::Move,
+            Kind::Horizontal => Shape::EwResize,
+            Kind::Vertical => Shape::NsResize,
+            Kind::Falling => Shape::NwseResize,
+            Kind::Rising => Shape::NeswResize,
         }
     }
 
@@ -33,6 +58,11 @@ impl Kind {
             Kind::Crosshair => "crosshair",
             Kind::Pointer => "pointer",
             Kind::Arrow => "default",
+            Kind::Move => "move",
+            Kind::Horizontal => "ew-resize",
+            Kind::Vertical => "ns-resize",
+            Kind::Falling => "nwse-resize",
+            Kind::Rising => "nesw-resize",
         }
     }
 }
