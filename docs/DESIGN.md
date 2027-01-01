@@ -228,17 +228,16 @@ keys and the list come from one table (`editor/keys`). Tab moves between buttons
 3. A short 3-2-1 countdown (can be turned off), then recording starts.
 4. Stop with Super + Shift + S, or the stop button. The thumbnail appears; clicking it opens trimming.
 
-- **The stop button** is a small pill with the elapsed time. Captures of a screen include
-  everything on it, our pill too, so for a region it sits outside the region, and for
-  a full screen it goes on another screen. With one screen there is no pill: a red dot in the
-  panel shows that recording is on, and clicking it stops. The dot appears in the video.
+- **The signs.** A recording icon in the panel, always; a click stops. Beside it a small pill with the time, **Pause** and
+  **Stop**, placed where it is not in the picture: outside a region, anywhere for a window, on another screen for a whole
+  screen. If neither can be shown, nothing is recorded.
 - **A red border** surrounds a recorded region, drawn outside the recorded pixels.
 - **Sound**: microphone (pick one, or none) and system audio, each its own switch, both off at
   first. Both on are mixed to one track.
 - **Pointer**: shown by default. Mouse-click rings are drawn by Astrograph if the pointer data
   allows it (see Risks).
 - **Files**: MP4 with H.264 (H.265 as an option for wide screens) and AAC in Videos/Screen recordings. Written in fragments, so a
-  crash or power cut loses seconds, not the recording.
+  crash or power cut loses seconds, not the recording. At the end they are rewritten as an ordinary MP4.
 - **GIF**: exported from a finished recording, with width, frame rate and the expected size shown
   before exporting.
 - **Low disk**: recording stops and saves itself below 1 GB free, and says why.
@@ -311,7 +310,7 @@ One program, one resident service, as in Sextant: a tiny client sends `region`, 
 - `select/`: the overlay. The selection logic (drag, Space, Shift, Alt, nudges, scale) is a pure state machine.
 - `thumb/`, `pin/`: small layer surfaces.
 - `editor/`: the mark list and undo are plain data; one renderer draws both the screen and the saved file.
-- `record/`: the GStreamer pipeline, in **its own process**, so an encoder crash can't take down
+- `crates/recorder`: the GStreamer pipeline, in **its own process** run by `record/`, so an encoder crash can't take down
   the service.
 
 **The overlay is drawn without libcosmic.** The frozen picture is the overlay's own surface. The dimming, border
