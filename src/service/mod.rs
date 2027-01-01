@@ -26,7 +26,7 @@ use crate::naming::Dirs;
 use crate::notify::Notifier;
 use crate::place::Place;
 use crate::save::Pixels;
-use crate::select::{Mode, Outcome};
+use crate::select::{Kind, Mode, Outcome};
 use crate::settings::{RememberedRegion, Settings, settings_path};
 use crate::sound::Shutter;
 use crate::thumb::{NewShot, Source, Thumbnails};
@@ -545,7 +545,7 @@ impl Worker {
         let begun = Instant::now();
         let settings = self.settings();
         let selector = self.shared.selector.clone().expect("checked at admission");
-        let result = selector.select(mode, place, &settings);
+        let result = selector.select(Kind::Photo, mode, place, &settings);
         // From here on `abort` must not reach the next selection.
         *self.shared.phase.lock().unwrap() = Phase::Working;
         let selected = match result {
@@ -589,6 +589,7 @@ impl Worker {
             outcome,
             screens,
             window,
+            ..
         } = selected;
         let ctrl = outcome.ctrl();
         let has_picture = match &outcome {

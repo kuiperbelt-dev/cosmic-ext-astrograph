@@ -1,0 +1,21 @@
+[package]
+name = "cosmic-ext-astrograph-recorder"
+version = "0.2.5"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Records a screen, region or window for Astrograph"
+publish = false
+
+[dependencies]
+anyhow = "1"
+cosmic-ext-log = { path = "../../vendor/cosmic-ext-parts/log" }
+gbm = { version = "0.18", default-features = false }
+gstreamer = "0.23"
+gstreamer-allocators = "0.23"
+gstreamer-app = "0.23"
+gstreamer-gl = "0.23"
+gstreamer-video = { version = "0.23", features = ["v1_24"] }
+libc = "0.2"
+record-link = { path = "../record-link" }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }

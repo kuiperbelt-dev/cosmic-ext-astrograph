@@ -126,6 +126,14 @@ pub enum Mode {
     Window,
 }
 
+/// What is made of the selection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Photo,
+    Video,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Region {

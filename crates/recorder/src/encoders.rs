@@ -1,0 +1,337 @@
+//! Which encoders to try, in order, and the piece of pipeline each needs.
+
+use gstreamer as gst;
+use gstreamer::prelude::*;
+use record_link::Codec;
+
+use crate::fit::Fit;
+use crate::slots::Kind;
+
+/// How pictures are cropped, turned and converted on the way to the encoder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Road {
+    /// OpenGL, which NVIDIA's encoder reads from.
+    Gl,
+    /// The video part of AMD and Intel graphics.
+    Va,
+    Processor,
+}
+
+#[derive(Clone, Debug)]
+pub struct Candidate {
+    pub name: String,
+    road: Road,
+    pub kind: Kind,
+    converter: String,
+    pub codec: Codec,
+    /// The most pictures a second, whatever was asked for.
+    pub most: u32,
+}
+
+/// The longest side an encoder takes.
+fn limit(codec: Codec) -> u32 {
+    match codec {
+        Codec::H264 => 4096,
+        Codec::H265 => 8192,
+    }
+}
+
+fn there(name: &str) -> bool {
+    gst::ElementFactory::find(name).is_some()
+}
+
+/// An element of the `va` plugin for the card at `node`. The first card's elements have no number in their name.
+fn va(node: &str, kind: &str) -> Option<String> {
+    let numbered = format!("va{}{kind}", node.rsplit('/').next()?);
+    let plain = format!("va{kind}");
+    [numbered, plain].into_iter().find(|name| {
+        gst::ElementFactory::find(name)
+            .and_then(|f| f.create().build().ok())
+            .is_some_and(|e| {
+                e.find_property("device-path").is_some()
+                    && e.property::<Option<String>>("device-path").as_deref() == Some(node)
+            })
+    })
+}
+
+/// The layouts a converter can read for this format name.
+fn modifiers(element: &str) -> Vec<u64> {
+    let Some(factory) = gst::ElementFactory::find(element) else {
+        return Vec::new();
+    };
+    factory
+        .static_pad_templates()
+        .iter()
+        .filter(|t| t.direction() == gst::PadDirection::Sink)
+        .flat_map(|t| {
+            t.caps()
+                .to_string()
+                .split("R24:0x")
+                .skip(1)
+                .filter_map(|rest| {
+                    let digits: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+                    u64::from_str_radix(&digits, 16).ok()
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The encoders of this computer for a card, best first: its own from its memory, its own from shared memory, the
+/// processor.
+pub fn candidates(card: Option<&(String, String)>, codec: Codec) -> Vec<Candidate> {
+    let mut list = Vec::new();
+    let word = match codec {
+        Codec::H264 => "h264enc",
+        Codec::H265 => "h265enc",
+    };
+    let mut both = |name: String, road, converter: String, only| {
+        for kind in [Kind::Card { only }, Kind::Memory] {
+            list.push(Candidate {
+                name: name.clone(),
+                road,
+                kind,
+                converter: converter.clone(),
+                codec,
+                most: u32::MAX,
+            });
+        }
+    };
+    match card {
+        Some((_, driver)) if driver == "nvidia" => {
+            let name = format!("nv{word}");
+            if there(&name) && there("glupload") {
+                both(name, Road::Gl, String::new(), None);
+            }
+        }
+        Some((node, _)) => {
+            if let (Some(name), Some(converter)) = (va(node, word), va(node, "postproc")) {
+                let only = modifiers(&converter);
+                both(name, Road::Va, converter, Some(only));
+            }
+        }
+        None => {}
+    }
+    if there("openh264enc") {
+        list.push(Candidate {
+            name: "openh264enc".into(),
+            road: Road::Processor,
+            kind: Kind::Memory,
+            converter: String::new(),
+            codec: Codec::H264,
+            most: 30,
+        });
+    }
+    list
+}
+
+impl Candidate {
+    pub fn hardware(&self) -> bool {
+        self.road != Road::Processor
+    }
+
+    pub fn limit(&self) -> u32 {
+        limit(self.codec)
+    }
+
+    /// Kilobits a second: about 20,000 for 3440x1440 at 60. A still screen takes far less.
+    fn bitrate(&self, fit: &Fit, fps: u32) -> u32 {
+        let pixels = u64::from(fit.video.0) * u64::from(fit.video.1) * u64::from(fps);
+        (pixels * 7 / 100_000).clamp(2_000, 60_000) as u32
+    }
+
+    /// The crop a picture has to carry, for the converters that read it there.
+    pub fn crop(&self, fit: &Fit) -> Option<crate::fit::Area> {
+        (self.road == Road::Va && !fit.whole_buffer()).then(|| fit.buffer_part())
+    }
+
+    /// From the captured picture to the finished stream, in `gst-launch` words. The element called `converted` is the
+    /// last that reads the captured picture. A window can be resized while it is recorded.
+    pub fn describe(&self, fit: &Fit, window: bool) -> String {
+        let (w, h) = fit.video;
+        let size = format!("width={w},height={h},pixel-aspect-ratio=1/1");
+        let turn = fit.turn.undo();
+        let name = &self.name;
+        let road = match self.road {
+            Road::Gl => format!(
+                "glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA,texture-target=2D \
+                 ! glshader name=converted ! video/x-raw(memory:GLMemory),format=RGBA,{size} \
+                 ! glcolorconvert ! video/x-raw(memory:GLMemory),format=NV12,colorimetry=bt709"
+            ),
+            Road::Va => {
+                let converter = &self.converter;
+                let (bw, bh) = if fit.turn.swaps_axes() {
+                    (h, w)
+                } else {
+                    (w, h)
+                };
+                // Cropping and turning in one step reads the wrong part.
+                let second = if turn == "identity" {
+                    String::new()
+                } else {
+                    format!(
+                        " ! {converter} video-direction={turn} ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+                    )
+                };
+                // Borders added to NV12 come out green. RGBA, because the captured BGRA would pass through untouched, and
+                // the converter would miss a later change of size.
+                let first = if window {
+                    format!(
+                        "{converter} name=converted ! video/x-raw(memory:VAMemory),format=RGBA,\
+                         width={bw},height={bh},pixel-aspect-ratio=1/1 ! {converter}"
+                    )
+                } else {
+                    format!("{converter} name=converted")
+                };
+                format!(
+                    "{first} ! video/x-raw(memory:VAMemory),format=NV12,colorimetry=bt709,\
+                     width={bw},height={bh},pixel-aspect-ratio=1/1{second}"
+                )
+            }
+            Road::Processor => {
+                let (x, y, cw, ch) = fit.buffer_part();
+                let (right, bottom) = (
+                    fit.buffer.0.saturating_sub(x + cw),
+                    fit.buffer.1.saturating_sub(y + ch),
+                );
+                format!(
+                    "videocrop name=cut left={x} top={y} right={right} bottom={bottom} \
+                     ! videoflip video-direction={turn} ! videoconvertscale name=converted add-borders=true n-threads=4 \
+                     ! video/x-raw,format=I420,colorimetry=bt709,{size} ! queue max-size-buffers=2"
+                )
+            }
+        };
+        let out = match (self.codec, self.road) {
+            (Codec::H264, Road::Processor) => "h264parse",
+            (Codec::H264, _) => "video/x-h264,profile=high ! h264parse",
+            (Codec::H265, _) => "h265parse",
+        };
+        format!("{road} ! {name} name=encoder ! {out}")
+    }
+
+    /// Settings by name; the ones this version of the encoder lacks are left alone.
+    pub fn set_up(&self, pipeline: &gst::Pipeline, fit: &Fit, fps: u32) {
+        let Some(encoder) = pipeline.by_name("encoder") else {
+            return;
+        };
+        let rate = self.bitrate(fit, fps);
+        let (rate, max, bits) = (
+            rate.to_string(),
+            (rate * 2).to_string(),
+            (rate * 1000).to_string(),
+        );
+        let gop = (fps * 2).to_string();
+        let settings: &[(&str, &str)] = match self.road {
+            Road::Gl => &[
+                ("bitrate", &rate),
+                ("max-bitrate", &max),
+                ("rc-mode", "vbr"),
+                ("gop-size", &gop),
+                ("bframes", "0"),
+                ("zerolatency", "true"),
+            ],
+            Road::Va => &[
+                ("rate-control", "vbr"),
+                ("bitrate", &rate),
+                ("key-int-max", &gop),
+                ("b-frames", "0"),
+            ],
+            Road::Processor => &[
+                ("rate-control", "bitrate"),
+                ("bitrate", &bits),
+                ("gop-size", &gop),
+                ("complexity", "low"),
+                ("usage-type", "screen"),
+                ("multi-thread", "4"),
+            ],
+        };
+        for (name, value) in settings {
+            if encoder.find_property(name).is_some() {
+                encoder.set_property_from_str(name, value);
+            }
+        }
+        if let (Road::Gl, Some(shader)) = (self.road, pipeline.by_name("converted")) {
+            shader.set_property("fragment", fit.shader());
+        }
+        self.refit(pipeline, fit);
+    }
+
+    /// Follows a source that changed its size. The pictures after it must already have the new size.
+    pub fn refit(&self, pipeline: &gst::Pipeline, fit: &Fit) {
+        let Some(converter) = pipeline.by_name("converted") else {
+            return;
+        };
+        match self.road {
+            Road::Gl => {
+                let mut numbers = gst::Structure::new_empty("uniforms");
+                for (name, value) in fit.numbers() {
+                    numbers.set(name, value);
+                }
+                converter.set_property("uniforms", numbers);
+            }
+            // It measures the whole picture, not the cropped part, so a region must go without.
+            Road::Va => converter.set_property("add-borders", fit.whole_buffer()),
+            Road::Processor => {}
+        }
+    }
+}
+
+/// The sound half of a pipeline.
+pub struct Sound {
+    /// Empty without sound.
+    pub description: String,
+    /// The sources' names, set as properties so that none is read as part of the description.
+    sources: Vec<String>,
+    /// How much later than its time the encoder's output plays, in nanoseconds.
+    pub delay: u64,
+}
+
+/// The AAC encoders and the samples each puts before the first.
+const SOUND_ENCODERS: [(&str, u64); 3] =
+    [("fdkaacenc", 2048), ("avenc_aac", 1024), ("voaacenc", 1600)];
+const RATE: u64 = 48_000;
+
+impl Sound {
+    /// An empty name is the default microphone. `None` when no AAC encoder is installed.
+    pub fn new(microphone: Option<&str>, system: bool) -> Option<Sound> {
+        let mut sources: Vec<String> = microphone.map(str::to_owned).into_iter().collect();
+        if system {
+            sources.push("@DEFAULT_MONITOR@".to_owned());
+        }
+        if sources.is_empty() {
+            return Some(Sound {
+                description: String::new(),
+                sources,
+                delay: 0,
+            });
+        }
+        let (encoder, samples) = SOUND_ENCODERS.into_iter().find(|(name, _)| there(name))?;
+        let raw = format!("audio/x-raw,rate={RATE},channels=2");
+        let mut description = format!(
+            " audiomixer name=mixer ! audioconvert ! audioresample ! {raw} ! identity name=heard \
+             ! {encoder} bitrate=160000 ! aacparse \
+             ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=10000000000 ! mux."
+        );
+        for i in 0..sources.len() {
+            description += &format!(
+                " pulsesrc name=sound{i} client-name=Astrograph provide-clock=false \
+                 ! audioconvert ! audioresample ! {raw} ! queue ! mixer."
+            );
+        }
+        Some(Sound {
+            description,
+            sources,
+            delay: samples * 1_000_000_000 / RATE,
+        })
+    }
+
+    pub fn set_up(&self, pipeline: &gst::Pipeline) {
+        for (i, name) in self.sources.iter().enumerate() {
+            if let Some(source) = pipeline.by_name(&format!("sound{i}"))
+                && !name.is_empty()
+            {
+                source.set_property("device", name);
+            }
+        }
+    }
+}

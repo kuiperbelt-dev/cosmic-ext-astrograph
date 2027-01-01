@@ -23,6 +23,7 @@ pub mod overlay;
 pub mod pin;
 pub mod place;
 pub mod portal;
+pub mod record;
 pub mod reveal;
 pub mod save;
 pub mod select;

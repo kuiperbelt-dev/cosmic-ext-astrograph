@@ -7,7 +7,7 @@ description = "Screenshots for the COSMIC desktop"
 repository = "https://github.com/kuiperbelt-dev/cosmic-ext-astrograph"
 
 [workspace]
-members = ["crates/cosmic-shortcuts", "crates/editor"]
+members = ["crates/cosmic-shortcuts", "crates/editor", "crates/record-link", "crates/recorder"]
 # The shared parts are tested in their own repository.
 exclude = ["vendor"]
 

@@ -38,11 +38,11 @@ fn a_screen_capture_hides_the_thumbnails_first_and_adds_one_for_the_saved_file()
 
 #[test]
 fn a_canceled_selection_brings_the_thumbnails_back_and_adds_none() {
-    let sel = selector_with(vec![Ok(Selected {
-        outcome: Outcome::Cancel,
-        screens: vec![screen("DP-1", 6, 4, 1.0)],
-        window: None,
-    })]);
+    let sel = selector_with(vec![Ok(Selected::photo(
+        Outcome::Cancel,
+        vec![screen("DP-1", 6, 4, 1.0)],
+        None,
+    ))]);
     let r = rig(Setup {
         selector: Some(sel),
         ..Setup::default()

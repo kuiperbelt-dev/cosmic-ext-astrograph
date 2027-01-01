@@ -216,7 +216,7 @@ pub(crate) struct FakeSelector {
 }
 
 impl Selector for FakeSelector {
-    fn select(&self, mode: Mode, _: Place, _: &Settings) -> Result<Selected, SelectError> {
+    fn select(&self, _: Kind, mode: Mode, _: Place, _: &Settings) -> Result<Selected, SelectError> {
         *self.started.lock().unwrap() += 1;
         self.events.lock().unwrap().push("select".into());
         self.modes.lock().unwrap().push(mode);
@@ -226,11 +226,7 @@ impl Selector for FakeSelector {
                 aborted = self.cv.wait(aborted).unwrap();
             }
             *aborted = false;
-            return Ok(Selected {
-                outcome: Outcome::Cancel,
-                screens: vec![],
-                window: None,
-            });
+            return Ok(Selected::photo(Outcome::Cancel, vec![], None));
         }
         self.script.lock().unwrap().pop_front().expect("scripted")
     }
@@ -523,11 +519,7 @@ pub(crate) fn region(
     ctrl: bool,
     screens: Vec<capture::Screen>,
 ) -> Selected {
-    Selected {
-        outcome: Outcome::Region { screen, rect, ctrl },
-        screens,
-        window: None,
-    }
+    Selected::photo(Outcome::Region { screen, rect, ctrl }, screens, None)
 }
 
 pub(crate) fn selector_with(items: Vec<Result<Selected, SelectError>>) -> FakeSelector {
@@ -570,16 +562,16 @@ fn a_region_is_cropped_to_its_pixels_and_saved() {
 
 #[test]
 fn a_window_with_alpha_is_saved_as_rgba_with_straight_alpha() {
-    let sel = selector_with(vec![Ok(Selected {
-        outcome: Outcome::Window {
+    let sel = selector_with(vec![Ok(Selected::photo(
+        Outcome::Window {
             id: 1,
             screen: 0,
             rect: Rect::new(0.0, 0.0, 2.0, 2.0),
             ctrl: false,
         },
-        screens: vec![],
-        window: Some(window_picture()),
-    })]);
+        vec![],
+        Some(window_picture()),
+    ))]);
     let r = rig(Setup {
         selector: Some(sel),
         ..Setup::default()
@@ -605,6 +597,8 @@ fn a_cancel_outcome_saves_and_copies_nothing() {
         outcome: Outcome::Cancel,
         screens: vec![screen("DP-1", 6, 4, 1.0)],
         window: None,
+        kind: Kind::Photo,
+        window_id: None,
     })]);
     let r = rig(Setup {
         selector: Some(sel),

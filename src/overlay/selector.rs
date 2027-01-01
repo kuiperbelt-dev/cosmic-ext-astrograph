@@ -13,7 +13,7 @@ use crate::keys;
 use crate::notify::Notifier;
 use crate::place::Place;
 use crate::portal;
-use crate::select::{Mode, Outcome};
+use crate::select::{Kind, Mode, Outcome};
 use crate::service::selector::{SelectError, Selected, Selector};
 use crate::settings::{self, SaveTo, Settings};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -349,7 +349,7 @@ impl OverlaySelector {
 }
 
 impl Selector for OverlaySelector {
-    fn select(&self, mode: Mode, place: Place, settings: &Settings) -> Reply {
+    fn select(&self, _kind: Kind, mode: Mode, place: Place, settings: &Settings) -> Reply {
         let (reply, wait) = sync_channel(1);
         if !self.send(Task::Select(Job {
             mode,
@@ -839,6 +839,7 @@ impl Worker {
         {
             screens = recapture(overlay, screens, i, options.show_pointer)?;
         }
+        let window_id = window.clone();
         let picture: Option<Picture> = match (&outcome, window) {
             (Outcome::Window { .. }, Some(id)) => Some(
                 overlay
@@ -855,6 +856,8 @@ impl Worker {
             outcome,
             screens,
             window: picture,
+            kind: Kind::Photo,
+            window_id,
         })
     }
 }
@@ -933,11 +936,7 @@ fn select_error(e: Error) -> SelectError {
 }
 
 fn canceled() -> Selected {
-    Selected {
-        outcome: Outcome::Cancel,
-        screens: Vec::new(),
-        window: None,
-    }
+    Selected::photo(Outcome::Cancel, Vec::new(), None)
 }
 
 #[cfg(test)]

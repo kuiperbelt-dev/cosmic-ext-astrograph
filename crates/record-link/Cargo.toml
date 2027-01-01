@@ -1,0 +1,11 @@
+[package]
+name = "record-link"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "What the Astrograph service and its recorder say to each other"
+publish = false
+
+[dependencies]
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
