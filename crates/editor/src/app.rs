@@ -97,7 +97,8 @@ pub enum Message {
     /// A picture was handed to the clipboard. `true` when the window stays open.
     Handed(Result<Report, String>, Kind),
     /// The clipboard was brought up to date with what is redacted now.
-    Covered(Result<Report, String>),
+    /// The covered picture is on the clipboard, and whether it is in every file dragged out.
+    Covered(Result<Report, String>, bool),
     /// A save finished on its worker thread.
     Saved(Finished),
     Pasted(Option<String>),
@@ -734,25 +735,28 @@ impl App {
         self.gate.hand_started();
         let dragged = self.dragged.clone();
         cosmic::task::future(async move {
-            let result = tokio::task::spawn_blocking(move || {
-                let png = job.png().map_err(|e| e.to_string())?;
-                if let Err(e) = dragged::cover(&dragged, &png) {
+            let none_dragged = dragged.is_empty();
+            tokio::task::spawn_blocking(move || {
+                let png = match job.png() {
+                    Ok(png) => png,
+                    Err(e) => return Message::Covered(Err(e.to_string()), dragged.is_empty()),
+                };
+                let files = dragged::cover(&dragged, &png);
+                if let Err(e) = &files {
                     cosmic_ext_log::error!(
                         "drag-not-covered",
                         "A dragged file could not be covered: {:?}",
                         e.kind()
                     );
                 }
-                cover_within_limit(png, stays, ours)
+                Message::Covered(cover_within_limit(png, stays, ours), files.is_ok())
             })
             .await
-            .map_err(|e| e.to_string())
-            .and_then(|r| r);
-            Message::Covered(result)
+            .unwrap_or_else(|e| Message::Covered(Err(e.to_string()), none_dragged))
         })
     }
 
-    fn covered(&mut self, result: Result<Report, String>) {
+    fn covered(&mut self, result: Result<Report, String>, files: bool) {
         self.covering = false;
         let unsafe_now = match &result {
             Ok(report) => {
@@ -774,8 +778,10 @@ impl App {
                 true
             }
         };
-        if unsafe_now {
-            self.banner(fl!("cover-failed"));
+        match (unsafe_now, files) {
+            (_, false) => self.banner(fl!("cover-failed-dragged")),
+            (true, true) => self.banner(fl!("cover-failed")),
+            (false, true) => {}
         }
     }
 
@@ -1370,9 +1376,9 @@ impl Application for App {
                 self.gate.hand_done();
                 task = self.handed(result, kind);
             }
-            Message::Covered(result) => {
+            Message::Covered(result, files) => {
                 self.gate.hand_done();
-                self.covered(result);
+                self.covered(result, files);
             }
             Message::CloseRequested => {
                 if let Some(s) = &mut self.session {

@@ -15,7 +15,8 @@ parameters it has. A browser hands a dragged picture over as `application/octet-
 Change, `src/lib.rs`, `src/worker.rs`, `src/state.rs`, `src/wait.rs`: a load does not wait forever for the program that
 owns the selection. On the window's thread it waits at most `TIME_LIMIT` in all. `load_elsewhere` loads from another
 thread and gives up only after `IDLE_LIMIT` without a new byte. Upstream waits on the caller's thread with no limit, so
-an owner that never answers stops the app. Each load has its own reply channel.
+an owner that never answers stops the app. Each load has its own reply channel. A load stops at 100 MiB, as a drop
+does. `load_mime_elsewhere` is `load_elsewhere` for types that are known only as the program runs.
 
 Change, `src/dnd/state.rs`, `load_dnd`: a dragged thing is read with the same idle limit (`IDLE_LIMIT`, by a timer of
 the event loop) and with a size limit of 100 MiB. A read that fails or is stopped still finishes the offer and sends the

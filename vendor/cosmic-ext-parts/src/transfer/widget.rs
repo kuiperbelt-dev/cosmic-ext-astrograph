@@ -48,7 +48,7 @@ impl<'a, Message> Area<'a, Message> {
     }
 
     fn push_place(&self, layout: Layout<'_>, places: &mut DndDestinationRectangles) {
-        let formats = self.wants.formats();
+        let formats = self.wants.formats(false);
         // A place that names no format would take all of them.
         if formats.is_empty() {
             return;

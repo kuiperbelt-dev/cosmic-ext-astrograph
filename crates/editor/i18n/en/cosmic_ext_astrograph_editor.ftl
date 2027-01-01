@@ -128,6 +128,7 @@ no-chooser = The file window did not open. Install the “xdg-desktop-portal-cos
 text-not-copied = The text could not be copied to the clipboard.
 cover-failed-closing = The picture without the cover may still be on the clipboard. Copy something else, then close.
 cover-failed = The picture without the cover may still be on the clipboard.
+cover-failed-dragged = The clipboard or a file you dragged out may still hold the picture without the cover.
 picture-not-copied = The picture could not be copied to the clipboard.
 window-not-started = Another window did not start.
 no-browser = Could not open a browser. The address is { $url }

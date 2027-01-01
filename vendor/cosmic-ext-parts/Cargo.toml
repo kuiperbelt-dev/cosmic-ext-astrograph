@@ -13,6 +13,8 @@ screen = []
 a11y = ["libcosmic/a11y", "dep:iced_accessibility"]
 # The FileTransfer portal's key for files that are dragged out, so that a sandboxed app can open them.
 portal = ["libcosmic/xdg-portal", "dep:libc"]
+# A paste that does not wait on the window's thread. The app carries the patched copy of `smithay-clipboard`.
+clipboard = ["dep:smithay-clipboard"]
 
 # By its address alone, as the app names it too: Cargo takes a `rev` for another library. The app's Cargo.lock says
 # which revision is built.
@@ -27,6 +29,7 @@ zruntime = { version = "0.2", features = ["helper"] }
 # The file manager's list of actions is RON; libcosmic reads its settings with the same crates.
 ron = "0.12"
 libc = { version = "0.2", optional = true }
+smithay-clipboard = { git = "https://github.com/pop-os/smithay-clipboard", tag = "sctk-0.20", optional = true }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

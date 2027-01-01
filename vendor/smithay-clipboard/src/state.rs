@@ -251,6 +251,11 @@ impl<T: 'static + Clone> State<T> {
                             .send(Ok((mem::take(&mut content), mem::take(&mut mime_type))));
                         break PostAction::Remove;
                     },
+                    Ok(n) if content.len() + n > crate::MAX_BYTES => {
+                        let _ = reply
+                            .send(Err(Error::new(ErrorKind::Other, "the selection is too large")));
+                        break PostAction::Remove;
+                    },
                     Ok(n) => {
                         content.extend_from_slice(&reader_buffer[..n]);
                         received.store(content.len(), Ordering::Relaxed);

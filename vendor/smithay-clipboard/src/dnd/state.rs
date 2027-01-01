@@ -25,7 +25,7 @@ use crate::IDLE_LIMIT;
 use super::{DndDestinationRectangle, DndEvent, DndRequest, DndSurface, Icon, OfferEvent};
 
 /// The most one read of a dragged thing takes in.
-const MAX_BYTES: usize = 100 << 20;
+use crate::MAX_BYTES;
 const URI_LIST: &str = "text/uri-list";
 
 /// One read of a dragged thing, and what is to be done with it.

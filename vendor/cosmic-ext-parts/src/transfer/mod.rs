@@ -6,6 +6,8 @@
 //! [`area`] goes around the content that takes a drop. The app says what it wants in [`Wants`] and gets a [`Given`].
 //! While something it can take is over it, the area has an outline. A drop is only ever a copy.
 //!
+//! [`paste`] takes from the clipboard what an area takes from a drop.
+//!
 //! A browser of the Chromium kind hands a dragged picture over as `application/octet-stream;name="..."`, a format
 //! whose name changes with the file, and a browser's list of addresses names no file. Both take the app's copy of
 //! `cosmic-ext-parts/smithay-clipboard`, which matches `;*`, reads on past such a list, and stops a read at
@@ -20,13 +22,17 @@ use std::path::{Path, PathBuf};
 
 use cosmic::Element;
 
+mod clip;
 mod load;
+mod paste;
 mod source;
 mod widget;
 
+pub use clip::clip;
 pub use load::Load;
 #[cfg(all(feature = "portal", target_os = "linux"))]
 pub use load::portal_key;
+pub use paste::{TooSlow, paste};
 pub use source::{Source, source};
 
 /// A file handed over with its name.
@@ -97,8 +103,8 @@ impl Wants {
         self
     }
 
-    /// The formats asked for, the most wanted first.
-    fn formats(&self) -> Vec<Cow<'static, str>> {
+    /// The formats asked for, the most wanted first. With `words_first`, text comes before pictures.
+    fn formats(&self, words_first: bool) -> Vec<Cow<'static, str>> {
         let mut formats = self.own.clone();
         if self.files || self.pictures || self.fonts {
             formats.push(NAMED.into());
@@ -110,7 +116,12 @@ impl Wants {
             formats.extend(IMAGES.map(Cow::Borrowed));
         }
         if self.text {
-            formats.push(TEXT.into());
+            let at = if words_first && self.pictures {
+                formats.len() - IMAGES.len()
+            } else {
+                formats.len()
+            };
+            formats.insert(at, TEXT.into());
         }
         // The clipboard library's copy reads a leading `!` as "not where this is offered". An area that asks for
         // nothing else registers no place.

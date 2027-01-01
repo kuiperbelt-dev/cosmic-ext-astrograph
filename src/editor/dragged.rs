@@ -92,12 +92,14 @@ pub fn discard(file: &Path) {
     }
 }
 
-/// Puts `png`, the picture with what is covered now, in place of each dragged file that is still there.
+/// Puts `png`, the picture with what is covered now, in place of each dragged file that is still there. One that
+/// cannot be replaced does not keep the others from it; the first error is returned.
 pub fn cover(files: &[PathBuf], png: &[u8]) -> io::Result<()> {
-    for file in files.iter().filter(|f| f.exists()) {
-        save::replace(file, png)?;
-    }
-    Ok(())
+    files
+        .iter()
+        .filter(|f| f.exists())
+        .map(|file| save::replace(file, png).map(drop))
+        .fold(Ok(()), Result::and)
 }
 
 fn clear_old(root: &Path) {

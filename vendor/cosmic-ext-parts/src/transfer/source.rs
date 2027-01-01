@@ -7,7 +7,8 @@ use cosmic::iced::core::clipboard::{DndSource, IconSurface, start_dnd};
 use cosmic::iced::core::text::Wrapping;
 use cosmic::iced::core::widget::{Operation, Tree, tree};
 use cosmic::iced::core::{Clipboard, Shell, layout, mouse, overlay, renderer};
-use cosmic::iced::{Event, Length, Point, Rectangle, Size, Vector, window};
+use cosmic::iced::widget::container::Style;
+use cosmic::iced::{Border, Event, Length, Point, Rectangle, Size, Vector, window};
 use cosmic::widget::image::Handle;
 use cosmic::widget::{Widget, container, image, row, text};
 use cosmic::{iced::core::Layout, theme};
@@ -42,6 +43,7 @@ pub fn source<'a, Message>(
         on_begin: None,
         on_start: None,
         on_end: None,
+        on_leave: None,
     }
 }
 
@@ -53,6 +55,7 @@ pub struct Source<'a, Message> {
     on_begin: Option<Message>,
     on_start: Option<Message>,
     on_end: Option<Message>,
+    on_leave: Option<(Message, Message)>,
 }
 
 impl<Message> Source<'_, Message> {
@@ -67,6 +70,15 @@ impl<Message> Source<'_, Message> {
     pub fn on_begin(mut self, message: Message) -> Self {
         self.on_begin = Some(message);
         self.at_once()
+    }
+
+    /// For an app whose load takes time to make, where the drag starts at the window's edge: `left` says that a press
+    /// on the content has taken the pointer out of the window, `back` that it is in it again. While it is out, the
+    /// drag starts at the first event after which `load` has the thing. `left` comes before anything the content says
+    /// of being let go.
+    pub fn on_leave(mut self, left: Message, back: Message) -> Self {
+        self.on_leave = Some((left, back));
+        self
     }
 
     /// Sent when the thing is on the pointer. The window hears no more of that press.
@@ -86,6 +98,8 @@ impl<Message> Source<'_, Message> {
 struct Press {
     at: Option<Point>,
     moved: bool,
+    /// The pointer of a press on the content is out of the window, for [`Source::on_leave`].
+    out: bool,
     /// The drag has started. The toolkit may hand over more moves of the same press before the app has heard of it.
     gone: bool,
     /// The pointer has left the window since, and what it does now is no part of that press.
@@ -95,7 +109,22 @@ struct Press {
 fn on_the_pointer(title: String, looks: Option<Handle>) -> Element<'static, ()> {
     if let Some(picture) = looks {
         let picture = image(picture).opacity(PICTURE_OPACITY);
-        return row![container(picture).max_width(PICTURE).max_height(PICTURE)].into();
+        // The line keeps a white page visible on a white window.
+        let framed = container(picture)
+            .padding(1)
+            .max_width(PICTURE)
+            .max_height(PICTURE)
+            .class(cosmic::style::Container::custom(|theme: &cosmic::Theme| {
+                Style {
+                    border: Border {
+                        color: theme.cosmic().palette.neutral_5.into(),
+                        width: 1.0,
+                        ..Border::default()
+                    },
+                    ..Style::default()
+                }
+            }));
+        return row![framed].into();
     }
     let label = text::body(title)
         .wrapping(Wrapping::None)
@@ -171,11 +200,23 @@ impl<Message: Clone + 'static> Widget<Message, cosmic::Theme, cosmic::Renderer>
             event,
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
         );
+        if let Some((left, back)) = &self.on_leave
+            && press.at.is_some()
+            && let Event::Mouse(mouse::Event::CursorMoved { position }) = event
+        {
+            let out = !(*viewport - layout.virtual_offset()).contains(*position);
+            if out != press.out {
+                press.out = out;
+                shell.publish(if out { left } else { back }.clone());
+            }
+        }
         // A press let go before the drag could start is a click.
         let start = if press.gone || released {
             false
         } else if self.at_once {
             press.moved
+        } else if self.on_leave.is_some() {
+            press.out
         } else {
             // Inside a page that scrolls, the viewport is in the page's places and the pointer in the window's.
             let seen = *viewport - layout.virtual_offset();
