@@ -33,6 +33,8 @@ pub struct Colors {
     dim: WlBuffer,
     accent: WlBuffer,
     outline: WlBuffer,
+    /// Fully see-through: the live screen shows through a surface with it.
+    clear: WlBuffer,
 }
 
 impl Colors {
@@ -43,6 +45,7 @@ impl Colors {
             dim: buffers::pixel_buffer(shm, qh, [0, 0, 0, DIM_ALPHA])?,
             accent: buffers::pixel_buffer(shm, qh, [b, g, r, 255])?,
             outline: buffers::pixel_buffer(shm, qh, [0, 0, 0, 160])?,
+            clear: buffers::pixel_buffer(shm, qh, [0, 0, 0, 0])?,
         })
     }
 
@@ -50,6 +53,7 @@ impl Colors {
         self.dim.destroy();
         self.accent.destroy();
         self.outline.destroy();
+        self.clear.destroy();
     }
 }
 
