@@ -65,6 +65,11 @@ pub fn open_in_editor(file: &Path) -> io::Result<()> {
     start(&editor_argv(&program, file))
 }
 
+/// Opens `file` with the app the desktop opens such files with.
+pub fn open_with_default(file: &Path) -> io::Result<()> {
+    start(&["xdg-open".into(), file.as_os_str().to_owned()])
+}
+
 /// Runs `argv` detached from this process's input and output.
 pub fn start(argv: &[OsString]) -> io::Result<()> {
     let (program, args) = argv
@@ -93,7 +98,9 @@ pub fn copy_text(
 ) -> Result<(), crate::ocr::Error> {
     let pic = match source {
         super::Source::File(file) => crate::editor::io::open(file),
-        super::Source::Copied(png) => crate::editor::io::decode(png),
+        super::Source::Copied(png) | super::Source::Video { still: png, .. } => {
+            crate::editor::io::decode(png)
+        }
     }
     .map_err(|e| crate::ocr::Error::Failed(format!("{e:?}")))?;
     let text = crate::ocr::recognize_on(path, &pic, cancel)?;

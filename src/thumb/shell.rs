@@ -22,7 +22,7 @@ use super::image::{decode_png, resize};
 use super::layout::{CARD_H, CARD_W, picture_rect};
 use super::paint::{Picture, picture_radius};
 use super::screen::{Card, Screen};
-use super::state::{Effect, Note};
+use super::state::{Contents, Effect, Note};
 use super::{Cmd, NewShot, Shared, Source};
 use crate::clipboard::ClipboardSink;
 use crate::geometry::Point;
@@ -468,7 +468,14 @@ impl Shell {
         screen.scale = scale;
         screen.logical = shot.logical;
         let (id, evicted) = screen.stack.add(now);
-        screen.stack.set_unsaved(id, unsaved);
+        screen.stack.set_contents(
+            id,
+            match shot.source {
+                Source::File(_) => Contents::Saved,
+                Source::Copied(_) => Contents::Unsaved,
+                Source::Video { length, .. } => Contents::Video(length),
+            },
+        );
         for old in evicted {
             screen.cards.remove(&old);
             self.shared
@@ -832,22 +839,37 @@ impl Shell {
             let now = self.now();
             match effect {
                 Effect::Open(id) => {
-                    if let Some(file) = file_of(self, id) {
-                        match actions::open_in_editor(&file) {
+                    if let Some(source) = source_of(self, id)
+                        && let Some(file) = source.file()
+                    {
+                        let video = matches!(source, Source::Video { .. });
+                        let opened = if video {
+                            actions::open_with_default(file)
+                        } else {
+                            actions::open_in_editor(file)
+                        };
+                        match opened {
                             Ok(()) => {
-                                cosmic_ext_log::debug!("editor-started", "editor started");
+                                cosmic_ext_log::debug!("opened", "editor or player started");
                                 self.dismiss(screen, id, now);
                             }
                             Err(e) => {
                                 cosmic_ext_log::error!(
                                     "editor-start-failed",
-                                    "The editor did not start: {:?}",
+                                    "The editor or player did not start: {:?}",
                                     e.kind()
                                 );
-                                self.notify_failure(
-                                    &fl!("editor-not-opened"),
-                                    &fl!("editor-not-opened-body"),
-                                );
+                                if video {
+                                    self.notify_failure(
+                                        &fl!("video-not-opened"),
+                                        &fl!("video-not-opened-body"),
+                                    );
+                                } else {
+                                    self.notify_failure(
+                                        &fl!("editor-not-opened"),
+                                        &fl!("editor-not-opened-body"),
+                                    );
+                                }
                             }
                         }
                     }
@@ -948,8 +970,8 @@ impl Shell {
                         .iter()
                         .find(|s| s.name == screen)
                         .and_then(|s| s.cards.get(&id));
-                    if let Some((Source::File(file), Some(trashed))) =
-                        card.map(|c| (c.source.clone(), c.trashed.clone()))
+                    if let Some((Some(file), Some(trashed))) =
+                        card.map(|c| (c.source.file().map(PathBuf::from), c.trashed.clone()))
                     {
                         if let Some(s) = self.screens.iter_mut().find(|s| s.name == screen) {
                             s.stack.set_dragging(id, true);
@@ -1211,7 +1233,9 @@ impl Shell {
         let payload = Payload::new(file.to_owned());
         let source = manager.create_data_source(&self.qh, payload.clone());
         source.offer(drag::URI_LIST.into());
-        source.offer(drag::PNG.into());
+        if !matches!(card.source, Source::Video { .. }) {
+            source.offer(drag::PNG.into());
+        }
         if source.version() >= 3 {
             source.set_actions(DndAction::Copy);
         }

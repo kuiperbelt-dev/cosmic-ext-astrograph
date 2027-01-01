@@ -30,6 +30,13 @@ pub enum Source {
     File(PathBuf),
     /// Only on the clipboard: these PNG bytes are all there is of it.
     Copied(Arc<Vec<u8>>),
+    /// A recording in this file, and the PNG that stands for it on the card.
+    Video {
+        file: PathBuf,
+        still: Arc<Vec<u8>>,
+        /// `None` when a recording that broke off left it unknown.
+        length: Option<Duration>,
+    },
 }
 
 impl std::fmt::Debug for Source {
@@ -37,6 +44,7 @@ impl std::fmt::Debug for Source {
         match self {
             Source::File(_) => f.write_str("File"),
             Source::Copied(png) => write!(f, "Copied({} bytes)", png.len()),
+            Source::Video { .. } => f.write_str("Video"),
         }
     }
 }
@@ -44,16 +52,23 @@ impl std::fmt::Debug for Source {
 impl Source {
     pub fn file(&self) -> Option<&std::path::Path> {
         match self {
-            Source::File(p) => Some(p),
+            Source::File(p) | Source::Video { file: p, .. } => Some(p),
             Source::Copied(_) => None,
         }
     }
 
-    /// The picture's file contents.
+    /// Sets a recording's length, once it is known.
+    pub fn set_length(&mut self, to: Option<Duration>) {
+        if let Source::Video { length, .. } = self {
+            *length = to;
+        }
+    }
+
+    /// The PNG of the picture, or of the still that stands for a recording.
     pub fn bytes(&self) -> std::io::Result<Arc<Vec<u8>>> {
         match self {
             Source::File(p) => std::fs::read(p).map(Arc::new),
-            Source::Copied(png) => Ok(png.clone()),
+            Source::Copied(png) | Source::Video { still: png, .. } => Ok(png.clone()),
         }
     }
 }

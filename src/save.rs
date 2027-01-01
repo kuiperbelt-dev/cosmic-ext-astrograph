@@ -155,9 +155,11 @@ fn write_new(
 ) -> io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
     let tmp = write_temp(dir, png, 0o666)?;
-    let result = naming::claim(dir, time, |final_path| match link(&tmp, final_path) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => write_direct(final_path, png),
-        other => other,
+    let result = naming::claim(naming::Kind::Picture, dir, time, |final_path| {
+        match link(&tmp, final_path) {
+            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => write_direct(final_path, png),
+            other => other,
+        }
     });
     let _ = fs::remove_file(&tmp);
     result

@@ -11,13 +11,24 @@ use crate::settings::SaveTo;
 /// How many " (n)" suffixes are tried before giving up.
 const MAX_ATTEMPTS: u32 = 10_000;
 
+/// The first word of a file's name, and its extension.
+#[derive(Clone, Copy, Debug)]
+pub enum Kind {
+    Picture,
+    Video,
+}
+
 /// `Screenshot 2026-12-18 at 20.42.10.png`, or with " (n)" before the extension when `n` is 1 or more.
-pub fn file_name(time: &NaiveDateTime, n: u32) -> String {
+fn file_name(kind: Kind, time: &NaiveDateTime, n: u32) -> String {
+    let (what, ending) = match kind {
+        Kind::Picture => ("Screenshot", "png"),
+        Kind::Video => ("Screen recording", "mp4"),
+    };
     let stamp = time.format("%Y-%m-%d at %H.%M.%S");
     if n == 0 {
-        format!("Screenshot {stamp}.png")
+        format!("{what} {stamp}.{ending}")
     } else {
-        format!("Screenshot {stamp} ({n}).png")
+        format!("{what} {stamp} ({n}).{ending}")
     }
 }
 
@@ -25,12 +36,13 @@ pub fn file_name(time: &NaiveDateTime, n: u32) -> String {
 /// `AlreadyExists` when the path is taken and must claim it atomically on success, so two captures in the same
 /// second never take the same name. Any other error ends the search.
 pub fn claim(
+    kind: Kind,
     dir: &Path,
     time: &NaiveDateTime,
     mut make: impl FnMut(&Path) -> io::Result<()>,
 ) -> io::Result<PathBuf> {
     for n in 0..MAX_ATTEMPTS {
-        let path = dir.join(file_name(time, n));
+        let path = dir.join(file_name(kind, time, n));
         match make(&path) {
             Ok(()) => return Ok(path),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
@@ -39,14 +51,14 @@ pub fn claim(
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        "no free screenshot name",
+        "no free file name",
     ))
 }
 
-/// Creates the file for `time` in `dir`, empty, never replacing an existing one.
+/// Creates the picture's file for `time` in `dir`, empty, never replacing an existing one.
 pub fn create_new(dir: &Path, time: &NaiveDateTime) -> io::Result<(PathBuf, File)> {
     let mut file = None;
-    let path = claim(dir, time, |p| {
+    let path = claim(Kind::Picture, dir, time, |p| {
         file = Some(OpenOptions::new().write(true).create_new(true).open(p)?);
         Ok(())
     })?;
@@ -100,6 +112,13 @@ impl Dirs {
     pub fn pictures(&self) -> PathBuf {
         self.user_dir("XDG_PICTURES_DIR")
             .unwrap_or_else(|| self.home.join("Pictures"))
+    }
+
+    /// Where recordings go: `Screen recordings` inside the Videos folder.
+    pub fn recordings(&self) -> PathBuf {
+        self.user_dir("XDG_VIDEOS_DIR")
+            .unwrap_or_else(|| self.home.join("Videos"))
+            .join("Screen recordings")
     }
 
     pub fn desktop(&self) -> PathBuf {

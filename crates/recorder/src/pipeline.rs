@@ -117,7 +117,7 @@ impl Pipeline {
             "appsrc name=source is-live=true format=time max-buffers=0 max-bytes=0 block=false ! {} \
              ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=10000000000 ! mux. \
              mp4mux name=mux fragment-duration=1000 \
-             ! filesink name=file sync=false async=false{}",
+             ! filesink name=file buffer-mode=unbuffered sync=false async=false{}",
             candidate.describe(fit, matches!(job.target, Target::Window(_))),
             sound.description
         );

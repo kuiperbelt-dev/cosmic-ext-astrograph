@@ -16,6 +16,7 @@ SUDO=""
 $SUDO apt-get update
 $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     build-essential ca-certificates debhelper dpkg-dev fakeroot git just \
+    libgbm-dev libgstreamer-plugins-base1.0-dev libgstreamer1.0-dev \
     libwayland-dev libxkbcommon-dev pkg-config tesseract-ocr
 
 [ "${1:-}" != deps ] || exit 0

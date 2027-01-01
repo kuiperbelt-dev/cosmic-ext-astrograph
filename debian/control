@@ -5,6 +5,9 @@ Maintainer: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
 Build-Depends:
     debhelper-compat (=13),
     just (>= 1.13),
+    libgbm-dev,
+    libgstreamer-plugins-base1.0-dev,
+    libgstreamer1.0-dev,
     libxkbcommon-dev,
     pkg-config,
     rust-all,
@@ -18,14 +21,21 @@ Package: cosmic-ext-astrograph
 Architecture: amd64 arm64
 Depends: ${misc:Depends}, ${shlibs:Depends}, libxkbcommon0
 Recommends:
+ gstreamer1.0-gl,
+ gstreamer1.0-libav,
+ gstreamer1.0-plugins-bad,
+ gstreamer1.0-plugins-extra,
+ gstreamer1.0-plugins-good,
  pipewire-bin | pulseaudio-utils,
  sound-theme-freedesktop,
  tesseract-ocr,
 Suggests: xdg-desktop-portal-cosmic
-Description: Screenshots for the COSMIC(TM) desktop
+Description: Screenshots and screen recordings for the COSMIC(TM) desktop
  Astrograph takes a picture of a region, a window or a whole screen, saves it
  as a PNG and copies it to the clipboard. A toolbar over the frozen screen
  sets the timer, the save folder and whether the pointer is shown.
+ .
+ It also records a region, a window or a whole screen as an MP4 video.
  .
  A small resident service keeps it ready, so the selection opens within a
  fraction of a second of the key press.

@@ -3,4 +3,7 @@
 //! The pictures are captured and encoded by a program of its own (`crates/recorder`), which the service starts for
 //! each recording. This module runs that program and shows that a recording is on.
 
+pub mod session;
 pub mod signs;
+
+pub use session::{Recordings, Wanted};

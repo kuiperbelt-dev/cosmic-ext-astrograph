@@ -979,6 +979,7 @@ dependencies = [
  "image",
  "libc",
  "png 0.18.1",
+ "record-link",
  "resvg",
  "ron",
  "rust-embed",

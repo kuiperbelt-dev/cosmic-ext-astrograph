@@ -13,6 +13,8 @@ bin-src := cargo-target-dir / 'release' / name
 bin-dst := base-dir / 'bin' / name
 editor-src := cargo-target-dir / 'release' / (name + '-editor')
 editor-dst := base-dir / 'bin' / (name + '-editor')
+recorder-src := cargo-target-dir / 'release' / (name + '-recorder')
+recorder-dst := base-dir / 'bin' / (name + '-recorder')
 
 desktop-src := 'res' / (APPID + '.desktop')
 desktop-dst := base-dir / 'share' / 'applications' / (APPID + '.desktop')
@@ -48,10 +50,11 @@ clean:
 clean-vendor:
     rm -rf .cargo .cargo-vendor
 
-# The editor is a package of its own, built apart so the service does not get libcosmic's feature choices.
+# The editor and the recorder are packages of their own, built apart so the service does not get their feature choices.
 build-debug *args:
     cargo build {{args}}
     cargo build -p cosmic-ext-astrograph-editor {{args}}
+    cargo build -p cosmic-ext-astrograph-recorder {{args}}
 
 build-release *args: (build-debug '--release' args)
 
@@ -70,6 +73,7 @@ third-party:
 install:
     install -Dm0755 {{bin-src}} {{bin-dst}}
     install -Dm0755 {{editor-src}} {{editor-dst}}
+    install -Dm0755 {{recorder-src}} {{recorder-dst}}
     install -Dm0644 {{editor-desktop-src}} {{editor-desktop-dst}}
     install -Dm0644 {{desktop-src}} {{desktop-dst}}
     install -Dm0644 res/before/{{OLDID}}.desktop {{before-dst}}
@@ -82,7 +86,7 @@ install:
     install -Dm0644 {{icon-symbolic-src}} {{icon-symbolic-dst}}
 
 uninstall:
-    rm -f {{bin-dst}} {{editor-dst}} {{editor-desktop-dst}} {{desktop-dst}} {{before-dst}} {{before-editor-dst}} {{metainfo-dst}} {{man-dst}} {{editor-man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
+    rm -f {{bin-dst}} {{editor-dst}} {{recorder-dst}} {{editor-desktop-dst}} {{desktop-dst}} {{before-dst}} {{before-editor-dst}} {{metainfo-dst}} {{man-dst}} {{editor-man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
 
 vendor:
     #!/usr/bin/env bash

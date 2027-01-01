@@ -10,6 +10,7 @@ pub mod protocol;
 mod quick;
 pub mod selector;
 pub mod server;
+mod video;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -25,6 +26,7 @@ use crate::geometry::PixelRect;
 use crate::naming::Dirs;
 use crate::notify::Notifier;
 use crate::place::Place;
+use crate::record::Recordings;
 use crate::save::Pixels;
 use crate::select::{Kind, Mode, Outcome};
 use crate::settings::{RememberedRegion, Settings, settings_path};
@@ -59,6 +61,7 @@ pub struct Deps {
     pub shutter: Arc<dyn Shutter>,
     /// The corner thumbnails: hidden around every capture, one added per saved still.
     pub thumbs: Arc<dyn Thumbnails>,
+    pub recordings: Arc<Recordings>,
     pub dirs: Dirs,
     pub settings_path: PathBuf,
     pub clock: fn() -> NaiveDateTime,
@@ -112,6 +115,7 @@ struct Shared {
     selector: Option<Arc<dyn Selector>>,
     /// Where `hold` puts pictures: the same owner of the clipboard as for captures.
     clipboard: Arc<dyn ClipboardSink>,
+    recordings: Arc<Recordings>,
     /// Pictures being received for `hold`.
     holding: AtomicUsize,
 }
@@ -141,6 +145,7 @@ impl Service {
             last_quick: Mutex::new(None),
             selector: deps.selector.clone(),
             clipboard: deps.clipboard.clone(),
+            recordings: deps.recordings.clone(),
             holding: AtomicUsize::new(0),
         });
         let (jobs, queue) = mpsc::channel();
@@ -155,8 +160,10 @@ impl Service {
         Service { shared, jobs }
     }
 
-    /// Ends a selection in progress, if any. Used when the service shuts down.
+    /// Ends a selection or a recording in progress. Used when the service shuts down; the recorder finishes the file
+    /// by itself.
     pub fn abort(&self) {
+        self.shared.recordings.stop();
         let phase = self.shared.phase.lock().unwrap();
         if *phase == Phase::Selecting {
             self.abort_locked();
@@ -169,7 +176,11 @@ impl Service {
         let screen_reply = {
             let mut phase = self.shared.phase.lock().unwrap();
             match &request {
-                Request::Status => return Reply::Ok(phase.word().into()),
+                Request::Status => {
+                    let recording = *phase == Phase::Idle && self.shared.recordings.active();
+                    let word = if recording { "recording" } else { phase.word() };
+                    return Reply::Ok(word.into());
+                }
                 Request::Version => return Reply::Ok(VERSION.into()),
                 Request::Quit => return Reply::Ok("stopping".into()),
                 // The picture comes after the line; `hold` answers it.
@@ -197,6 +208,10 @@ impl Service {
             }
             match request {
                 Request::Region(place) | Request::Window(place) => {
+                    // The key that opens the selection ends a recording.
+                    if let Some(answer) = self.shared.recordings.stop() {
+                        return Reply::Ok(answer.into());
+                    }
                     if self.shared.selector.is_none() {
                         return Reply::Error("not available in this build".into());
                     }
@@ -564,6 +579,10 @@ impl Worker {
         };
         // The toolbar may have changed the options while the selection was open.
         let settings = self.settings();
+        if selected.kind == Kind::Video {
+            self.record(selected, &settings);
+            return;
+        }
         let reply = self.after_selection(selected, place, &settings);
         if let Some(Reply::Error(e)) = reply {
             cosmic_ext_log::debug!(

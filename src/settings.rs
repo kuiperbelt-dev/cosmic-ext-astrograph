@@ -88,6 +88,8 @@ pub struct Settings {
     pub ctrl_to: Option<SaveTo>,
     pub timer: Timer,
     pub show_pointer: bool,
+    /// The pointer in a recording.
+    pub show_pointer_in_video: bool,
     pub remember_selection: bool,
     pub last_region: Option<RememberedRegion>,
     pub show_thumbnail: bool,
@@ -111,6 +113,7 @@ impl Default for Settings {
             ctrl_to: None,
             timer: Timer::default(),
             show_pointer: false,
+            show_pointer_in_video: true,
             remember_selection: false,
             last_region: None,
             show_thumbnail: true,
@@ -212,6 +215,7 @@ impl Settings {
         read!(ctrl_to);
         read!(timer);
         read!(show_pointer);
+        read!(show_pointer_in_video);
         read!(remember_selection);
         read!(last_region);
         read!(show_thumbnail);
@@ -404,6 +408,7 @@ mod tests {
             save_to: SaveTo::Folder(PathBuf::from("/data/shots \"x\"")),
             timer: Timer::Secs10,
             show_pointer: true,
+            show_pointer_in_video: false,
             remember_selection: true,
             last_region: Some(
                 RememberedRegion::new("DP-1", Rect::new(10.5, 20.0, 300.0, 200.25))

@@ -316,6 +316,7 @@ pub(crate) fn rig(setup: Setup) -> Rig {
         notifier: notices.clone(),
         shutter,
         thumbs: Arc::new(FakeThumbs(events.clone())),
+        recordings: Arc::new(Recordings::unseen(notices.clone())),
         dirs,
         settings_path,
         clock: fixed_time,

@@ -174,3 +174,17 @@ ocr-no-text = No text was found in the picture.
 ocr-canceled = Reading the text was canceled.
 ocr-missing-language = Copy text can’t read English yet. Install the “tesseract-ocr-eng” package, then try again.
 ocr-failed = The text could not be read.
+
+# Recording
+recording-failed = Could not record
+recording-problem = Recording problem
+recording-target-gone = What was to be recorded is no longer there.
+recording-refused = The desktop did not allow the recording.
+recording-no-encoder = No video encoder works here. Install the GStreamer plugins (good, bad and libav) and try again.
+recording-no-sound = The microphone or the system sound could not be opened.
+recording-no-file = The video could not be written to the Videos folder.
+recorder-stopped = The recorder stopped on a fault, and nothing was saved.
+recording-broke-off = The recording broke off early. What was recorded until then is saved.
+recording-low-disk = The disk is almost full, so the recording was stopped and saved.
+video-not-opened = Could not open the video
+video-not-opened-body = No app opened it. Show in Files finds the file.

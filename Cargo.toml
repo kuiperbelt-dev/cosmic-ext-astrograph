@@ -24,6 +24,7 @@ i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester
 i18n-embed-fl = "0.10"
 rust-embed = "8"
 png = "0.18"
+record-link = { path = "crates/record-link" }
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }
 wayland-client = "0.31"

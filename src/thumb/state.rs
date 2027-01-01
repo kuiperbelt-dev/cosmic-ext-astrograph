@@ -2,6 +2,8 @@
 //! mean. Time and pointer positions come in as plain numbers and decisions go out as [`Effect`]s, so none of it
 //! needs a compositor.
 
+use std::time::Duration;
+
 use super::layout::{
     MAX_CARDS, SLIDE_MS, button_rects, card_rect, deleted_rect, slide_in_offset, slide_out_offset,
     undo_rect,
@@ -53,6 +55,38 @@ pub const BUTTONS: [Button; 5] = [
 /// Those of a picture that is only on the clipboard.
 pub const UNSAVED_BUTTONS: [Button; 4] =
     [Button::Copy, Button::CopyText, Button::Pin, Button::Save];
+/// Those of a recording.
+pub const VIDEO_BUTTONS: [Button; 2] = [Button::Show, Button::Delete];
+
+/// What a card stands for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Contents {
+    #[default]
+    Saved,
+    /// A picture that is only on the clipboard.
+    Unsaved,
+    Video(Option<Duration>),
+}
+
+impl Contents {
+    fn buttons(self) -> &'static [Button] {
+        match self {
+            Contents::Saved => &BUTTONS,
+            Contents::Unsaved => &UNSAVED_BUTTONS,
+            Contents::Video(_) => &VIDEO_BUTTONS,
+        }
+    }
+
+    /// The line a card has while it has nothing else to say.
+    fn note(self) -> Option<Note> {
+        match self {
+            Contents::Saved => None,
+            Contents::Unsaved => Some(Note::Unsaved),
+            Contents::Video(length) => length.map(Note::Length),
+        }
+    }
+}
+
 /// A line on a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {
@@ -61,6 +95,8 @@ pub enum Note {
     TextCopied,
     /// The picture is only on the clipboard.
     Unsaved,
+    /// How long the recording is.
+    Length(Duration),
 }
 
 impl Note {
@@ -70,6 +106,7 @@ impl Note {
             Note::Copied => fl!("copied"),
             Note::TextCopied => fl!("text-copied"),
             Note::Unsaved => fl!("copied-not-saved"),
+            Note::Length(length) => crate::words::clock(length),
         }
     }
 }
@@ -78,11 +115,11 @@ impl Note {
 pub const NOTE_MS: Ms = 2000;
 
 /// The buttons of what is drawn at `card`, and where they are.
-fn buttons_on(card: Rect, deleted: bool, unsaved: bool) -> Vec<(Button, Rect)> {
+fn buttons_on(card: Rect, deleted: bool, contents: Contents) -> Vec<(Button, Rect)> {
     if deleted {
         vec![(Button::Undo, undo_rect(card))]
     } else {
-        let buttons: &[Button] = if unsaved { &UNSAVED_BUTTONS } else { &BUTTONS };
+        let buttons = contents.buttons();
         buttons
             .iter()
             .copied()
@@ -180,7 +217,7 @@ struct Item {
     /// Its picture is in the trash: it shows as "Deleted" with Undo.
     deleted: bool,
     /// The picture has no file.
-    unsaved: bool,
+    contents: Contents,
     /// A line said for a while, and until when.
     note: Option<(Note, Ms)>,
     /// The pointer has moved since the card appeared. A card that appears under a resting pointer is not hovered.
@@ -267,7 +304,7 @@ impl Stack {
             slot,
             dragging: false,
             deleted: false,
-            unsaved: false,
+            contents: Contents::Saved,
             note: None,
             armed: false,
             born: now,
@@ -295,16 +332,16 @@ impl Stack {
         self.pointer.is_some() || self.press.is_some()
     }
 
-    /// Says whether a card's picture is only on the clipboard: it then says so and offers Save.
-    pub fn set_unsaved(&mut self, id: u32, unsaved: bool) {
+    /// Says what a card stands for, which decides its buttons and its line.
+    pub fn set_contents(&mut self, id: u32, contents: Contents) {
         if let Some(i) = self.index_of(id) {
-            self.items[i].unsaved = unsaved;
+            self.items[i].contents = contents;
         }
     }
 
     /// A copied picture got its file: the card is a saved one from now, and says so.
     pub fn saved(&mut self, id: u32, now: Ms) {
-        self.set_unsaved(id, false);
+        self.set_contents(id, Contents::Saved);
         self.say(id, Note::Saved, now);
         // The second click of a double click must not press the button that took Save's place.
         self.shifted = Some(now);
@@ -493,8 +530,8 @@ impl Stack {
                     .note
                     .filter(|(_, until)| *until > now)
                     .map(|(text, _)| text)
-                    .or_else(|| item.unsaved.then_some(Note::Unsaved));
-                let buttons = buttons_on(card, deleted, item.unsaved)
+                    .or_else(|| item.contents.note());
+                let buttons = buttons_on(card, deleted, item.contents)
                     .into_iter()
                     .map(|(b, r)| (b, r, pointer.is_some_and(|p| r.contains(p))))
                     .collect();
@@ -530,7 +567,10 @@ impl Stack {
             return effects;
         }
         // With no file there is nothing to drag into another app; the card can still be swiped away.
-        let unsaved = self.items.iter().any(|i| i.id == press.id && i.unsaved);
+        let unsaved = self
+            .items
+            .iter()
+            .any(|i| i.id == press.id && i.contents == Contents::Unsaved);
         let (dx, dy) = (p.x - press.start.x, p.y - press.start.y);
         if !press.swiping && dx.hypot(dy) > SLOP {
             match classify(dx, dy) {
@@ -589,7 +629,7 @@ impl Stack {
         };
         self.items[i].armed = true;
         let card = self.card(i, now);
-        let target = buttons_on(card, self.items[i].deleted, self.items[i].unsaved)
+        let target = buttons_on(card, self.items[i].deleted, self.items[i].contents)
             .into_iter()
             .find(|(_, r)| r.contains(p))
             .map_or(Target::Body, |(b, _)| Target::Button(b));
@@ -643,9 +683,11 @@ impl Stack {
         let card = self.card(i, now);
         let effect = match press.target {
             // The editor works on a file, so a picture without one does not open until it is saved.
-            Target::Body if card.contains(p) && !self.items[i].unsaved => Some(Effect::Open(id)),
+            Target::Body if card.contains(p) && self.items[i].contents != Contents::Unsaved => {
+                Some(Effect::Open(id))
+            }
             Target::Button(b) => {
-                let on = buttons_on(card, self.items[i].deleted, self.items[i].unsaved)
+                let on = buttons_on(card, self.items[i].deleted, self.items[i].contents)
                     .into_iter()
                     .any(|(x, r)| x == b && r.contains(p));
                 on.then_some(match b {

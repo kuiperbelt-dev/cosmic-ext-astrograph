@@ -79,7 +79,7 @@ To remove Astrograph, run `cosmic-ext-astrograph keys remove` first, so the keys
 You need a current stable [Rust](https://rustup.rs) and these packages:
 
 ```sh
-sudo apt install build-essential just pkg-config libxkbcommon-dev libwayland-dev
+sudo apt install build-essential just pkg-config libxkbcommon-dev libwayland-dev libgbm-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 git clone https://github.com/kuiperbelt-dev/cosmic-ext-astrograph
 cd cosmic-ext-astrograph
 just build-release
