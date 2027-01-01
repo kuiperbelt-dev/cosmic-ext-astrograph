@@ -130,6 +130,8 @@ const LINE_SHOWN: Duration = Duration::from_secs(8);
 /// What to select.
 #[derive(Clone, Debug)]
 pub struct Request {
+    /// Whether selection opens for a photo or a video.
+    pub kind: select::Kind,
     /// Whether selection opens on regions or windows.
     pub mode: Mode,
     /// Whether captured pictures include the pointer.
@@ -169,6 +171,7 @@ impl Default for Options {
 impl Default for Request {
     fn default() -> Request {
         Request {
+            kind: select::Kind::Photo,
             mode: Mode::Region,
             pointer: false,
             remembered: None,
@@ -258,9 +261,11 @@ pub fn toolbar_rects(
     scale: f64,
     panel_open: bool,
     offer: bool,
+    kind: select::Kind,
 ) -> Vec<(Item, IRect)> {
     let text = Text::load(None).expect("a system font");
     let mut bar = Toolbar::new(Options::default(), Mode::Region, offer, &Spacing::default());
+    bar.set_kind(kind);
     if panel_open {
         bar.key(toolbar::Nav::Options);
     }
@@ -274,6 +279,8 @@ pub fn toolbar_rects(
 pub struct Finished {
     /// What was chosen; `Cancel` unless `ended` is `Chosen`. Screen indexes are into `screens`.
     pub outcome: Outcome,
+    /// Photo or video, as the toolbar said when the selection ended.
+    pub kind: select::Kind,
     /// For a window outcome, which window.
     pub window: Option<WindowId>,
     pub ended: Ended,
@@ -388,6 +395,8 @@ fn apply_effects(
     for effect in effects {
         match effect {
             Effect::Mode(mode) => selection.set_mode(mode),
+            Effect::Kind(kind) => selection.set_kind(kind),
+            Effect::Record => selection.record(),
             Effect::Cancel => {
                 selection.handle(Event::KeyDown(Key::Escape));
             }
@@ -738,6 +747,7 @@ impl Overlay {
                 .and_then(|r| r.place(&screen_infos)),
         };
         let mut selection = Selection::new(setup);
+        selection.set_kind(request.kind);
         if request.mode == Mode::Window {
             selection.handle(Event::KeyDown(Key::Space));
             selection.handle(Event::KeyUp(Key::Space));
@@ -777,6 +787,8 @@ impl Overlay {
             line_until: None,
         };
         bar.toolbar.keys_set = request.keys_set;
+        bar.toolbar.set_kind(view.kind);
+        bar.toolbar.set_can_record(view.can_record());
         if request.offer_ctrl_keys {
             bar.toolbar.offer_ctrl_keys();
         }
@@ -885,6 +897,11 @@ impl Overlay {
                                 repeat = None;
                             } else if keys::is_magnifier_key(sym, held) {
                                 session.magnifier = !session.magnifier;
+                            } else if keys::is_video_key(sym, held) {
+                                selection.set_kind(match selection.kind() {
+                                    select::Kind::Photo => select::Kind::Video,
+                                    select::Kind::Video => select::Kind::Photo,
+                                });
                             } else if let Some(key) = key {
                                 selection.handle(Event::KeyDown(key));
                                 repeat = self.state.repeat.filter(|_| keys::repeats(key)).map(
@@ -949,6 +966,7 @@ impl Overlay {
                 };
                 let mut done = ended(Ended::Chosen, seen.into_all(), failed);
                 done.outcome = outcome;
+                done.kind = selection.kind();
                 done.window = window;
                 done.skipped_updates = session.screens.iter().map(|s| s.skipped_updates).sum();
                 return Ok(done);
@@ -982,6 +1000,8 @@ impl Overlay {
             let now_view = selection.view();
             bar.dirty |= bar.toolbar.set_hidden(now_view.dragging);
             bar.dirty |= bar.toolbar.set_mode(now_view.mode);
+            bar.dirty |= bar.toolbar.set_kind(now_view.kind);
+            bar.dirty |= bar.toolbar.set_can_record(now_view.can_record());
             if bar.screen != now_view.pointer_screen && !now_view.dragging {
                 bar.screen = now_view.pointer_screen;
                 bar.dirty = true;
@@ -1007,11 +1027,15 @@ impl Overlay {
                     self.sync_bar(session, &mut bar);
                 }
                 let kind = if covered {
-                    if bar.toolbar.hover().is_some() {
+                    let hover = bar.toolbar.hover();
+                    let off = hover == Some(Item::Record) && !view.can_record();
+                    if hover.is_some() && !off {
                         Kind::Pointer
                     } else {
                         Kind::Arrow
                     }
+                } else if let Some(grab) = selection.grab() {
+                    Kind::for_grab(grab)
                 } else {
                     match view.mode {
                         Mode::Region => Kind::Crosshair,
@@ -1085,12 +1109,16 @@ impl Overlay {
         let Some(colors) = &session.colors else {
             return;
         };
-        let to = session.options.as_ref().map(|o| {
-            let place = session
-                .place
-                .target(&o.save_to, o.ctrl_to.as_ref(), view.ctrl);
-            crate::place::short_name(&place)
-        });
+        // A video goes to its own folder, so the choice of places is not named.
+        let options = session.options.as_ref();
+        let to = options
+            .filter(|_| view.kind == select::Kind::Photo)
+            .map(|o| {
+                let place = session
+                    .place
+                    .target(&o.save_to, o.ctrl_to.as_ref(), view.ctrl);
+                crate::place::short_name(&place)
+            });
         let mut any = false;
         for (i, screen) in session.screens.iter_mut().enumerate() {
             let scale = screen.scale;
@@ -1110,7 +1138,9 @@ impl Overlay {
                 },
                 |t| text.label_size(t, scale).logical,
             );
-            if screen.apply(&self.state, &qh, colors, &self.text, &self.theme, &plan) {
+            let mut sent = screen.set_live(colors, view.kind == select::Kind::Video);
+            sent |= screen.apply(&self.state, &qh, colors, &self.text, &self.theme, &plan);
+            if sent {
                 let frame = match (self.config.timings, motion_at) {
                     (true, Some(at)) => Some(Frame::Move(at)),
                     _ => None,
@@ -1326,6 +1356,7 @@ fn ended(
 ) -> Finished {
     Finished {
         outcome: Outcome::Cancel,
+        kind: select::Kind::Photo,
         window: None,
         ended: reason,
         screens: Vec::new(),

@@ -10,7 +10,7 @@ use super::layout::IRect;
 use super::text::Text;
 use super::theme::{PANEL_ALPHA, Rgb, Theme};
 use super::toolbar::Toolbar;
-use crate::select::Mode;
+use crate::select::{Kind, Mode};
 use crate::settings::SaveTo;
 
 /// Body text in logical pixels; hints and headings are a little smaller.
@@ -138,7 +138,8 @@ impl Painter<'_> {
             c.fill_rrect(r, radius + 2.0, fill);
             c.stroke_rrect(r, radius + 2.0, self.scale.round().max(1.0) as f32, outline);
         }
-        // The segmented choice sits in a well.
+        // Each segmented choice sits in a well.
+        c.fill_rrect(self.rect(layout.kinds, origin), radius, well);
         c.fill_rrect(self.rect(layout.segments, origin), radius, well);
         if let Some(row) = layout.timer_row {
             c.fill_rrect(self.rect(row, origin), radius, well);
@@ -149,7 +150,10 @@ impl Painter<'_> {
         let rows = layout.items.iter().filter(|(item, _)| !in_list(item));
         for (item, r) in rows {
             let fr = self.rect(*r, origin);
+            let off = *item == Item::Record && !tb.can_record();
             let selected = match item {
+                Item::Photo => tb.kind == Kind::Photo,
+                Item::Video => tb.kind == Kind::Video,
                 Item::Region => tb.mode == Mode::Region,
                 Item::Window => tb.mode == Mode::Window,
                 Item::Timer(x) => *x == tb.options.timer,
@@ -158,6 +162,7 @@ impl Painter<'_> {
             let is_button = matches!(
                 item,
                 Item::Options
+                    | Item::Record
                     | Item::Cancel
                     | Item::Keys
                     | Item::SetUp
@@ -172,8 +177,9 @@ impl Painter<'_> {
             } else {
                 None
             };
+            let state = state.filter(|_| !off);
             let mut ink = alpha(t.text, 255);
-            if selected || *item == Item::SetUp {
+            if selected || *item == Item::SetUp || (*item == Item::Record && !off) {
                 c.fill_rrect(fr, radius - 2.0, alpha(t.accent, 255));
                 ink = alpha(accent_ink, 255);
             } else if is_button {
@@ -191,9 +197,21 @@ impl Painter<'_> {
                 );
             }
             let ink_rgb = [ink[0], ink[1], ink[2]];
+            if off {
+                ink = alpha(t.text, 90);
+            }
             match item {
-                Item::Screen | Item::Window | Item::Region | Item::Options => {
+                Item::Photo
+                | Item::Video
+                | Item::Record
+                | Item::Screen
+                | Item::Window
+                | Item::Region
+                | Item::Options => {
                     let icon = match item {
+                        Item::Photo => Icon::Photo,
+                        Item::Video => Icon::Video,
+                        Item::Record => Icon::Record,
                         Item::Screen => Icon::Screen,
                         Item::Window => Icon::Window,
                         Item::Region => Icon::Region,
@@ -420,9 +438,12 @@ impl Painter<'_> {
         let Some(item) = tb.hover().or(tb.focus()) else {
             return;
         };
-        let Some(text) = tooltip(item) else {
+        let Some(mut text) = tooltip(item) else {
             return;
         };
+        if item == Item::Record && !tb.can_record() {
+            text = fl!("tip-record-off");
+        }
         let w = Widths::new(self.text, self.scale);
         let Some(r) = tooltip_rect(layout, item, tb.screen(), w.small(&text), tb.metrics()) else {
             return;

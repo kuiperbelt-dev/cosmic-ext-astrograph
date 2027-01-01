@@ -32,6 +32,8 @@ pub struct Colors {
     dim: WlBuffer,
     accent: WlBuffer,
     outline: WlBuffer,
+    /// Fully see-through: the screen's own surface shows the live screen with it.
+    clear: WlBuffer,
 }
 
 impl Colors {
@@ -42,6 +44,7 @@ impl Colors {
             dim: buffers::pixel_buffer(shm, qh, [0, 0, 0, DIM_ALPHA])?,
             accent: buffers::pixel_buffer(shm, qh, [b, g, r, 255])?,
             outline: buffers::pixel_buffer(shm, qh, [0, 0, 0, 160])?,
+            clear: buffers::pixel_buffer(shm, qh, [0, 0, 0, 0])?,
         })
     }
 
@@ -49,6 +52,7 @@ impl Colors {
         self.dim.destroy();
         self.accent.destroy();
         self.outline.destroy();
+        self.clear.destroy();
     }
 }
 
@@ -239,6 +243,11 @@ pub struct Screen {
     dim: [Sub; 4],
     accent: [Sub; 4],
     outline: [Sub; 4],
+    /// A dark square under an accent one for each handle.
+    handle_edges: [Sub; 8],
+    handles: [Sub; 8],
+    /// The live screen is on show instead of the frozen picture.
+    live: bool,
     label: Sub,
     label_ring: Ring,
     label_text: Option<String>,
@@ -324,6 +333,8 @@ impl Screen {
         let dim = subs::<4>(state, qh, &parent)?;
         let outline = subs::<4>(state, qh, &parent)?;
         let accent = subs::<4>(state, qh, &parent)?;
+        let handle_edges = subs::<8>(state, qh, &parent)?;
+        let handles = subs::<8>(state, qh, &parent)?;
         let label = Sub::new(state, qh, &parent)?;
         let bar = Sub::new(state, qh, &parent)?;
         let label_ring = Ring::new(&shm, qh, label_slot, 4)?;
@@ -350,6 +361,9 @@ impl Screen {
             dim,
             accent,
             outline,
+            handle_edges,
+            handles,
+            live: false,
             label,
             label_ring,
             label_text: None,
@@ -367,6 +381,25 @@ impl Screen {
 
     pub fn pixel_size(&self) -> (u32, u32) {
         self.capture.picture.upright_size()
+    }
+
+    /// Shows the live screen through the surface, or the frozen picture again. True when the caller must commit.
+    pub fn set_live(&mut self, colors: &Colors, live: bool) -> bool {
+        if self.live == live {
+            return false;
+        }
+        self.live = live;
+        let picture = &self.capture.picture;
+        let (buffer, transform, size) = if live {
+            (&colors.clear, WlTransform::Normal, (1, 1))
+        } else {
+            let size = (picture.width() as i32, picture.height() as i32);
+            (&self.picture, wl_transform(picture.transform()), size)
+        };
+        self.surface.set_buffer_transform(transform);
+        self.surface.attach(Some(buffer), 0, 0);
+        self.surface.damage_buffer(0, 0, size.0, size.1);
+        true
     }
 
     /// Draws `plan`, sending only what differs from what is already shown. Returns true when anything was
@@ -391,6 +424,12 @@ impl Screen {
             for (sub, rect) in subs.iter_mut().zip(wanted) {
                 sent |= sub.set_color(*rect, color);
             }
+        }
+        let squares = self.handle_edges.iter_mut().zip(&mut self.handles);
+        for ((edge, fill), rect) in squares.zip(plan.handles) {
+            sent |= edge.set_color(rect, &colors.outline);
+            let inner = rect.map(|r| IRect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2));
+            sent |= fill.set_color(inner, &colors.accent);
         }
         sent |= self.apply_loupe(state, qh, plan);
         sent |= self.apply_label(qh, text, theme, plan);
@@ -580,7 +619,8 @@ impl Screen {
         state.layers.remove(&self.id);
         self.layer
             .set_keyboard_interactivity(KeyboardInteractivity::None);
-        for sub in self.dim.into_iter().chain(self.outline).chain(self.accent) {
+        let frame = self.dim.into_iter().chain(self.outline).chain(self.accent);
+        for sub in frame.chain(self.handle_edges).chain(self.handles) {
             sub.destroy();
         }
         self.label.destroy();

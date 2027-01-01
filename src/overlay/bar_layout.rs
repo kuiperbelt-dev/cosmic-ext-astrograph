@@ -31,6 +31,10 @@ impl Dest {
 /// Everything that can be pointed at or reached by key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
+    Photo,
+    Video,
+    /// Records the region on show; only there for a video.
+    Record,
     Screen,
     Window,
     Region,
@@ -134,6 +138,8 @@ impl Metrics {
 /// The part of the toolbar the screen shows, from a snapshot of its state.
 pub struct Inputs<'a> {
     pub screen: (i32, i32),
+    /// The selection is for a video.
+    pub video: bool,
     pub offer: &'a Offer,
     /// Whether the options panel is open.
     pub panel_open: bool,
@@ -158,6 +164,8 @@ pub struct Layout {
     /// The toolbar's surface: everything below fits in it.
     pub bounds: IRect,
     pub bar: IRect,
+    /// The wells of Photo and Video, and of the three modes.
+    pub kinds: IRect,
     pub segments: IRect,
     pub offer: Option<IRect>,
     pub panel: Option<IRect>,
@@ -189,6 +197,9 @@ pub fn up4(v: i32) -> i32 {
 /// The label of a bar button.
 pub fn bar_label(item: Item) -> String {
     match item {
+        Item::Photo => fl!("photo"),
+        Item::Video => fl!("video"),
+        Item::Record => fl!("record"),
         Item::Screen => fl!("screen"),
         Item::Window => fl!("window"),
         Item::Region => fl!("region"),
@@ -199,6 +210,9 @@ pub fn bar_label(item: Item) -> String {
 /// The hint under a bar button.
 pub fn tooltip(item: Item) -> Option<String> {
     Some(match item {
+        Item::Photo => fl!("tip-photo"),
+        Item::Video => fl!("tip-video"),
+        Item::Record => fl!("tip-record"),
         Item::Screen => fl!("tip-screen"),
         Item::Window => fl!("tip-window"),
         Item::Region => fl!("tip-region"),
@@ -259,17 +273,35 @@ pub fn layout(
             up4(2 * m.x_pad + m.icon + m.gap + width(label))
         }
     };
-    let bar_w = |icons_only: bool, options: &str| {
-        let seg: i32 = [Item::Screen, Item::Window, Item::Region]
+    const KINDS: [Item; 2] = [Item::Photo, Item::Video];
+    const MODES: [Item; 3] = [Item::Screen, Item::Window, Item::Region];
+    let well_w = |items: &[Item], icons_only: bool| {
+        let buttons: i32 = items
             .iter()
             .map(|i| button_w(&bar_label(*i), icons_only))
             .sum();
-        let cancel = button_w("", true);
-        m.pad + 2 * m.inner + seg + m.gap + button_w(options, icons_only) + m.inner + cancel + m.pad
+        buttons + 2 * m.inner
     };
-    let icons_only = bar_w(false, input.options_label) > max_w;
-    let total_w = bar_w(icons_only, input.options_label);
-    let plain_w = bar_w(icons_only, &fl!("options"));
+    let bar_w = |icons_only: bool, options: &str, record: bool| {
+        let record = if record {
+            m.inner + button_w(&bar_label(Item::Record), icons_only)
+        } else {
+            0
+        };
+        m.pad
+            + well_w(&KINDS, icons_only)
+            + m.gap
+            + well_w(&MODES, icons_only)
+            + m.gap
+            + button_w(options, icons_only)
+            + record
+            + m.inner
+            + button_w("", true)
+            + m.pad
+    };
+    let icons_only = bar_w(false, input.options_label, input.video) > max_w;
+    let total_w = bar_w(icons_only, input.options_label, input.video);
+    let plain_w = bar_w(icons_only, &fl!("options"), false);
     let bar_h = m.bar_h();
     // Centered as with the plain label: a longer one grows to the right, and nothing else moves.
     let plain_x = ((sw - plain_w) / 2).max(0) / 4 * 4;
@@ -280,36 +312,37 @@ pub fn layout(
 
     let mut items = Vec::new();
     let mut labels = Vec::new();
-    let seg_w: i32 = [Item::Screen, Item::Window, Item::Region]
-        .iter()
-        .map(|i| button_w(&bar_label(*i), icons_only))
-        .sum();
-    let segments = IRect::new(
+    let well_h = m.item_h + 2 * m.inner;
+    let kinds = IRect::new(
         bar.x + m.pad,
         bar.y + m.pad,
-        seg_w + 2 * m.inner,
-        m.item_h + 2 * m.inner,
+        well_w(&KINDS, icons_only),
+        well_h,
     );
-    let mut x = segments.x + m.inner;
-    for item in [Item::Screen, Item::Window, Item::Region] {
-        let w = button_w(&bar_label(item), icons_only);
-        items.push((item, IRect::new(x, segments.y + m.inner, w, m.item_h)));
-        x += w;
+    let segments = IRect::new(
+        kinds.right() + m.gap,
+        kinds.y,
+        well_w(&MODES, icons_only),
+        well_h,
+    );
+    for (well, inside) in [(kinds, &KINDS[..]), (segments, &MODES[..])] {
+        let mut x = well.x + m.inner;
+        for item in inside {
+            let w = button_w(&bar_label(*item), icons_only);
+            items.push((*item, IRect::new(x, well.y + m.inner, w, m.item_h)));
+            x += w;
+        }
     }
-    let options_w = button_w(input.options_label, icons_only);
-    items.push((
-        Item::Options,
-        IRect::new(segments.right() + m.gap, segments.y, options_w, segments.h),
-    ));
-    items.push((
-        Item::Cancel,
-        IRect::new(
-            segments.right() + m.gap + options_w + m.inner,
-            segments.y,
-            button_w("", true),
-            segments.h,
-        ),
-    ));
+    let mut x = segments.right() + m.gap;
+    let mut button = |item: Item, w: i32| {
+        items.push((item, IRect::new(x, segments.y, w, segments.h)));
+        x += w + m.inner;
+    };
+    button(Item::Options, button_w(input.options_label, icons_only));
+    if input.video {
+        button(Item::Record, button_w(&bar_label(Item::Record), icons_only));
+    }
+    button(Item::Cancel, button_w("", true));
 
     // The first-run line sits right above the bar: a line of text over its buttons, the same height before and
     // after the answer.
@@ -394,17 +427,33 @@ pub fn layout(
         .map(|d| width(&save_label(*d, input.folder_name)))
         .max()
         .unwrap_or(0);
-    let toggles = [
-        fl!("show-pointer"),
-        fl!("remember-selection"),
-        fl!("show-thumbnail"),
-        fl!("show-magnifier"),
-        fl!("copy-to-clipboard"),
-        fl!("shutter-sound"),
-        input
-            .keys_note
-            .map_or_else(|| fl!("keys-switch"), str::to_owned),
-    ];
+    // A video has no timer, clipboard, shutter or choice of folder.
+    let switches: Vec<Item> = [
+        Item::ShowPointer,
+        Item::Remember,
+        Item::ShowThumbnail,
+        Item::ShowMagnifier,
+        Item::CopyToClipboard,
+        Item::ShutterSound,
+        Item::KeysSwitch,
+    ]
+    .into_iter()
+    .filter(|i| !(input.video && matches!(i, Item::CopyToClipboard | Item::ShutterSound)))
+    .collect();
+    let toggles: Vec<String> = switches
+        .iter()
+        .map(|i| match i {
+            Item::ShowPointer => fl!("show-pointer"),
+            Item::Remember => fl!("remember-selection"),
+            Item::ShowThumbnail => fl!("show-thumbnail"),
+            Item::ShowMagnifier => fl!("show-magnifier"),
+            Item::CopyToClipboard => fl!("copy-to-clipboard"),
+            Item::ShutterSound => fl!("shutter-sound"),
+            _ => input
+                .keys_note
+                .map_or_else(|| fl!("keys-switch"), str::to_owned),
+        })
+        .collect();
     let toggle_w = toggles.iter().map(|t| width(t)).max().unwrap_or(0);
     let ctrl_text = ctrl_value(input.ctrl_dest, input.ctrl_folder_name);
     let ctrl_w = width(&fl!("with-ctrl")) + 2 * m.gap + width(&ctrl_text) - radio;
@@ -413,7 +462,11 @@ pub fn layout(
         .map(|d| width(&save_label(*d, input.ctrl_folder_name)))
         .max()
         .unwrap_or(0);
-    let widest = row_text_w.max(toggle_w).max(ctrl_w).max(ctrl_list_w);
+    let widest = if input.video {
+        toggle_w
+    } else {
+        row_text_w.max(toggle_w).max(ctrl_w).max(ctrl_list_w)
+    };
     let panel_w = up4((2 * m.panel_pad + radio + m.gap + widest)
         .max(280)
         .min(max_w.max(160)));
@@ -422,11 +475,16 @@ pub fn layout(
     // The first heading shares its line with the Keys button.
     let top_h = m.item_h;
     let timer_h = m.item_h + 2 * m.inner;
-    let places_h = top_h + 5 * m.row_h + m.stack_gap + heading_h + timer_h;
+    let places_h = if input.video {
+        top_h
+    } else {
+        top_h + 5 * m.row_h + m.stack_gap + heading_h + timer_h
+    };
     let switches_h = toggles.len() as i32 * m.row_h;
-    let tall_h = 2 * m.panel_pad + places_h + m.stack_gap + switches_h;
+    let between = if input.video { 0 } else { m.stack_gap };
+    let tall_h = 2 * m.panel_pad + places_h + between + switches_h;
     // On a screen too short for one column above the bar, the switches go in a second one.
-    let columns = if tall_h > bar.y - m.stack_gap && 2 * panel_w <= max_w {
+    let columns = if !input.video && tall_h > bar.y - m.stack_gap && 2 * panel_w <= max_w {
         2
     } else {
         1
@@ -462,78 +520,76 @@ pub fn layout(
     );
     let mut panel_items = Vec::new();
     let mut panel_labels = Vec::new();
-    let timer_row;
+    let mut timer_row = None;
     let mut popup = None;
     let mut popup_items = Vec::new();
     {
         let px = panel_rect.x + m.panel_pad;
         let mut y = panel_rect.y + m.panel_pad;
         panel_labels.push(Label {
-            text: fl!("save-to"),
+            text: if input.video {
+                fl!("video")
+            } else {
+                fl!("save-to")
+            },
             rect: IRect::new(px, y, inner_w, top_h),
             kind: TextKind::Heading,
         });
         y += top_h;
-        for d in &rows {
-            panel_items.push((Item::Save(*d), IRect::new(px, y, inner_w, m.row_h)));
+        if !input.video {
+            for d in &rows {
+                panel_items.push((Item::Save(*d), IRect::new(px, y, inner_w, m.row_h)));
+                y += m.row_h;
+            }
+            panel_items.push((Item::CtrlMenu, IRect::new(px, y, inner_w, m.row_h)));
             y += m.row_h;
-        }
-        panel_items.push((Item::CtrlMenu, IRect::new(px, y, inner_w, m.row_h)));
-        y += m.row_h;
-        if input.ctrl_list {
-            let list_h = rows.len() as i32 * m.row_h + 2 * m.inner;
-            // Over its row instead where the panel ends before the list does.
-            let under = y + list_h <= panel_rect.bottom();
-            let top = if under { y } else { y - m.row_h - list_h };
-            let list = IRect::new(px, top, inner_w, list_h);
-            popup = Some(list);
-            for (i, d) in rows.iter().enumerate() {
-                popup_items.push((
-                    Item::CtrlTo(*d),
-                    IRect::new(
-                        px + m.inner,
-                        top + m.inner + i as i32 * m.row_h,
-                        inner_w - 2 * m.inner,
-                        m.row_h,
-                    ),
+            if input.ctrl_list {
+                let list_h = rows.len() as i32 * m.row_h + 2 * m.inner;
+                // Over its row instead where the panel ends before the list does.
+                let under = y + list_h <= panel_rect.bottom();
+                let top = if under { y } else { y - m.row_h - list_h };
+                let list = IRect::new(px, top, inner_w, list_h);
+                popup = Some(list);
+                for (i, d) in rows.iter().enumerate() {
+                    popup_items.push((
+                        Item::CtrlTo(*d),
+                        IRect::new(
+                            px + m.inner,
+                            top + m.inner + i as i32 * m.row_h,
+                            inner_w - 2 * m.inner,
+                            m.row_h,
+                        ),
+                    ));
+                }
+            }
+            y += m.stack_gap;
+            panel_labels.push(Label {
+                text: fl!("timer"),
+                rect: IRect::new(px, y, inner_w, heading_h),
+                kind: TextKind::Heading,
+            });
+            y += heading_h;
+            let seg = IRect::new(px, y, inner_w, timer_h);
+            timer_row = Some(seg);
+            let cell = (inner_w - 2 * m.inner) / 3 / 4 * 4;
+            for (i, t) in [Timer::None, Timer::Secs5, Timer::Secs10]
+                .into_iter()
+                .enumerate()
+            {
+                panel_items.push((
+                    Item::Timer(t),
+                    IRect::new(px + m.inner + i as i32 * cell, y + m.inner, cell, m.item_h),
                 ));
             }
+            y += timer_h + m.stack_gap;
         }
-        y += m.stack_gap;
-        panel_labels.push(Label {
-            text: fl!("timer"),
-            rect: IRect::new(px, y, inner_w, heading_h),
-            kind: TextKind::Heading,
-        });
-        y += heading_h;
-        let seg = IRect::new(px, y, inner_w, timer_h);
-        timer_row = Some(seg);
-        let cell = (inner_w - 2 * m.inner) / 3 / 4 * 4;
-        for (i, t) in [Timer::None, Timer::Secs5, Timer::Secs10]
-            .into_iter()
-            .enumerate()
-        {
-            panel_items.push((
-                Item::Timer(t),
-                IRect::new(px + m.inner + i as i32 * cell, y + m.inner, cell, m.item_h),
-            ));
-        }
-        y += timer_h + m.stack_gap;
         let mut x = px;
         if columns == 2 {
             x += panel_w;
             y = panel_rect.y + m.panel_pad + top_h;
         }
-        for item in [
-            Item::ShowPointer,
-            Item::Remember,
-            Item::ShowThumbnail,
-            Item::ShowMagnifier,
-            Item::CopyToClipboard,
-            Item::ShutterSound,
-            Item::KeysSwitch,
-        ] {
-            panel_items.push((item, IRect::new(x, y, inner_w, m.row_h)));
+        for item in &switches {
+            panel_items.push((*item, IRect::new(x, y, inner_w, m.row_h)));
             y += m.row_h;
         }
         // The list of keys opens from the corner beside the first heading.
@@ -614,6 +670,7 @@ pub fn layout(
     Layout {
         bounds,
         bar,
+        kinds,
         segments,
         offer: offer_shown.then_some(offer_rect),
         panel,

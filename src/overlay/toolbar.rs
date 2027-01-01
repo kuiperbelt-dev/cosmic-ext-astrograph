@@ -6,7 +6,7 @@ use super::layout::IRect;
 use super::theme::Spacing;
 use crate::geometry::Point;
 use crate::place::other_place;
-use crate::select::Mode;
+use crate::select::{Kind, Mode};
 use crate::settings::{SaveTo, Timer};
 
 /// The choices the options panel edits.
@@ -31,6 +31,10 @@ pub struct Options {
 pub enum Effect {
     /// Switch between region and window selection.
     Mode(Mode),
+    /// Switch between photo and video.
+    Kind(Kind),
+    /// Record the region on show.
+    Record,
     /// Take the whole screen under the pointer.
     TakeScreen,
     /// End the selection without a picture.
@@ -99,6 +103,9 @@ pub struct Handled {
 pub struct Toolbar {
     pub options: Options,
     pub mode: Mode,
+    pub kind: Kind,
+    /// A region is on show for Record to take.
+    can_record: bool,
     metrics: Metrics,
     offer: Offer,
     reserve_offer: bool,
@@ -139,6 +146,8 @@ impl Toolbar {
         Toolbar {
             options,
             mode,
+            kind: Kind::Photo,
+            can_record: false,
             metrics,
             reserve_offer: offer != Offer::None,
             offer,
@@ -155,6 +164,7 @@ impl Toolbar {
             layout: Layout {
                 bounds: Default::default(),
                 bar: Default::default(),
+                kinds: Default::default(),
                 segments: Default::default(),
                 offer: None,
                 panel: None,
@@ -238,14 +248,21 @@ impl Toolbar {
         small: &dyn Fn(&str) -> i32,
     ) {
         self.screen = screen;
+        let video = self.kind == Kind::Video;
+        // Timer and clipboard say nothing about a video.
         let options_label = bar_layout::options_label(
-            self.options.timer.seconds(),
-            self.options.save_to == SaveTo::Clipboard,
+            if video {
+                0
+            } else {
+                self.options.timer.seconds()
+            },
+            !video && self.options.save_to == SaveTo::Clipboard,
         );
         self.layout = bar_layout::layout(
             &self.metrics,
             &Inputs {
                 screen,
+                video,
                 offer: &self.offer,
                 panel_open: self.panel,
                 keys_open: self.keys,
@@ -277,6 +294,28 @@ impl Toolbar {
     /// Follows the selection's mode (Space changes it too).
     pub fn set_mode(&mut self, mode: Mode) -> bool {
         std::mem::replace(&mut self.mode, mode) != mode
+    }
+
+    /// Follows photo or video (V changes it too).
+    pub fn set_kind(&mut self, kind: Kind) -> bool {
+        if self.kind == kind {
+            return false;
+        }
+        self.kind = kind;
+        // The open list and the focus may be on rows the other kind does not have.
+        self.ctrl_list = false;
+        if self.panel && !self.keys {
+            self.focus = None;
+        }
+        true
+    }
+
+    pub fn set_can_record(&mut self, can: bool) -> bool {
+        std::mem::replace(&mut self.can_record, can) != can
+    }
+
+    pub fn can_record(&self) -> bool {
+        self.can_record
     }
 
     /// Where the pointer is now, or `None` when it is not on this toolbar's screen. True if the hover changed.
@@ -382,13 +421,27 @@ impl Toolbar {
 
     fn open_panel(&mut self, with_focus: bool) {
         self.panel = true;
-        self.focus = with_focus.then(|| Item::Save(Dest::of(&self.options.save_to)));
+        let first = match self.kind {
+            Kind::Photo => Item::Save(Dest::of(&self.options.save_to)),
+            Kind::Video => Item::ShowPointer,
+        };
+        self.focus = with_focus.then_some(first);
     }
 
     /// What clicking or pressing Enter on `item` does.
     pub fn activate(&mut self, item: Item) -> Vec<Effect> {
         let keyboard = self.focus.is_some();
         match item {
+            Item::Photo | Item::Video => {
+                self.set_kind(if item == Item::Photo {
+                    Kind::Photo
+                } else {
+                    Kind::Video
+                });
+                vec![Effect::Kind(self.kind)]
+            }
+            Item::Record if self.can_record => vec![Effect::Record],
+            Item::Record => vec![],
             Item::Screen => vec![Effect::TakeScreen],
             Item::Cancel => vec![Effect::Cancel],
             Item::Window => {
@@ -554,6 +607,7 @@ impl Toolbar {
             .iter()
             .map(|(i, _)| *i)
             .filter(|i| panel(i) == self.panel)
+            .filter(|i| *i != Item::Record || self.can_record)
             // With the list open the keyboard stays in it.
             .filter(|i| !self.ctrl_list || matches!(i, Item::CtrlTo(_)))
             .collect()
@@ -720,11 +774,16 @@ impl Toolbar {
             vec![Item::CopyToClipboard],
             vec![Item::ShutterSound],
         ];
+        // The panel of a video has only some of them.
+        let rows: Vec<Vec<Item>> = rows
+            .into_iter()
+            .filter(|r| self.layout.items.iter().any(|(i, _)| *i == r[0]))
+            .collect();
         let at = self
             .focus
             .and_then(|f| rows.iter().position(|r| r.contains(&f)));
         let next = match (at, down) {
-            (None, _) => 1,
+            (None, _) => 1.min(rows.len() - 1),
             (Some(i), true) => (i + 1).min(rows.len() - 1),
             (Some(i), false) => i.saturating_sub(1),
         };

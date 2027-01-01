@@ -6,6 +6,9 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
+    Photo,
+    Video,
+    Record,
     Screen,
     Window,
     Region,
@@ -23,6 +26,15 @@ pub enum Icon {
 /// The icon's SVG on a 24 x 24 grid; `COLOR` stands for the stroke color.
 fn svg(icon: Icon) -> &'static str {
     match icon {
+        Icon::Photo => {
+            r#"<path d="M3.5 8.5a1.5 1.5 0 0 1 1.5-1.5h3l1.5-2.5h5L16 7h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/><circle cx="12" cy="13" r="3.5"/>"#
+        }
+        Icon::Video => {
+            r#"<rect x="3" y="6.5" width="12.5" height="11" rx="2"/><path d="M15.5 10.5l5.5-3v9l-5.5-3"/>"#
+        }
+        Icon::Record => {
+            r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5M11 12h2"/>"#
+        }
         Icon::Screen => {
             r#"<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5v3.5"/>"#
         }
