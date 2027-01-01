@@ -70,11 +70,17 @@ impl Fit {
         }
     }
 
-    /// The same video from a source of another size.
+    /// The same video from a source of another size. Without a region all of it is shown, also an odd row or column.
     pub fn resized(self, buffer: (u32, u32), region: Option<Area>) -> Fit {
         Fit {
             buffer,
-            part: part(buffer, self.turn, region),
+            part: match region {
+                Some(_) => part(buffer, self.turn, region),
+                None => {
+                    let (w, h) = upright(buffer, self.turn);
+                    (0, 0, w, h)
+                }
+            },
             ..self
         }
     }

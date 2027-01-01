@@ -3,17 +3,23 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 use gstreamer as gst;
 use gstreamer::prelude::*;
+
+use crate::pipeline::said;
+
+/// Encoding again is given up when nothing has come out for this long.
+const STUCK: Duration = Duration::from_secs(600);
 
 /// Turns a file written in pieces into an ordinary one, which every program can seek in and edit. The streams are
 /// copied as they are. Until the new file is whole the old one stays.
 pub fn tidy(file: &Path) -> Result<()> {
     let name = file.file_name().context("no file name")?.to_string_lossy();
     let new = file.with_file_name(format!(".{name}.part"));
-    let outcome = copy_streams(file, &new, None, 120)
+    let outcome = copy_streams(file, &new, None, Some(Duration::from_secs(120)))
         .and_then(|()| std::fs::File::open(&new)?.sync_all().context("sync"))
         .and_then(|()| std::fs::rename(&new, file).context("rename"));
     if outcome.is_err() {
@@ -30,7 +36,8 @@ const H265: [&str; 3] = [
     "video/x-raw,format=NV12 ! nvh265enc rc-mode=vbr bitrate=0 const-quality=31 preset=p6 bframes=2 rc-lookahead=20 \
      gop-size=300 ! h265parse",
     "video/x-raw,format=NV12 ! vah265enc rate-control=cqp qpi=28 qpp=28 key-int-max=300 ! h265parse",
-    "video/x-raw,format=I420 ! x265enc speed-preset=veryfast key-int-max=300 \
+    // The pictures keep their own times; x265 only refuses to start without a rate.
+    "video/x-raw,format=I420 ! capssetter caps=video/x-raw,framerate=60/1 ! x265enc speed-preset=veryfast key-int-max=300 \
      option-string=\"crf=24:pools=4\" ! h265parse",
 ];
 
@@ -40,10 +47,13 @@ pub fn shrink(from: &Path, to: &Path, av1: bool) -> Result<()> {
     gst::init()?;
     let mut last = anyhow!("no encoder is installed");
     for encoder in av1.then_some(AV1).into_iter().chain(H265) {
-        match copy_streams(from, to, Some(encoder), u64::MAX) {
+        match copy_streams(from, to, Some(encoder), None) {
             Ok(()) => return std::fs::File::open(to)?.sync_all().context("sync"),
             Err(e) => {
-                let name = encoder.split(' ').nth(2).unwrap_or_default();
+                let name = encoder
+                    .split(' ')
+                    .find(|w| w.ends_with("enc"))
+                    .unwrap_or_default();
                 cosmic_ext_log::warning!("encoder-refused", "{name} does not work here: {e:#}");
                 last = e;
             }
@@ -53,8 +63,13 @@ pub fn shrink(from: &Path, to: &Path, av1: bool) -> Result<()> {
 }
 
 /// Copies sound and pictures to a new file. With `encoder`, in `gst-launch` words, the pictures are encoded again, and
-/// it is an error if one is missing afterwards.
-fn copy_streams(from: &Path, to: &Path, encoder: Option<&'static str>, seconds: u64) -> Result<()> {
+/// it is an error if one is missing afterwards. Without a limit it goes on for as long as pictures come out.
+fn copy_streams(
+    from: &Path,
+    to: &Path,
+    encoder: Option<&'static str>,
+    limit: Option<Duration>,
+) -> Result<()> {
     let counts: Arc<[AtomicU64; 2]> = Arc::default();
     let pipeline = gst::Pipeline::new();
     let make = |kind: &str| {
@@ -86,10 +101,11 @@ fn copy_streams(from: &Path, to: &Path, encoder: Option<&'static str>, seconds: 
             let h265 = pad
                 .current_caps()
                 .is_some_and(|c| c.to_string().starts_with("video/x-h265"));
-            let (parser, decoder) = match pad.name().as_str() {
-                n if n.starts_with("audio") => ("aacparse", None),
-                _ if h265 => ("h265parse", Some("avdec_h265")),
-                _ => ("h264parse", Some("avdec_h264")),
+            let sound = pad.name().starts_with("audio");
+            let (parser, decoder) = match sound {
+                true => ("aacparse", None),
+                false if h265 => ("h265parse", Some("avdec_h265")),
+                false => ("h264parse", Some("avdec_h264")),
             };
             let again = encoder.zip(decoder);
             let words = match again {
@@ -98,10 +114,13 @@ fn copy_streams(from: &Path, to: &Path, encoder: Option<&'static str>, seconds: 
                 }
                 None => parser.to_owned(),
             };
+            // Pictures can be seconds apart, and an encoder holds back dozens. A limit on the sound that waits for them
+            // would keep the next picture from being read.
+            let most = if sound { 0u64 } else { 10_000_000_000 };
             let linked = (|| -> Result<()> {
                 let part = gst::parse::bin_from_description(
                     &format!(
-                        "{words} ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=10000000000"
+                        "{words} ! queue max-size-buffers=0 max-size-bytes=0 max-size-time={most}"
                     ),
                     true,
                 )?;
@@ -110,7 +129,11 @@ fn copy_streams(from: &Path, to: &Path, encoder: Option<&'static str>, seconds: 
                 let (sink, src) = (part.static_pad("sink"), part.static_pad("src"));
                 let sink = sink.context("no pad")?;
                 if again.is_some() {
-                    for (i, pad) in [Some(&sink), src.as_ref()].into_iter().flatten().enumerate() {
+                    for (i, pad) in [Some(&sink), src.as_ref()]
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                    {
                         let counts = counts.clone();
                         pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
                             counts[i].fetch_add(1, Ordering::Relaxed);
@@ -130,17 +153,24 @@ fn copy_streams(from: &Path, to: &Path, encoder: Option<&'static str>, seconds: 
     let outcome = (|| -> Result<()> {
         pipeline.set_state(gst::State::Playing)?;
         let wanted = [gst::MessageType::Eos, gst::MessageType::Error];
-        let longest = gst::ClockTime::from_seconds(seconds.min(u64::from(u32::MAX)));
-        match pipeline
-            .bus()
-            .context("no bus")?
-            .timed_pop_filtered(longest, &wanted)
-        {
-            Some(m) => match m.view() {
-                gst::MessageView::Error(e) => bail!("{} {:?}", e.error(), e.debug()),
-                _ => Ok(()),
-            },
-            None => bail!("took too long"),
+        let bus = pipeline.bus().context("no bus")?;
+        let (mut since, mut out) = (Instant::now(), 0);
+        loop {
+            match bus.timed_pop_filtered(gst::ClockTime::from_seconds(1), &wanted) {
+                Some(m) => match m.view() {
+                    gst::MessageView::Error(e) => bail!("{}", said(&e.error())),
+                    _ => return Ok(()),
+                },
+                None => {
+                    let now_out = counts[1].load(Ordering::Relaxed);
+                    if limit.is_none() && now_out != out {
+                        (since, out) = (Instant::now(), now_out);
+                    }
+                    if since.elapsed() > limit.unwrap_or(STUCK) {
+                        bail!("took too long");
+                    }
+                }
+            }
         }
     })();
     let _ = pipeline.set_state(gst::State::Null);

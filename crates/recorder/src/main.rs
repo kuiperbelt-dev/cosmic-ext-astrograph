@@ -77,6 +77,7 @@ struct Capture {
     qh: QueueHandle<State>,
     state: State,
     source: ExtImageCaptureSourceV1,
+    options: Options,
     sessions: Vec<ExtImageCopyCaptureSessionV1>,
 }
 
@@ -139,10 +140,25 @@ impl Capture {
             qh,
             state,
             source,
+            options,
             sessions,
         };
         capture.wait(|s| s.constraints.is_some()).map_err(refused)?;
         Ok(capture)
+    }
+
+    /// Starts the sessions anew for a source that changed its size. The compositor draws only the old size for a session
+    /// that has not failed by itself.
+    fn renew(&mut self) -> Result<()> {
+        let copy = self.state.copy.clone().context("no image capture")?;
+        for session in self.sessions.drain(..) {
+            session.destroy();
+        }
+        self.state.forget_constraints();
+        self.sessions = (0..SESSIONS)
+            .map(|i| copy.create_session(&self.source, self.options, &self.qh, i))
+            .collect();
+        self.wait(|s| s.constraints.is_some())
     }
 
     /// Reads events until `done`, for at most [`PATIENCE`].
@@ -210,15 +226,17 @@ impl Capture {
     }
 
     /// Asks a session to fill its buffer. Each session has one of its own, because the compositor writes only what
-    /// changed since that session's last picture.
-    fn ask(&mut self, session: usize, slots: &Slots) -> Asked {
+    /// changed since that session's last picture. `whole` is for a buffer that does not hold that picture.
+    fn ask(&mut self, session: usize, slots: &Slots, whole: bool) -> Asked {
         // The compositor can write the changed parts of a turned screen in the wrong place, so a turned one is asked
         // for whole.
         let turned = self.state.frames.iter().any(|f| f.turn != 0);
         self.state.frames[session] = wayland::Frame::default();
         let frame = self.sessions[session].create_frame(&self.qh, session);
         frame.attach_buffer(&slots.slots[session].buffer);
-        if turned && let Some(c) = &self.state.constraints {
+        if (turned || whole)
+            && let Some(c) = &self.state.constraints
+        {
             frame.damage_buffer(0, 0, c.size.0 as i32, c.size.1 as i32);
         }
         frame.capture();
@@ -230,7 +248,7 @@ impl Capture {
 
     /// One whole picture in the first slot, and how it is turned.
     fn first(&mut self, slots: &Slots) -> Result<Turn> {
-        let asked = self.ask(0, slots);
+        let asked = self.ask(0, slots, true);
         let waited = self.wait(|s| s.frames[0].answer != Answer::Waiting);
         asked.frame.destroy();
         waited?;
@@ -315,14 +333,7 @@ fn choose(
                     "The encoder {} does not work here: {e:#}",
                     candidate.name
                 );
-                let text = format!("{e:#}");
-                let trouble = if text.starts_with("sound") {
-                    Trouble::Sound
-                } else if text.starts_with("file") {
-                    Trouble::File
-                } else {
-                    Trouble::Encoder
-                };
+                let trouble = trouble(&e, &capture.state);
                 last = (trouble, e);
                 if trouble != Trouble::Encoder {
                     break;
@@ -331,6 +342,21 @@ fn choose(
         }
     }
     Err(last)
+}
+
+/// What to tell the person about an error before anything was recorded. The pipeline's errors begin with the name of the
+/// element they come from.
+fn trouble(e: &anyhow::Error, state: &State) -> Trouble {
+    let text = format!("{e:#}");
+    if state.stopped {
+        Trouble::Gone
+    } else if text.starts_with("sound") {
+        Trouble::Sound
+    } else if text.starts_with("file") {
+        Trouble::File
+    } else {
+        Trouble::Encoder
+    }
 }
 
 fn free_space(file: &Path) -> Option<u64> {
@@ -455,6 +481,12 @@ fn record(
         }
 
         if resize && asked.iter().all(Option::is_none) {
+            if let Err(e) = capture.renew() {
+                if capture.state.stopped {
+                    continue;
+                }
+                return Err(e);
+            }
             // The pipeline keeps what it still reads of the old buffers alive.
             let slots = capture.slots(&ready.candidate)?;
             let size = capture.state.constraints.as_ref().context("no size")?.size;
@@ -468,7 +500,7 @@ fn record(
         for i in 0..SESSIONS {
             if asked[i].is_none() && !resize && now >= not_before[i] && ready.slots.slots[i].free()
             {
-                asked[i] = Some(capture.ask(i, &ready.slots));
+                asked[i] = Some(capture.ask(i, &ready.slots, false));
             }
         }
         let wait = (0..SESSIONS)
@@ -615,6 +647,12 @@ fn run() -> Result<(), (Trouble, anyhow::Error, Option<PathBuf>)> {
         }
         Ok(Ending::Saved(end)) => {
             let end = match ready.pipeline.finish() {
+                // Stopped before the first picture was through.
+                Ok(()) if length() == 0 => {
+                    let _ = std::fs::remove_file(&job.file);
+                    report(&Report::Canceled);
+                    return Ok(());
+                }
                 Ok(()) => {
                     tidy(&job.file);
                     end
@@ -632,7 +670,9 @@ fn run() -> Result<(), (Trouble, anyhow::Error, Option<PathBuf>)> {
                 end,
             });
         }
-        Err(e) if length() == 0 => return Err((Trouble::Encoder, e, left_over)),
+        Err(e) if length() == 0 => {
+            return Err((trouble(&e, &capture.state), e, left_over));
+        }
         Err(e) => {
             cosmic_ext_log::error!("recording-broke", "The recording broke off: {e:#}");
             // The pieces already on disk play without this; it only tidies the file.

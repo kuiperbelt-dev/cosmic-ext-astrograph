@@ -98,6 +98,12 @@ pub struct State {
 const KEPT: u64 = 500_000_000;
 
 impl State {
+    /// The next `done` of a new first session sets them again.
+    pub fn forget_constraints(&mut self) {
+        self.constraints = None;
+        self.coming = Constraints::default();
+    }
+
     fn pointer_now(&mut self, place: Option<(i32, i32)>) {
         let now = crate::monotonic();
         self.pointer.push_back((now, place));

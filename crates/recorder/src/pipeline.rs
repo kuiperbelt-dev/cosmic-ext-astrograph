@@ -47,6 +47,13 @@ impl Bell {
     }
 }
 
+/// What a GStreamer error says, without the file names in it.
+pub fn said(e: &gst::glib::Error) -> String {
+    let text = e.to_string();
+    let plain = text.split(['"', '/']).next().unwrap_or_default();
+    plain.trim_end().to_owned()
+}
+
 /// A buffer's time in the pipeline, in nanoseconds, and what it was worked out from. Encoders count from a number of
 /// their own.
 fn running_time(
@@ -77,6 +84,9 @@ fn finish_drawing(buffer: &gst::BufferRef) {
     });
 }
 
+/// How long the last picture of a file is shown, in nanoseconds.
+const PICTURE: u64 = 1_000_000_000 / 60;
+
 /// What the encoder has been given and has given back.
 #[derive(Default)]
 struct Work {
@@ -84,6 +94,7 @@ struct Work {
     pending: Vec<(u64, Arc<()>)>,
     given: u64,
     encoded: u64,
+    /// When it last gave one back, or was given one while it owed next to nothing.
     last_answer: Option<Instant>,
 }
 
@@ -225,7 +236,8 @@ impl Pipeline {
                         let buffer = buffer.make_mut();
                         buffer.set_pts(time);
                         buffer.set_dts(time);
-                        buffer.set_duration(gst::ClockTime::NONE);
+                        // It counts only for the last picture. Without one, that picture is lost when the file is copied.
+                        buffer.set_duration(gst::ClockTime::from_nseconds(PICTURE));
                         gst::PadProbeReturn::Ok
                     }
                     None => gst::PadProbeReturn::Drop,
@@ -265,7 +277,11 @@ impl Pipeline {
             work,
             last: None,
         };
-        pipeline.pipeline.set_state(gst::State::Playing)?;
+        if let Err(e) = pipeline.pipeline.set_state(gst::State::Playing) {
+            // The bus knows which element refused.
+            pipeline.trouble()?;
+            return Err(e.into());
+        }
         Ok(pipeline)
     }
 
@@ -296,6 +312,9 @@ impl Pipeline {
         {
             let mut work = self.work.lock().unwrap();
             work.pending.push((at, slot.hold()));
+            if work.given <= work.encoded + 2 && work.last_answer.is_some() {
+                work.last_answer = Some(Instant::now());
+            }
             work.given += 1;
         }
         self.source
@@ -363,7 +382,7 @@ impl Pipeline {
         while let Some(message) = bus.pop_filtered(&[gst::MessageType::Error]) {
             if let gst::MessageView::Error(e) = message.view() {
                 let from = message.src().map(|s| s.name().to_string());
-                bail!("{}: {}", from.unwrap_or_default(), e.error());
+                bail!("{}: {}", from.unwrap_or_default(), said(&e.error()));
             }
         }
         Ok(())
@@ -393,7 +412,7 @@ impl Pipeline {
         let wanted = [gst::MessageType::Eos, gst::MessageType::Error];
         match bus.timed_pop_filtered(gst::ClockTime::from_seconds(30), &wanted) {
             Some(m) => match m.view() {
-                gst::MessageView::Error(e) => bail!("finishing: {}", e.error()),
+                gst::MessageView::Error(e) => bail!("finishing: {}", said(&e.error())),
                 _ => Ok(()),
             },
             None => bail!("finishing took too long"),
