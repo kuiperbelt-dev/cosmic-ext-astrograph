@@ -93,7 +93,7 @@ pub trait Thumbnails: Send + Sync {
     /// Takes every thumbnail off the screen and returns once the compositor has done so, so the next capture does
     /// not contain them. Returns at once when there are none.
     fn hide(&self);
-    /// Brings the thumbnails back.
+    /// Brings the thumbnails back, once it was called as often as `hide`.
     fn show(&self);
 }
 
@@ -107,7 +107,8 @@ impl Thumbnails for NoThumbnails {
 }
 
 pub(crate) enum Cmd {
-    Add(NewShot),
+    /// With `true` it waits for `Show` to appear.
+    Add(NewShot, bool),
     Hide(Sender<()>),
     Show,
 }
@@ -150,6 +151,8 @@ pub(crate) struct Shared {
 /// The real thumbnails. The thread starts with the first card and ends with the last card or pin.
 pub struct Thumbs {
     shared: Arc<Shared>,
+    /// How many want the thumbnails hidden: a capture, a recording.
+    hiding: Mutex<usize>,
     make: Box<dyn Fn() -> Config + Send + Sync>,
 }
 
@@ -163,6 +166,7 @@ impl Thumbs {
                 handle: Mutex::new(None),
                 cards: AtomicUsize::new(0),
             }),
+            hiding: Mutex::new(0),
             make: Box::new(make),
         }
     }
@@ -181,7 +185,7 @@ impl Thumbs {
                         "The thumbnail thread was gone; a new one starts"
                     );
                     self.shared.cards.store(0, Ordering::Release);
-                    if matches!(back, Cmd::Add(_)) {
+                    if matches!(back, Cmd::Add(..)) {
                         self.shared.cards.store(1, Ordering::Release);
                     }
                     cmd = back;
@@ -211,11 +215,13 @@ impl Thumbs {
 
 impl Thumbnails for Thumbs {
     fn add(&self, shot: NewShot) {
+        let hiding = self.hiding.lock().unwrap();
         self.shared.cards.fetch_add(1, Ordering::AcqRel);
-        self.send(Cmd::Add(shot));
+        self.send(Cmd::Add(shot, *hiding > 0));
     }
 
     fn hide(&self) {
+        *self.hiding.lock().unwrap() += 1;
         if self.shared.cards.load(Ordering::Acquire) == 0 {
             return;
         }
@@ -238,7 +244,9 @@ impl Thumbnails for Thumbs {
     }
 
     fn show(&self) {
-        if self.shared.cards.load(Ordering::Acquire) == 0 {
+        let mut hiding = self.hiding.lock().unwrap();
+        *hiding = hiding.saturating_sub(1);
+        if *hiding > 0 || self.shared.cards.load(Ordering::Acquire) == 0 {
             return;
         }
         self.send(Cmd::Show);

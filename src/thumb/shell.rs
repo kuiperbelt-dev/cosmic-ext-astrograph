@@ -167,7 +167,7 @@ fn finish_without(rx: &Receiver<Cmd>, shared: &Shared) {
     let mut handle = shared.handle.lock().unwrap();
     while let Ok(cmd) = rx.try_recv() {
         match cmd {
-            Cmd::Add(_) => {
+            Cmd::Add(..) => {
                 shared
                     .cards
                     .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
@@ -372,7 +372,10 @@ impl Shell {
 
     fn command(&mut self, cmd: Cmd) {
         match cmd {
-            Cmd::Add(shot) => self.add(shot),
+            Cmd::Add(shot, hidden) => {
+                self.hidden |= hidden;
+                self.add(shot);
+            }
             Cmd::Hide(ack) => {
                 self.hidden = true;
                 for s in &mut self.screens {

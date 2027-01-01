@@ -16,6 +16,8 @@ const PATH: &str = "/StatusNotifierItem";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 /// A stop button in red, which no panel recolors: recording is on, and a click ends it.
 const ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#e01b24"/><rect x="7.5" y="7.5" width="9" height="9" rx="1.5" fill="#ffffff"/></svg>"##;
+/// The same place without the button: the file is being finished, and a click does nothing.
+const SAVING_ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#77767b"/><g fill="#ffffff"><circle cx="7" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="17" cy="12" r="1.8"/></g></svg>"##;
 /// The sizes it is offered in, in pixels.
 const SIZES: [u32; 4] = [24, 32, 48, 64];
 /// How long the bus or the watcher may take to answer.
@@ -32,12 +34,12 @@ struct ToolTip {
     text: String,
 }
 
-/// [`ICON`] as the protocol wants it: alpha, red, green, blue, not premultiplied.
-fn pixmaps() -> Pixmaps {
+/// An icon as the protocol wants it: alpha, red, green, blue, not premultiplied.
+fn pixmaps(icon: &str) -> Pixmaps {
     SIZES
         .iter()
         .map(|&px| {
-            let mut bytes = render_svg(ICON, px);
+            let mut bytes = render_svg(icon, px);
             for p in bytes.chunks_exact_mut(4) {
                 let a = p[3];
                 let plain = |c: u8| match a {
@@ -55,6 +57,16 @@ fn pixmaps() -> Pixmaps {
 struct Item {
     asks: Sender<Ask>,
     stage: Arc<Mutex<Stage>>,
+}
+
+impl Item {
+    fn saving(&self) -> bool {
+        *self.stage.lock().unwrap() == Stage::Saving
+    }
+
+    fn picture(&self) -> Pixmaps {
+        pixmaps(if self.saving() { SAVING_ICON } else { ICON })
+    }
 }
 
 #[zbus::interface(name = "org.kde.StatusNotifierItem")]
@@ -91,7 +103,11 @@ impl Item {
 
     #[zbus(property)]
     fn title(&self) -> String {
-        fl!("record-icon-title")
+        if self.saving() {
+            fl!("record-saving")
+        } else {
+            fl!("record-icon-title")
+        }
     }
 
     #[zbus(property)]
@@ -111,7 +127,7 @@ impl Item {
 
     #[zbus(property)]
     fn icon_pixmap(&self) -> Pixmaps {
-        pixmaps()
+        self.picture()
     }
 
     #[zbus(property)]
@@ -123,8 +139,12 @@ impl Item {
     fn tool_tip(&self) -> ToolTip {
         ToolTip {
             icon: String::new(),
-            pixmaps: pixmaps(),
-            title: fl!("record-icon-tip"),
+            pixmaps: self.picture(),
+            title: if self.saving() {
+                fl!("record-saving")
+            } else {
+                fl!("record-icon-tip")
+            },
             text: String::new(),
         }
     }
@@ -132,7 +152,7 @@ impl Item {
 
 /// The icon is in the panel for as long as this lives.
 pub struct Tray {
-    _conn: zbus::blocking::Connection,
+    conn: zbus::blocking::Connection,
 }
 
 impl Tray {
@@ -170,6 +190,19 @@ impl Tray {
             "RegisterStatusNotifierItem",
             &name.as_str(),
         )?;
-        Ok(Tray { _conn: conn })
+        Ok(Tray { conn })
+    }
+
+    /// Has the panel read the icon and its words again.
+    pub fn changed(&self) {
+        for signal in ["NewTitle", "NewIcon", "NewToolTip"] {
+            let _ = self.conn.emit_signal(
+                None::<&str>,
+                PATH,
+                "org.kde.StatusNotifierItem",
+                signal,
+                &(),
+            );
+        }
     }
 }

@@ -18,6 +18,10 @@ use crate::thumb::{NewShot, NoThumbnails, Thumbnails};
 
 /// From the selection to the start.
 const COUNTDOWN: Duration = Duration::from_secs(3);
+/// How long the recorder may take to finish the file. Its own limits for that add up to less.
+const SAVING: Duration = Duration::from_secs(180);
+/// How long it may take to give up during the countdown, and to end after its last report.
+const ENDING: Duration = Duration::from_secs(15);
 
 /// What a recording needs. `shot` is the card for the finished file, `None` for no card.
 pub struct Wanted {
@@ -79,16 +83,18 @@ impl Recordings {
         self.running.lock().unwrap().is_some()
     }
 
-    /// Stops the recording in progress, or its countdown. Says what it did, `None` with nothing to stop.
+    /// Stops the recording in progress, or its countdown. Says what it did, `None` with nothing to stop; one that is
+    /// being saved is stopped already.
     pub fn stop(&self) -> Option<&'static str> {
         let running = self.running.lock().unwrap();
         let running = running.as_ref()?;
-        let _ = running.events.send(Event::Ask(Ask::Stop));
-        Some(match running.state {
+        let answer = match running.state {
             State::Counting => "canceled",
             State::Recording => "recording stopped",
-            State::Saving => "saving the recording",
-        })
+            State::Saving => return None,
+        };
+        let _ = running.events.send(Event::Ask(Ask::Stop));
+        Some(answer)
     }
 
     /// Starts the countdown and returns. What goes wrong from here on is a notification.
@@ -97,13 +103,21 @@ impl Recordings {
         {
             let mut running = self.running.lock().unwrap();
             if running.is_some() {
-                let _ = std::fs::remove_file(&wanted.job.file);
+                drop(running);
+                remove_empty(&wanted.job.file);
+                self.notifier
+                    .failure(&fl!("recording-failed"), &fl!("recording-still-saving"));
                 return;
             }
             *running = Some(Running {
                 state: State::Counting,
                 events: events.clone(),
             });
+        }
+        // A window is recorded by itself; anything else would have the thumbnails in the picture.
+        let covered = !wanted.area.window;
+        if covered {
+            self.thumbs.hide();
         }
         let session = Session {
             signs: self.signs.clone(),
@@ -113,7 +127,7 @@ impl Recordings {
         };
         std::thread::Builder::new()
             .name("recording".into())
-            .spawn(move || session.run(wanted, events, queue))
+            .spawn(move || session.run(wanted, events, queue, covered))
             .expect("start the recording thread");
     }
 }
@@ -137,27 +151,39 @@ struct Session {
     running: Arc<Mutex<Option<Running>>>,
 }
 
-/// Frees the place for the next recording, also when the thread panics.
-struct Place(Arc<Mutex<Option<Running>>>, Arc<dyn Signs>);
+/// Frees the place for the next recording and the screen, also when the thread panics.
+struct Place {
+    running: Arc<Mutex<Option<Running>>>,
+    signs: Arc<dyn Signs>,
+    /// The thumbnails to bring back.
+    hidden: Option<Arc<dyn Thumbnails>>,
+}
 
 impl Drop for Place {
     fn drop(&mut self) {
-        self.1.close();
-        if let Ok(mut running) = self.0.lock() {
+        self.signs.close();
+        if let Some(thumbs) = &self.hidden {
+            thumbs.show();
+        }
+        if let Ok(mut running) = self.running.lock() {
             *running = None;
         }
     }
 }
 
 impl Session {
-    fn run(self, wanted: Wanted, events: Sender<Event>, queue: Receiver<Event>) {
+    fn run(self, wanted: Wanted, events: Sender<Event>, queue: Receiver<Event>, covered: bool) {
         let Wanted {
             job,
             area,
             shot,
             shrink,
         } = wanted;
-        let place = Place(self.running.clone(), self.signs.clone());
+        let place = Place {
+            running: self.running.clone(),
+            signs: self.signs.clone(),
+            hidden: covered.then(|| self.thumbs.clone()),
+        };
         let until = Instant::now() + COUNTDOWN;
         let (asks, asked) = mpsc::channel();
         self.signs.open(area, Stage::Counting { until }, asks);
@@ -182,8 +208,7 @@ impl Session {
         let outcome = match start(&job, events) {
             Ok((mut child, orders)) => {
                 let outcome = self.follow(orders, &queue, until);
-                // Its last report is read, or its output is closed.
-                let _ = child.wait();
+                reap(&mut child);
                 outcome
             }
             Err(e) => {
@@ -192,7 +217,7 @@ impl Session {
                     "The recorder could not be started: {:?}",
                     e.kind()
                 );
-                Outcome::Failed(Trouble::Encoder)
+                Outcome::Crashed
             }
         };
         drop(place);
@@ -214,22 +239,34 @@ impl Session {
         let (mut ready, mut sent) = (false, false);
         let mut before = Duration::ZERO;
         let mut since: Option<Instant> = None;
+        // When the recorder has to be done, once it was told to stop or to give up.
+        let mut due: Option<Instant> = None;
         loop {
-            let event = if ready && !sent {
-                match queue.recv_timeout(until.saturating_duration_since(Instant::now())) {
-                    Ok(event) => event,
-                    Err(RecvTimeoutError::Timeout) => {
-                        order(Order::Start);
-                        sent = true;
-                        continue;
+            let start = (ready && !sent && due.is_none()).then_some(until);
+            let event = match due.or(start) {
+                Some(at) => {
+                    match queue.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                        Ok(event) => event,
+                        Err(RecvTimeoutError::Timeout) if due.is_none() => {
+                            order(Order::Start);
+                            sent = true;
+                            continue;
+                        }
+                        Err(RecvTimeoutError::Timeout) => {
+                            cosmic_ext_log::error!("recorder-stuck", "The recorder did not end");
+                            return if sent {
+                                Outcome::Crashed
+                            } else {
+                                Outcome::Canceled
+                            };
+                        }
+                        Err(RecvTimeoutError::Disconnected) => return Outcome::Crashed,
                     }
-                    Err(RecvTimeoutError::Disconnected) => return Outcome::Crashed,
                 }
-            } else {
-                match queue.recv() {
+                None => match queue.recv() {
                     Ok(event) => event,
                     Err(_) => return Outcome::Crashed,
-                }
+                },
             };
             match event {
                 Event::Report(report) => match report {
@@ -266,10 +303,15 @@ impl Session {
                 },
                 Event::Ask(Ask::Stop) if sent => {
                     order(Order::Stop);
+                    due.get_or_insert_with(|| Instant::now() + SAVING);
                     self.state(State::Saving);
                     self.signs.stage(Stage::Saving);
                 }
-                Event::Ask(Ask::Stop) => order(Order::Cancel),
+                Event::Ask(Ask::Stop) => {
+                    order(Order::Cancel);
+                    due.get_or_insert_with(|| Instant::now() + ENDING);
+                    self.signs.close();
+                }
                 Event::Ask(Ask::Pause) => order(Order::Pause),
                 Event::Ask(Ask::Resume) => order(Order::Resume),
                 Event::Ended => return Outcome::Crashed,
@@ -285,6 +327,14 @@ impl Session {
         shrink: Option<Smaller>,
     ) {
         let problem = |text: String| self.notifier.failure(&fl!("recording-problem"), &text);
+        // Nothing more is written after a recording that broke off or filled the disk.
+        let whole = matches!(
+            outcome,
+            Outcome::Saved {
+                end: End::Asked | End::Gone,
+                ..
+            }
+        );
         let length = match outcome {
             Outcome::Canceled => {
                 cosmic_ext_log::debug!("recording-canceled", "recording canceled");
@@ -325,7 +375,7 @@ impl Session {
             shot.source.set_length(length);
             self.thumbs.add(shot);
         }
-        if let (Some(job), Some(_)) = (shrink, length) {
+        if let Some(job) = shrink.filter(|_| whole) {
             super::shrink::start(job, self.notifier.clone(), false);
         }
     }
@@ -353,6 +403,20 @@ fn start(job: &Job, events: Sender<Event>) -> std::io::Result<(Child, impl Write
         let _ = events.send(Event::Ended);
     });
     Ok((child, orders))
+}
+
+/// Waits for the recorder, whose last report is read or is not coming. One that stays is killed.
+fn reap(child: &mut Child) {
+    let until = Instant::now() + ENDING;
+    while matches!(child.try_wait(), Ok(None)) {
+        if Instant::now() >= until {
+            cosmic_ext_log::warning!("recorder-killed", "The recorder had to be killed");
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// The recorder beside this program, else the one on the search path.

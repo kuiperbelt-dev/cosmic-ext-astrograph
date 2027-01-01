@@ -251,7 +251,7 @@ Ctrl+A selects all and Ctrl+V pastes. Tab does nothing until you finish.
 ## Command line
 
 ```
-cosmic-ext-astrograph region            open the selection; again to close it
+cosmic-ext-astrograph region            open the selection; again to close it. Ends a recording
 cosmic-ext-astrograph window            open it in window mode
 cosmic-ext-astrograph screen [NAME]     take a whole screen
 cosmic-ext-astrograph desktop           all screens in one picture

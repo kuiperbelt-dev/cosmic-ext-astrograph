@@ -1062,7 +1062,6 @@ impl Overlay {
         }
     }
 
-    /// Computes the toolbar's layout for the screen it is on.
     /// Lays the toolbar out for the screen it is on.
     fn relayout_bar(&self, session: &Session, bar: &mut Bar) {
         let Some(screen) = session.screens.get(bar.screen) else {

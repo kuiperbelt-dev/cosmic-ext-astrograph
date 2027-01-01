@@ -173,6 +173,9 @@ impl Work {
                     Some(Cmd::Stage(next)) => {
                         self.stage = next;
                         *stage.lock().unwrap() = next;
+                        if let Some(tray) = tray.as_ref().filter(|_| next == Stage::Saving) {
+                            tray.changed();
+                        }
                     }
                     Some(Cmd::Close(ack)) => {
                         if let Some(board) = board.take() {

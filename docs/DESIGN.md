@@ -225,14 +225,14 @@ keys and the list come from one table (`editor/keys`). Tab moves between buttons
 
 1. Choose Video. The frozen picture goes away; selection happens on the live screen.
 2. A region stays on show with handles until Record or Enter is pressed. A window starts with a click.
-3. A short 3-2-1 countdown (can be turned off), then recording starts.
-4. Stop with Super + Shift + S, or the stop button. The thumbnail appears; clicking it opens trimming.
+3. A short 3-2-1 countdown, then recording starts. The thumbnails stay hidden until it ends.
+4. Stop with Super + Shift + S, or the stop button. The thumbnail appears; clicking it plays the video.
 
 - **The signs.** A recording icon in the panel, always; a click stops. Beside it a small pill with the time, **Pause** and
   **Stop**, placed where it is not in the picture: outside a region, anywhere for a window, on another screen for a whole
   screen. If neither can be shown, nothing is recorded.
 - **A red border** surrounds a recorded region, drawn outside the recorded pixels.
-- **Sound**: microphone (pick one, or none) and system audio, each its own switch, both off at
+- **Sound**: the default microphone and the system audio, one of them or both, off at
   first. Both on are mixed to one track.
 - **Pointer**: shown by default. **Highlight** draws a ring around it. The compositor says where the pointer is
   through a cursor session beside the two that capture; the shader that fits the picture draws the ring, at the position
@@ -312,7 +312,7 @@ H.265 on the NVIDIA card takes that size at 60 fps, with the ring too. Wider rec
 ## Structure
 
 One program, one resident service, as in Sextant: a tiny client sends `region`, `screen`,
-`window`, `stop` or `edit FILE` over a Unix socket. The service starts at login.
+`window`, `cancel` or `edit FILE` over a Unix socket. The service starts at login.
 
 - `capture/`: Wayland sessions, buffers, pixel conversion. No UI.
 - `select/`: the overlay. The selection logic (drag, Space, Shift, Alt, nudges, scale) is a pure state machine.

@@ -2,8 +2,8 @@
 Type=Application
 Name=Astrograph
 GenericName=Screenshot
-Comment=Take a picture of a region, a window or a screen
-Keywords=screenshot;screen capture;snip;region;window;
+Comment=Take a picture or a video of a region, a window or a screen
+Keywords=screenshot;screen capture;screen recorder;record;video;snip;region;window;
 Exec=cosmic-ext-astrograph region
 Icon=dev.kuiperbelt.Astrograph
 Terminal=false
