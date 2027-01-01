@@ -79,8 +79,30 @@ struct Pill {
     drawn: Option<(Face, Option<Button>)>,
     hover: Option<Button>,
     pressed: Option<Button>,
+    drag: Option<Drag>,
+}
+
+/// A pill being dragged. The surface that was pressed stays where it is, shown empty, because the compositor tells
+/// the pointer relative to it. A second surface, which the pointer passes through, carries the picture and
+/// follows.
+struct Drag {
     /// Where on the pill it was taken hold of.
-    grab: Option<Point>,
+    grab: Point,
+    to: (i32, i32),
+    ghost: Option<Sheet>,
+    /// The empty picture of the surface that stays.
+    blank: Option<WlBuffer>,
+}
+
+impl Drag {
+    fn destroy(self, state: &mut State) {
+        if let Some(ghost) = self.ghost {
+            ghost.destroy(state);
+        }
+        if let Some(blank) = self.blank {
+            blank.destroy();
+        }
+    }
 }
 
 pub(super) struct Board {
@@ -296,7 +318,10 @@ impl Board {
     }
 
     fn remove_pill(&mut self) {
-        if let Some(pill) = self.pill.take() {
+        if let Some(mut pill) = self.pill.take() {
+            if let Some(drag) = pill.drag.take() {
+                drag.destroy(&mut self.state);
+            }
             pill.sheet.destroy(&mut self.state);
             pill.ring.destroy();
         }
@@ -399,12 +424,7 @@ impl Board {
                 sheet.layer.set_anchor(Anchor::Top | Anchor::Left);
                 sheet.layer.set_size(strip.w as u32, strip.h as u32);
                 sheet.layer.set_margin(strip.y, 0, 0, strip.x);
-                if let Some(compositor) = &self.state.compositor {
-                    // No pointer input: what is under the line gets the clicks.
-                    let nothing = compositor.create_region(&self.qh, ());
-                    sheet.surface.set_input_region(Some(&nothing));
-                    nothing.destroy();
-                }
+                self.let_pointer_through(&sheet.surface);
                 sheet.surface.commit();
                 self.lines.push(Line {
                     sheet,
@@ -439,6 +459,15 @@ impl Board {
                 old.destroy();
             }
             line.color = Some(color);
+        }
+    }
+
+    /// No pointer input: what is under the surface gets the clicks.
+    fn let_pointer_through(&self, surface: &WlSurface) {
+        if let Some(compositor) = &self.state.compositor {
+            let nothing = compositor.create_region(&self.qh, ());
+            surface.set_input_region(Some(&nothing));
+            nothing.destroy();
         }
     }
 
@@ -485,6 +514,11 @@ impl Board {
         if !self.configured(pill.sheet.id) {
             return;
         }
+        // While the pill is dragged the picture goes to the surface that follows the pointer.
+        let ghost = pill.drag.as_ref().and_then(|d| d.ghost.as_ref());
+        if ghost.is_some_and(|g| !self.configured(g.id)) {
+            return;
+        }
         *wait = (*wait).min(next);
         let scale = self.screens[pill.screen].scale;
         let Some(pill) = &mut self.pill else { return };
@@ -510,13 +544,29 @@ impl Board {
             &self.text,
             scale,
         );
-        pill.sheet.viewport.set_destination(w, h);
-        pill.sheet
+        let target = pill
+            .drag
+            .as_ref()
+            .and_then(|d| d.ghost.as_ref())
+            .unwrap_or(&pill.sheet);
+        target.viewport.set_destination(w, h);
+        target
             .surface
             .attach(Some(pill.ring.take_buffer(slot)), 0, 0);
-        pill.sheet.surface.damage_buffer(0, 0, rw, rh);
-        pill.sheet.surface.commit();
+        target.surface.damage_buffer(0, 0, rw, rh);
+        target.surface.commit();
         pill.drawn = Some(picture);
+        // The surface that stays empties once the other one shows the pill.
+        if let Some(drag) = &mut pill.drag
+            && drag.ghost.is_some()
+            && drag.blank.is_none()
+            && let Ok(blank) = pixel_buffer(&self.shm, &self.qh, [0; 4])
+        {
+            pill.sheet.surface.attach(Some(&blank), 0, 0);
+            pill.sheet.surface.damage_buffer(0, 0, 1, 1);
+            pill.sheet.surface.commit();
+            drag.blank = Some(blank);
+        }
     }
 
     fn new_pill(&mut self, screen: usize, at: (i32, i32), layout: Layout) -> Option<Pill> {
@@ -541,7 +591,7 @@ impl Board {
             drawn: None,
             hover: None,
             pressed: None,
-            grab: None,
+            drag: None,
         })
     }
 
@@ -557,7 +607,7 @@ impl Board {
             return;
         }
         let Some(pill) = &mut self.pill else { return };
-        let hover = pill.layout.button_at(p).filter(|_| pill.grab.is_none());
+        let hover = pill.layout.button_at(p).filter(|_| pill.drag.is_none());
         if hover != pill.hover {
             pill.hover = hover;
             let shape = if hover.is_some() {
@@ -598,11 +648,11 @@ impl Board {
                 Input::Motion { x, y, .. } => {
                     self.point(Point::new(x, y));
                     if let Some(pill) = &self.pill
-                        && let Some(grab) = pill.grab
+                        && let Some(drag) = &pill.drag
                     {
                         drag_to = Some((
-                            pill.at.0 + (x - grab.x).round() as i32,
-                            pill.at.1 + (y - grab.y).round() as i32,
+                            pill.at.0 + (x - drag.grab.x).round() as i32,
+                            pill.at.1 + (y - drag.grab.y).round() as i32,
                         ));
                     }
                 }
@@ -634,10 +684,18 @@ impl Board {
                 return;
             }
             pill.pressed = at;
-            pill.grab = at.is_none().then_some(self.pointer);
+            pill.drag = at.is_none().then_some(Drag {
+                grab: self.pointer,
+                to: pill.at,
+                ghost: None,
+                blank: None,
+            });
             return;
         }
-        pill.grab = None;
+        if self.drop_pill() {
+            return;
+        }
+        let Some(pill) = &mut self.pill else { return };
         // A press and a release on the same button is a click; there are none while saving.
         if pill.pressed.take() != at || self.stage == Stage::Saving {
             return;
@@ -654,22 +712,58 @@ impl Board {
     fn drag(&mut self, to: (i32, i32)) {
         let home = self.home();
         let hole = self.hole();
-        let Some(pill) = &mut self.pill else { return };
-        let screen = self.screens[pill.screen].logical;
+        let Some(pill) = &self.pill else { return };
+        let Some(drag) = &pill.drag else { return };
+        let screen = &self.screens[pill.screen];
+        let (index, logical) = (screen.index, screen.logical);
         let hole = hole.filter(|_| Some(pill.screen) == home);
-        let at = place::dragged(pill.at, to, pill.layout.size, screen, hole);
-        if at == pill.at {
+        let (w, h) = pill.layout.size;
+        let at = place::dragged(drag.to, to, (w, h), logical, hole);
+        if at == drag.to {
             return;
         }
-        pill.at = at;
-        self.moved = Some((pill.screen, at));
-        pill.sheet.layer.set_margin(at.1, 0, 0, at.0);
-        pill.sheet.surface.commit();
-        // Motion is told relative to where the pill is; what was sent before it moved would move it twice.
-        if self.roundtrip().is_ok() {
-            self.state
-                .inbox
-                .retain(|i| !matches!(i, Input::Motion { .. }));
+        if drag.ghost.is_none() {
+            let Some(ghost) = self.sheet(Some(index), "astrograph-record-pill") else {
+                return;
+            };
+            ghost.layer.set_anchor(Anchor::Top | Anchor::Left);
+            ghost.layer.set_size(w as u32, h as u32);
+            self.let_pointer_through(&ghost.surface);
+            ghost.surface.commit();
+            if let Some(pill) = &mut self.pill
+                && let Some(drag) = &mut pill.drag
+            {
+                drag.ghost = Some(ghost);
+                pill.drawn = None;
+            }
         }
+        if let Some(drag) = self.pill.as_mut().and_then(|p| p.drag.as_mut())
+            && let Some(ghost) = &drag.ghost
+        {
+            drag.to = at;
+            ghost.layer.set_margin(at.1, 0, 0, at.0);
+            ghost.surface.commit();
+        }
+    }
+
+    /// Puts a dragged pill down where it was taken. False when it was not moved.
+    fn drop_pill(&mut self) -> bool {
+        let Some(pill) = &mut self.pill else {
+            return false;
+        };
+        let Some(drag) = pill.drag.take() else {
+            return false;
+        };
+        if drag.ghost.is_none() {
+            return false;
+        }
+        pill.at = drag.to;
+        pill.drawn = None;
+        self.moved = Some((pill.screen, drag.to));
+        pill.sheet.layer.set_margin(drag.to.1, 0, 0, drag.to.0);
+        // The picture comes back with the next drawing, which follows at once.
+        pill.sheet.surface.commit();
+        drag.destroy(&mut self.state);
+        true
     }
 }
