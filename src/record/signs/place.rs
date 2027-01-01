@@ -14,16 +14,17 @@ const GAP: i32 = 8;
 const MARGIN: i32 = 24;
 
 /// The smallest rectangle of whole logical pixels holding every real pixel the recording takes, at `scale` real
-/// pixels per logical pixel. At a scale that does not put a logical edge on a real pixel it keeps one real pixel
-/// more, so that the compositor's rounding of a surface's size cannot reach inside.
+/// pixels per logical pixel. Where the scale puts the edge or the border's thickness between real pixels it keeps
+/// one real pixel more, so that the compositor's rounding of a surface's place and size cannot reach inside.
 pub fn hole(region: &Rect, scale: f64) -> IRect {
     let scale = if scale > 0.0 { scale } else { 1.0 };
     // Logical values a hair off a whole real pixel count as that pixel.
     let snap = |v: f64| (v * 1e6).round() / 1e6;
+    let thick = snap(f64::from(BORDER) * scale).fract() == 0.0;
     let low = |edge: f64| {
         let pixel = snap(edge * scale).floor();
         let at = snap(pixel / scale).floor();
-        let exact = snap(at * scale).fract() == 0.0;
+        let exact = thick && snap(at * scale).fract() == 0.0;
         (if exact {
             at
         } else {
@@ -33,7 +34,7 @@ pub fn hole(region: &Rect, scale: f64) -> IRect {
     let high = |edge: f64| {
         let pixel = snap(edge * scale).ceil();
         let at = snap(pixel / scale).ceil();
-        let exact = snap(at * scale).fract() == 0.0;
+        let exact = thick && snap(at * scale).fract() == 0.0;
         (if exact {
             at
         } else {
@@ -167,6 +168,11 @@ mod tests {
         assert_eq!(
             hole_of(101.0, 101.0, 100.0, 100.0, 1.5),
             (100, 100, 102, 102)
+        );
+        // At 1.25 the border is two and a half pixels thick, which may be drawn as three.
+        assert_eq!(
+            hole_of(100.0, 100.0, 300.0, 200.0, 1.25),
+            (99, 99, 302, 202)
         );
     }
 
