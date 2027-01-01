@@ -9,17 +9,7 @@ fn small(s: &str) -> i32 {
 }
 
 fn options() -> Options {
-    Options {
-        save_to: SaveTo::Screenshots,
-        ctrl_to: None,
-        timer: Timer::None,
-        show_pointer: false,
-        remember: false,
-        show_thumbnail: true,
-        show_magnifier: false,
-        copy_to_clipboard: true,
-        shutter_sound: true,
-    }
+    Options::default()
 }
 
 fn bar_on(screen: (i32, i32), offer: bool) -> Toolbar {

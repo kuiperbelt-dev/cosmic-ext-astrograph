@@ -287,7 +287,10 @@ impl Painter<'_> {
                     c,
                     fr,
                     &fl!("show-pointer"),
-                    tb.options.show_pointer,
+                    match tb.kind {
+                        Kind::Photo => tb.options.show_pointer,
+                        Kind::Video => tb.options.show_pointer_in_video,
+                    },
                     false,
                     icons,
                     tb,

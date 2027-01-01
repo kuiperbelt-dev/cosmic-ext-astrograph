@@ -17,6 +17,7 @@ pub struct Options {
     pub ctrl_to: Option<SaveTo>,
     pub timer: Timer,
     pub show_pointer: bool,
+    pub show_pointer_in_video: bool,
     pub remember: bool,
     pub show_thumbnail: bool,
     /// Whether selection starts with the magnifier beside the pointer.
@@ -496,7 +497,11 @@ impl Toolbar {
                 vec![Effect::Changed(self.options.clone())]
             }
             Item::ShowPointer => {
-                self.options.show_pointer = !self.options.show_pointer;
+                let shown = match self.kind {
+                    Kind::Photo => &mut self.options.show_pointer,
+                    Kind::Video => &mut self.options.show_pointer_in_video,
+                };
+                *shown = !*shown;
                 vec![Effect::Changed(self.options.clone())]
             }
             Item::Remember => {

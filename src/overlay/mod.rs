@@ -159,6 +159,7 @@ impl Default for Options {
             ctrl_to: None,
             timer: Timer::None,
             show_pointer: false,
+            show_pointer_in_video: true,
             remember: false,
             show_thumbnail: true,
             show_magnifier: false,

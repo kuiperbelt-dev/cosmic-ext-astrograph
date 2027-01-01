@@ -507,6 +507,7 @@ impl Host for Bridge {
                     s.ctrl_to = o.ctrl_to;
                     s.timer = o.timer;
                     s.show_pointer = o.show_pointer;
+                    s.show_pointer_in_video = o.show_pointer_in_video;
                     s.remember_selection = o.remember;
                     s.show_thumbnail = o.show_thumbnail;
                     s.show_magnifier = o.show_magnifier;
@@ -728,6 +729,7 @@ impl Worker {
                     ctrl_to: settings.ctrl_to.clone(),
                     timer: settings.timer,
                     show_pointer: settings.show_pointer,
+                    show_pointer_in_video: settings.show_pointer_in_video,
                     remember: settings.remember_selection,
                     show_thumbnail: settings.show_thumbnail,
                     show_magnifier: settings.show_magnifier,
