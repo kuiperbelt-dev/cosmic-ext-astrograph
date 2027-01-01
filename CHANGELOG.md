@@ -9,9 +9,6 @@
 - **Make smaller**, on a video's thumbnail, writes the video again with more compression while you go on working. The
   first version goes to the trash. **Make smaller when done**, under **Options**, does it for every video, in H.265 or AV1.
 - Screens wider than 4096 pixels can be recorded at full width in H.265, a switch under **Options**.
-
-## 0.2.6 (not released yet)
-
 - The markup window has a button beside **Copy** that you drag into another app to give it the picture as it is
   now, with its marks.
 - A picture dropped on the markup window opens in a window of its own.
