@@ -74,9 +74,18 @@ impl RenderJob {
 
     /// The result as a PNG.
     pub fn png(&self) -> std::io::Result<Vec<u8>> {
+        io::encode(&self.png_picture())
+    }
+
+    /// The result, ready to be encoded as a PNG.
+    pub fn png_picture(&self) -> Picture {
         let mut out = self.export();
+        // A JPEG's profile is not a PNG chunk.
+        if self.pic.format == Format::Jpeg {
+            out.color_chunks.clear();
+        }
         out.format = Format::Png;
-        io::encode(&out)
+        out
     }
 }
 

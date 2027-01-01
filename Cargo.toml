@@ -47,3 +47,7 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 # The software renderer's damage grouping, see vendor/iced_graphics/PATCH.md.
 [patch."https://github.com/pop-os/libcosmic.git"]
 iced_graphics = { path = "vendor/iced_graphics" }
+
+# A dragged type can be asked for with any parameters, see vendor/smithay-clipboard/PATCH.md.
+[patch."https://github.com/pop-os/smithay-clipboard"]
+smithay-clipboard = { path = "vendor/smithay-clipboard" }
