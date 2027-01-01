@@ -123,7 +123,7 @@ Screen. Both share `keys_offer_answered`, so the offer is made once; "Not now" n
 says "Keys set" with Undo and goes by itself; a taken key stays named until OK.
 
 With a timer the frozen picture is dropped, the countdown shows on the live screen, and the
-capture happens at zero. A click on it, the shortcut again, or `cancel` stops it. Esc does not: the countdown
+capture happens at zero. Around a region the screen stays dimmed, with the region's border; clicks go through to what is below. A click on it, the shortcut again, or `cancel` stops it. Esc does not: the countdown
 takes no keyboard focus on purpose, because taking it would close the menu or popup the user is
 setting up for the picture.
 
@@ -420,8 +420,8 @@ The other budgets are still targets.
    runs had 4 opens of about 150 that took 0.8 to 1.5 s. 589 later nested ones and 31 real ones had none, and the
    cause wasn't found.
 3. **Dragging the thumbnail out of a layer surface** into Files, a browser and a chat app.
-4. **Open menus in the picture: done** for GTK 3, GTK 4 and COSMIC Files. Panel applets, browsers and XWayland apps
-   weren't tried.
+4. **Open menus in the picture: done** for GTK 3, GTK 4, COSMIC Files and panel applets. The panel closes its menu as soon as
+   a surface of ours opens, so the capture comes first. Browsers and XWayland apps weren't tried.
 5. **Pointer clicks while recording.** Wayland doesn't tell an app about clicks in other windows. The
    click rings may not be possible, and then they are dropped.
 6. **Selected text quality** from Tesseract on small interface text; scaling up first should help.

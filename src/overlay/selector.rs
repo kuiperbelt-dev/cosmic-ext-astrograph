@@ -828,7 +828,11 @@ impl Worker {
                 ),
                 (None, None) => return Err(SelectError::Failed("the window is not known".into())),
             };
-            match overlay.countdown(&name, scale, seconds) {
+            let region = match &outcome {
+                Outcome::Region { rect, .. } => Some(*rect),
+                _ => None,
+            };
+            match overlay.countdown(&name, scale, region, seconds) {
                 Ok(true) => {}
                 Ok(false) => return Ok(canceled()),
                 Err(e) => return Err(select_error(e)),

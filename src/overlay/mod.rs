@@ -11,9 +11,8 @@
 //! for the label and the magnifier). Every batch of pointer events ends in one commit; nothing waits for a frame
 //! callback.
 //!
-//! Order of events: the layer surfaces open with no buffer, the screens are captured, and only then does the
-//! first picture commit map them. A surface with no buffer takes no keyboard focus, and taking it closes open
-//! menus, which must stay in the picture.
+//! Order of events: the screens are captured, and only then do the layer surfaces open and take the keyboard. That
+//! closes open menus, which must stay in the picture. The panel closes its menus as soon as a surface opens.
 //! The keyboard is exclusive while selecting and given back on every way out: a choice, Esc, an abort, a
 //! screen that appears or vanishes, an error. [`Overlay::select`] does not return before the compositor has
 //! processed the release.
@@ -73,7 +72,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use surfaces::{Colors, Pending, Screen};
+use surfaces::{Colors, Guide, Pending, Screen};
 use text::Text;
 use theme::{Spacing, Theme};
 use toolbar::{Effect, Toolbar};
@@ -604,7 +603,9 @@ impl Overlay {
         self.text = Text::load(self.theme.font_pattern().as_deref()).map_err(Error::Font)?;
         let qh = self.queue.handle();
 
-        // Surfaces first, without the keyboard, so the compositor maps them while the screens are captured.
+        // The picture comes before any surface: a new surface moves the keyboard, and the panel then closes its open menu.
+        let results = self.capturer.screens(request.pointer)?;
+
         for index in 0..self.state.outputs.len() {
             if self.state.outputs[index].name.is_none() {
                 continue;
@@ -620,7 +621,6 @@ impl Overlay {
         session.colors = Some(Colors::new(&self.state, &qh, &self.theme)?);
         let _ = self.conn.flush();
 
-        let results = self.capturer.screens(request.pointer)?;
         let mut failed: Vec<(String, capture::Error)> = Vec::new();
         let mut captured: Vec<(Pending, capture::Screen)> = Vec::new();
         let mut results: Vec<_> = results.into_iter().collect();
@@ -1170,10 +1170,16 @@ impl Overlay {
         pictures
     }
 
-    /// Shows a countdown on the live screen named `screen` and returns when it reaches zero (`true`) or an abort
-    /// or a click on it ends it (`false`). The countdown's surface is gone, and the compositor has handled that, before this
+    /// Shows a countdown on the live screen named `screen`, with everything around `region` dimmed if there is one, and
+    /// returns when it reaches zero (`true`) or an abort or a click on it ends it (`false`). Its surfaces are gone, and the compositor has handled that, before this
     /// returns, so a capture that follows has none of it.
-    pub fn countdown(&mut self, screen: &str, scale: f64, seconds: u32) -> Result<bool, Error> {
+    pub fn countdown(
+        &mut self,
+        screen: &str,
+        scale: f64,
+        region: Option<Rect>,
+        seconds: u32,
+    ) -> Result<bool, Error> {
         self.state.inbox.clear();
         self.pump()?;
         if self.abort.is_set() {
@@ -1197,6 +1203,15 @@ impl Overlay {
             .clone()
             .ok_or(Error::MissingProtocol("wl_shm"))?;
         let qh = self.queue.handle();
+        // Opened first, so that the number is above it.
+        let mut guide = match region {
+            Some(region) => {
+                self.next_id += 1;
+                let guide = Guide::open(&mut self.state, &qh, self.next_id, index, &self.theme)?;
+                Some((guide, region))
+            }
+            None => None,
+        };
         self.next_id += 1;
         let mut surface =
             countdown::Surface::open(&mut self.state, &qh, &shm, self.next_id, index, scale)?;
@@ -1205,15 +1220,20 @@ impl Overlay {
         let mut completed = true;
         let deadline = Instant::now() + TIME_LIMIT;
         let result = (|| -> Result<(), Error> {
-            // The surface may not be drawn before the compositor has configured it.
-            while self
-                .state
-                .layers
-                .get(&surface.id)
-                .is_some_and(|l| l.size.is_none() && !l.closed)
-                && Instant::now() < deadline
+            // A surface may not be drawn before the compositor has configured it.
+            let ids = [Some(surface.id), guide.as_ref().map(|(g, _)| g.id)];
+            while ids.iter().flatten().any(|id| {
+                let layer = self.state.layers.get(id);
+                layer.is_some_and(|l| l.size.is_none() && !l.closed)
+            }) && Instant::now() < deadline
             {
                 self.turn(deadline.saturating_duration_since(Instant::now()))?;
+            }
+            if let Some((guide, region)) = &mut guide {
+                let layer = self.state.layers.get(&guide.id);
+                if let Some(size) = layer.and_then(|l| l.size) {
+                    guide.show(region, size);
+                }
             }
             loop {
                 let elapsed = started.elapsed();
@@ -1245,6 +1265,9 @@ impl Overlay {
             }
         })();
         surface.destroy(&mut self.state);
+        if let Some((guide, _)) = guide {
+            guide.destroy(&mut self.state);
+        }
         self.settle();
         self.abort.clear();
         result.map(|()| completed)

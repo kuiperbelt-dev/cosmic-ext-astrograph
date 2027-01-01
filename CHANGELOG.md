@@ -3,6 +3,8 @@
 ## 0.2.6 (not released yet)
 
 - A second picture of the same name gets (1), then (2), instead of starting at (2).
+- An open panel menu stays in the picture. It used to close before the picture was taken.
+- With a timer, the chosen region stays marked and the rest of the screen stays dimmed during the countdown.
 
 ## 0.2.5 (2026-12-30)
 
