@@ -6,7 +6,7 @@ use super::bar_paint::Painter;
 use super::buffers::{self, Busy, Ring};
 use super::canvas::Canvas;
 use super::icons::Icons;
-use super::layout::{IRect, Ring as Rects};
+use super::layout::{self, IRect, Ring as Rects};
 use super::loupe::{self, Geometry};
 use super::plan::Plan;
 use super::state::{Frame, State};
@@ -14,6 +14,7 @@ use super::text::{LabelSize, Text};
 use super::theme::{DIM_ALPHA, Theme};
 use super::toolbar::Toolbar;
 use crate::capture::{self, Transform, upright_pixel};
+use crate::geometry::Rect;
 use std::os::fd::AsFd;
 use std::os::fd::AsRawFd;
 use wayland_client::protocol::{
@@ -159,7 +160,7 @@ fn subs<const N: usize>(
         .map_err(|_| Error::Memory("subsurface count".into()))
 }
 
-/// A layer surface that exists before its picture does, so the compositor can map it while the capture runs.
+/// A layer surface whose size is not known yet and that has no picture.
 pub struct Pending {
     pub id: usize,
     pub name: String,
@@ -170,8 +171,8 @@ pub struct Pending {
 
 impl Pending {
     /// Opens a layer surface on `output`, with no buffer yet. It asks for the keyboard now because the
-    /// compositor decides focus when a surface is created, not when a request changes later; a surface without
-    /// a buffer takes nothing, so open menus survive until the picture is committed.
+    /// compositor decides focus when a surface is created, not when a request changes later. The panel closes its
+    /// open menu at this point, so the screens are captured before.
     pub fn open(
         state: &mut State,
         qh: &QueueHandle<State>,
@@ -223,6 +224,103 @@ impl Pending {
         self.viewport.destroy();
         self.layer.destroy();
         self.surface.destroy();
+    }
+}
+
+/// The dimming and the border around a region on the live screen, while a countdown runs. Pointer and keyboard go to
+/// what is below.
+pub struct Guide {
+    pub id: usize,
+    surface: WlSurface,
+    layer: ZwlrLayerSurfaceV1,
+    viewport: WpViewport,
+    rings: [[Sub; 4]; 3],
+    colors: Colors,
+}
+
+impl Guide {
+    /// A layer surface over the whole of a screen, without a buffer yet.
+    pub fn open(
+        state: &mut State,
+        qh: &QueueHandle<State>,
+        id: usize,
+        output_index: usize,
+        theme: &Theme,
+    ) -> Result<Guide, Error> {
+        let colors = Colors::new(state, qh, theme)?;
+        let compositor = state
+            .compositor
+            .as_ref()
+            .ok_or(Error::MissingProtocol("wl_compositor"))?;
+        let shell = state
+            .layer_shell
+            .as_ref()
+            .ok_or(Error::MissingProtocol("zwlr_layer_shell_v1"))?;
+        let viewporter = state
+            .viewporter
+            .as_ref()
+            .ok_or(Error::MissingProtocol("wp_viewporter"))?;
+        let surface = compositor.create_surface(qh, ());
+        let nothing = compositor.create_region(qh, ());
+        surface.set_input_region(Some(&nothing));
+        nothing.destroy();
+        let rings = [
+            subs::<4>(state, qh, &surface)?,
+            subs::<4>(state, qh, &surface)?,
+            subs::<4>(state, qh, &surface)?,
+        ];
+        let layer = shell.get_layer_surface(
+            &surface,
+            Some(&state.outputs[output_index].wl),
+            Layer::Overlay,
+            "astrograph-countdown-region".into(),
+            qh,
+            id,
+        );
+        layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
+        layer.set_exclusive_zone(-1);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        let viewport = viewporter.get_viewport(&surface, qh, ());
+        surface.commit();
+        state.layers.insert(id, Default::default());
+        Ok(Guide {
+            id,
+            surface,
+            layer,
+            viewport,
+            rings,
+            colors,
+        })
+    }
+
+    /// Draws around `region` on a screen of `size`, which the compositor has told by now.
+    pub fn show(&mut self, region: &Rect, size: (i32, i32)) {
+        let frame = layout::frame(size, layout::lit_rect(region, size));
+        let wanted = [
+            (&frame.dim, &self.colors.dim),
+            (&frame.outline, &self.colors.outline),
+            (&frame.accent, &self.colors.accent),
+        ];
+        for (subs, (rects, color)) in self.rings.iter_mut().zip(wanted) {
+            for (sub, rect) in subs.iter_mut().zip(rects) {
+                sub.set_color(*rect, color);
+            }
+        }
+        self.viewport.set_destination(size.0, size.1);
+        self.surface.attach(Some(&self.colors.clear), 0, 0);
+        self.surface.damage_buffer(0, 0, 1, 1);
+        self.surface.commit();
+    }
+
+    pub fn destroy(self, state: &mut State) {
+        state.layers.remove(&self.id);
+        for sub in self.rings.into_iter().flatten() {
+            sub.destroy();
+        }
+        self.viewport.destroy();
+        self.layer.destroy();
+        self.surface.destroy();
+        self.colors.destroy();
     }
 }
 
