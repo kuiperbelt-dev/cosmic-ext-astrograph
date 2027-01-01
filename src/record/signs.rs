@@ -1,6 +1,14 @@
 //! What is on the screen during a recording: the countdown, the border around a region, the pill with the time, and
 //! the icon in the panel.
 
+mod board;
+mod paint;
+mod place;
+mod screen;
+mod tray;
+
+pub use screen::ScreenSigns;
+
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 

@@ -14,7 +14,7 @@ use wayland_client::{Proxy, QueueHandle};
 use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer,
-    zwlr_layer_surface_v1::{KeyboardInteractivity, ZwlrLayerSurfaceV1},
+    zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
 
 /// Width and height of the number's disc, in logical pixels.
@@ -104,6 +104,18 @@ impl Surface {
             scale,
             shown: None,
         })
+    }
+
+    /// The surface, to tell which one the pointer is on.
+    pub fn surface_id(&self) -> wayland_client::backend::ObjectId {
+        self.surface.id()
+    }
+
+    /// Puts the disc's top left corner at (`x`, `y`) of its screen, instead of the middle of the screen. Takes
+    /// effect with the next picture.
+    pub fn move_to(&self, x: i32, y: i32) {
+        self.layer.set_anchor(Anchor::Top | Anchor::Left);
+        self.layer.set_margin(y, 0, 0, x);
     }
 
     /// Draws `number` if it is not already the one on show. True if something was committed.

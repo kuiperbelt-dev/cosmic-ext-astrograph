@@ -174,3 +174,11 @@ ocr-no-text = No text was found in the picture.
 ocr-canceled = Reading the text was canceled.
 ocr-missing-language = Copy text can’t read English yet. Install the “tesseract-ocr-eng” package, then try again.
 ocr-failed = The text could not be read.
+
+# The signs on screen while recording
+record-pause = Pause
+record-resume = Resume
+record-stop = Stop
+record-saving = Saving…
+record-icon-title = Recording
+record-icon-tip = Click to stop
