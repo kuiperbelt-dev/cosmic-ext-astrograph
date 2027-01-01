@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 /// The recorder's file name.
 pub const PROGRAM: &str = "cosmic-ext-astrograph-recorder";
-/// The recorder's first argument for encoding a finished recording again, smaller. The file and the new file follow. It
+/// The recorder's first argument for encoding a finished recording again, smaller. `av1` or `h265`, the file and the new file follow. It
 /// says nothing and answers with its exit code.
 pub const SHRINK: &str = "shrink";
 
@@ -21,9 +21,12 @@ pub enum Target {
     Window(String),
 }
 
+/// The widest and highest picture graphics cards encode as H.264.
+pub const H264_MOST: u32 = 4096;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Codec {
-    /// Pictures wider or higher than 4096 pixels are scaled down to it.
+    /// Pictures wider or higher than [`H264_MOST`] pixels are scaled down to it.
     #[default]
     H264,
     /// Full size up to 8192 pixels, in a smaller file. H.264 where the graphics card has no H.265.

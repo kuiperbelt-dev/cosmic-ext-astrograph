@@ -6,7 +6,7 @@ use super::layout::IRect;
 use super::theme::Spacing;
 use super::toolbar::KeysDone;
 use crate::geometry::Point;
-use crate::settings::{SaveTo, Timer};
+use crate::settings::{MakeSmaller, SaveTo, Timer};
 
 /// Which of the four places "save to" can point at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -25,6 +25,77 @@ impl Dest {
             SaveTo::Clipboard => Dest::Clipboard,
             SaveTo::Folder(_) => Dest::Other,
         }
+    }
+}
+
+/// The sound of a video.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sound {
+    #[default]
+    None,
+    System,
+    Microphone,
+    Both,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PointerInVideo {
+    Hide,
+    #[default]
+    Show,
+    /// With a ring around it.
+    Highlight,
+}
+
+/// The choices of which one is on, side by side in one row of the panel.
+const SOUNDS: [Item; 4] = [
+    Item::Sound(Sound::None),
+    Item::Sound(Sound::System),
+    Item::Sound(Sound::Microphone),
+    Item::Sound(Sound::Both),
+];
+const POINTERS: [Item; 3] = [
+    Item::PointerInVideo(PointerInVideo::Hide),
+    Item::PointerInVideo(PointerInVideo::Show),
+    Item::PointerInVideo(PointerInVideo::Highlight),
+];
+const SMALLER: [Item; 3] = [
+    Item::Smaller(MakeSmaller::Off),
+    Item::Smaller(MakeSmaller::H265),
+    Item::Smaller(MakeSmaller::Av1),
+];
+const TIMERS: [Item; 3] = [
+    Item::Timer(Timer::None),
+    Item::Timer(Timer::Secs5),
+    Item::Timer(Timer::Secs10),
+];
+
+/// The row of choices `item` is in, if it is in one.
+pub fn choices(item: Item) -> Option<&'static [Item]> {
+    match item {
+        Item::Sound(_) => Some(&SOUNDS),
+        Item::PointerInVideo(_) => Some(&POINTERS),
+        Item::Smaller(_) => Some(&SMALLER),
+        Item::Timer(_) => Some(&TIMERS),
+        _ => None,
+    }
+}
+
+/// The words on one of a row of choices.
+pub fn choice_label(item: Item) -> String {
+    match item {
+        Item::Sound(Sound::None) => fl!("sound-none"),
+        Item::Sound(Sound::System) => fl!("sound-system"),
+        Item::Sound(Sound::Microphone) => fl!("sound-microphone"),
+        Item::Sound(Sound::Both) => fl!("sound-both"),
+        Item::PointerInVideo(PointerInVideo::Hide) => fl!("pointer-hide"),
+        Item::PointerInVideo(PointerInVideo::Show) => fl!("pointer-show"),
+        Item::PointerInVideo(PointerInVideo::Highlight) => fl!("pointer-highlight"),
+        Item::Smaller(MakeSmaller::Off) => fl!("smaller-off"),
+        Item::Smaller(MakeSmaller::H265) => "H.265".into(),
+        Item::Smaller(MakeSmaller::Av1) => "AV1".into(),
+        Item::Timer(t) => timer_label(t),
+        _ => String::new(),
     }
 }
 
@@ -47,11 +118,12 @@ pub enum Item {
     /// A choice in that list.
     CtrlTo(Dest),
     Timer(Timer),
-    SystemSound,
-    Microphone,
-    ShowPointer,
-    Highlight,
+    Sound(Sound),
+    PointerInVideo(PointerInVideo),
+    Smaller(MakeSmaller),
+    /// Record in H.265; only there on a screen that H.264 cannot record at full size.
     H265,
+    ShowPointer,
     Remember,
     ShowThumbnail,
     ShowMagnifier,
@@ -144,6 +216,8 @@ pub struct Inputs<'a> {
     pub screen: (i32, i32),
     /// The selection is for a video.
     pub video: bool,
+    /// The screen is too wide for H.264.
+    pub wide: bool,
     pub offer: &'a Offer,
     /// Whether the options panel is open.
     pub panel_open: bool,
@@ -178,8 +252,8 @@ pub struct Layout {
     /// Buttons and rows in the order Tab visits them.
     pub items: Vec<(Item, IRect)>,
     pub labels: Vec<Label>,
-    /// The two timer-row groups and the like share a backing rectangle.
-    pub timer_row: Option<IRect>,
+    /// What lies behind each row of choices.
+    pub choice_rows: Vec<IRect>,
     pub icons_only: bool,
     pub options_label: String,
 }
@@ -431,13 +505,11 @@ pub fn layout(
         .map(|d| width(&save_label(*d, input.folder_name)))
         .max()
         .unwrap_or(0);
-    // A video has no timer, clipboard, shutter or choice of folder, and a photo has no sound, ring or codec.
+    // A video has no timer, clipboard, shutter or choice of folder, and a photo has no sound, ring or codec. What both
+    // have and a video hardly needs is under Photo only.
     let switches: Vec<Item> = [
-        Item::SystemSound,
-        Item::Microphone,
-        Item::ShowPointer,
-        Item::Highlight,
         Item::H265,
+        Item::ShowPointer,
         Item::Remember,
         Item::ShowThumbnail,
         Item::ShowMagnifier,
@@ -447,18 +519,19 @@ pub fn layout(
     ]
     .into_iter()
     .filter(|i| match i {
-        Item::SystemSound | Item::Microphone | Item::Highlight | Item::H265 => input.video,
-        Item::CopyToClipboard | Item::ShutterSound => !input.video,
+        Item::H265 => input.video && input.wide,
+        Item::ShowPointer
+        | Item::ShowMagnifier
+        | Item::CopyToClipboard
+        | Item::ShutterSound
+        | Item::KeysSwitch => !input.video,
         _ => true,
     })
     .collect();
     let toggles: Vec<String> = switches
         .iter()
         .map(|i| match i {
-            Item::SystemSound => fl!("record-system-sound"),
-            Item::Microphone => fl!("record-microphone"),
             Item::ShowPointer => fl!("show-pointer"),
-            Item::Highlight => fl!("highlight-pointer"),
             Item::H265 => fl!("record-h265"),
             Item::Remember => fl!("remember-selection"),
             Item::ShowThumbnail => fl!("show-thumbnail"),
@@ -478,8 +551,22 @@ pub fn layout(
         .map(|d| width(&save_label(*d, input.ctrl_folder_name)))
         .max()
         .unwrap_or(0);
+    // The rows of choices of a video, with their headings. The cells of a row are equally wide.
+    let video_rows: [(String, &[Item]); 3] = [
+        (fl!("sound"), &SOUNDS),
+        (fl!("pointer"), &POINTERS),
+        (fl!("make-smaller-when-done"), &SMALLER),
+    ];
+    let choices_w = video_rows
+        .iter()
+        .map(|(_, items)| {
+            let cell = items.iter().map(|i| width(&choice_label(*i))).max();
+            items.len() as i32 * up4(cell.unwrap_or(0) + 2 * m.gap) + 2 * m.inner - radio - m.gap
+        })
+        .max()
+        .unwrap_or(0);
     let widest = if input.video {
-        toggle_w
+        toggle_w.max(choices_w)
     } else {
         row_text_w.max(toggle_w).max(ctrl_w).max(ctrl_list_w)
     };
@@ -492,7 +579,8 @@ pub fn layout(
     let top_h = m.item_h;
     let timer_h = m.item_h + 2 * m.inner;
     let places_h = if input.video {
-        top_h
+        // The first heading is in the top line, with room under the Keys button.
+        top_h + m.inner - heading_h + 3 * (heading_h + timer_h + m.stack_gap)
     } else {
         top_h + 5 * m.row_h + m.stack_gap + heading_h + timer_h
     };
@@ -536,15 +624,23 @@ pub fn layout(
     );
     let mut panel_items = Vec::new();
     let mut panel_labels = Vec::new();
-    let mut timer_row = None;
+    let mut choice_rows = Vec::new();
     let mut popup = None;
     let mut popup_items = Vec::new();
+    let mut choice_row = |items: &[Item], x: i32, y: i32, into: &mut Vec<(Item, IRect)>| {
+        choice_rows.push(IRect::new(x, y, inner_w, timer_h));
+        let cell = (inner_w - 2 * m.inner) / items.len() as i32 / 4 * 4;
+        for (i, item) in items.iter().enumerate() {
+            let x = x + m.inner + i as i32 * cell;
+            into.push((*item, IRect::new(x, y + m.inner, cell, m.item_h)));
+        }
+    };
     {
         let px = panel_rect.x + m.panel_pad;
         let mut y = panel_rect.y + m.panel_pad;
         panel_labels.push(Label {
             text: if input.video {
-                fl!("video")
+                video_rows[0].0.clone()
             } else {
                 fl!("save-to")
             },
@@ -585,19 +681,22 @@ pub fn layout(
                 kind: TextKind::Heading,
             });
             y += heading_h;
-            let seg = IRect::new(px, y, inner_w, timer_h);
-            timer_row = Some(seg);
-            let cell = (inner_w - 2 * m.inner) / 3 / 4 * 4;
-            for (i, t) in [Timer::None, Timer::Secs5, Timer::Secs10]
-                .into_iter()
-                .enumerate()
-            {
-                panel_items.push((
-                    Item::Timer(t),
-                    IRect::new(px + m.inner + i as i32 * cell, y + m.inner, cell, m.item_h),
-                ));
-            }
+            choice_row(&TIMERS, px, y, &mut panel_items);
             y += timer_h + m.stack_gap;
+        } else {
+            y += m.inner;
+            for (i, (heading, items)) in video_rows.iter().enumerate() {
+                if i > 0 {
+                    panel_labels.push(Label {
+                        text: heading.clone(),
+                        rect: IRect::new(px, y, inner_w, heading_h),
+                        kind: TextKind::Heading,
+                    });
+                    y += heading_h;
+                }
+                choice_row(items, px, y, &mut panel_items);
+                y += timer_h + m.stack_gap;
+            }
         }
         let mut x = px;
         if columns == 2 {
@@ -693,9 +792,11 @@ pub fn layout(
         popup: popup.filter(|_| input.panel_open && !input.keys_open),
         items,
         labels,
-        timer_row: (input.panel_open && !input.keys_open)
-            .then_some(timer_row)
-            .flatten(),
+        choice_rows: if input.panel_open && !input.keys_open {
+            choice_rows
+        } else {
+            Vec::new()
+        },
         icons_only,
         options_label: input.options_label.to_owned(),
     }

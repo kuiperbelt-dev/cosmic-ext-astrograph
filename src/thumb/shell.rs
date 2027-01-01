@@ -35,6 +35,7 @@ use crate::overlay::state::{Input, State};
 use crate::overlay::text::Text;
 use crate::overlay::theme::Theme;
 use crate::pin::window::{PinWindow, Pressed};
+use crate::record::shrink::Smaller;
 use crate::select::Key;
 use crate::service::deliver;
 use crate::settings::Settings;
@@ -950,9 +951,13 @@ impl Shell {
                 }
                 Effect::Shrink(id) => {
                     if let Some(file) = file_of(self, id) {
-                        let (data_home, notifier) =
-                            (self.config.data_home.clone(), self.config.notifier.clone());
-                        crate::record::shrink::start(file, data_home, notifier);
+                        let settings = Settings::load(&self.config.settings_path).settings;
+                        let job = Smaller {
+                            file,
+                            av1: settings.make_smaller.av1(),
+                            data_home: self.config.data_home.clone(),
+                        };
+                        crate::record::shrink::start(job, self.config.notifier.clone(), true);
                         if let Some(s) = self.screens.iter_mut().find(|s| s.name == screen) {
                             s.stack.say(id, Note::Shrinking, now);
                         }
@@ -1285,9 +1290,11 @@ impl Shell {
                 .filter(|(_, c)| {
                     !c.stale
                         && !c.deleting
-                        && c.source
-                            .file()
-                            .is_some_and(|f| actions::replaced(f, c.stamp))
+                        && c.source.file().is_some_and(|f| match c.source {
+                            // A smaller version of a recording is still that recording.
+                            Source::Video { .. } => !f.exists(),
+                            _ => actions::replaced(f, c.stamp),
+                        })
                 })
                 .map(|(id, _)| *id)
                 .collect();

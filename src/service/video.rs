@@ -5,17 +5,17 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use record_link::{Codec, Job, Target};
+use record_link::{Codec, H264_MOST, Job, Target};
 
 use super::{OnScreen, Worker, describe_io, region_pixels};
 use crate::capture::to_rgb;
 use crate::geometry::PixelRect;
 use crate::naming::{self, Kind};
-use crate::record::{Wanted, signs::Area};
+use crate::record::{Wanted, shrink::Smaller, signs::Area};
 use crate::save::encode_png;
 use crate::select::Outcome;
 use crate::service::selector::Selected;
-use crate::settings::Settings;
+use crate::settings::{MakeSmaller, Settings};
 use crate::thumb::{NewShot, Source};
 
 /// The most pictures a second.
@@ -99,14 +99,14 @@ impl Worker {
                     None => Target::Screen(s.name.clone()),
                 },
                 region: region.map(|_| (pixels.x, pixels.y, pixels.w, pixels.h)),
-                file,
+                file: file.clone(),
                 pointer: settings.show_pointer_in_video,
                 ring: (settings.show_pointer_in_video && settings.highlight_pointer)
                     .then(|| (RING * scale).round() as u32),
                 // An empty name is the default microphone.
                 microphone: settings.record_microphone.then(String::new),
                 system_sound: settings.record_system_sound,
-                codec: if settings.record_h265 {
+                codec: if settings.record_h265 && pixels.w.max(pixels.h) > H264_MOST {
                     Codec::H265
                 } else {
                     Codec::H264
@@ -119,6 +119,11 @@ impl Worker {
                 window: window.is_some(),
             },
             shot,
+            shrink: (settings.make_smaller != MakeSmaller::Off).then(|| Smaller {
+                file,
+                av1: settings.make_smaller.av1(),
+                data_home: self.deps.dirs.data_home(),
+            }),
         });
     }
 

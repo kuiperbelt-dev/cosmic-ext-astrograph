@@ -44,6 +44,24 @@ impl Timer {
     }
 }
 
+/// What a finished recording is encoded to again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MakeSmaller {
+    #[default]
+    Off,
+    /// Plays nearly everywhere.
+    H265,
+    /// Smaller still, for fewer players.
+    Av1,
+}
+
+impl MakeSmaller {
+    /// Whether a recording becomes AV1 when the user asks for it to be made smaller.
+    pub fn av1(self) -> bool {
+        self == MakeSmaller::Av1
+    }
+}
+
 /// The last region taken, with the name of the screen it was on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RememberedRegion {
@@ -94,6 +112,8 @@ pub struct Settings {
     pub highlight_pointer: bool,
     /// H.265 instead of H.264: wide screens at full size, in a file that fewer programs open.
     pub record_h265: bool,
+    /// Whether and how each finished recording is made smaller.
+    pub make_smaller: MakeSmaller,
     /// What the computer plays, in a recording.
     pub record_system_sound: bool,
     /// The default microphone, in a recording.
@@ -124,6 +144,7 @@ impl Default for Settings {
             show_pointer_in_video: true,
             highlight_pointer: false,
             record_h265: false,
+            make_smaller: MakeSmaller::Off,
             record_system_sound: false,
             record_microphone: false,
             remember_selection: false,
@@ -230,6 +251,7 @@ impl Settings {
         read!(show_pointer_in_video);
         read!(highlight_pointer);
         read!(record_h265);
+        read!(make_smaller);
         read!(record_system_sound);
         read!(record_microphone);
         read!(remember_selection);
@@ -427,6 +449,7 @@ mod tests {
             show_pointer_in_video: false,
             highlight_pointer: true,
             record_h265: true,
+            make_smaller: MakeSmaller::Av1,
             record_system_sound: true,
             record_microphone: true,
             remember_selection: true,

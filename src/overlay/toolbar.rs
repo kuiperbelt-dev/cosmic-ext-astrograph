@@ -1,13 +1,15 @@
 //! The toolbar's behavior: which button is hovered, focused or pressed, what a click or a key does, and when it
 //! hides. No Wayland and no drawing; the overlay feeds it events and acts on the effects it returns.
 
-use super::bar_layout::{self, Dest, Inputs, Item, Layout, Metrics, Offer};
+use super::bar_layout::{
+    self, Dest, Inputs, Item, Layout, Metrics, Offer, PointerInVideo, Sound, choices,
+};
 use super::layout::IRect;
 use super::theme::Spacing;
 use crate::geometry::Point;
 use crate::place::other_place;
 use crate::select::{Kind, Mode};
-use crate::settings::{SaveTo, Timer};
+use crate::settings::{MakeSmaller, SaveTo, Timer};
 
 /// The choices the options panel edits.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,11 +19,10 @@ pub struct Options {
     pub ctrl_to: Option<SaveTo>,
     pub timer: Timer,
     pub show_pointer: bool,
-    pub show_pointer_in_video: bool,
-    pub highlight: bool,
+    pub pointer_in_video: PointerInVideo,
     pub h265: bool,
-    pub system_sound: bool,
-    pub microphone: bool,
+    pub smaller: MakeSmaller,
+    pub sound: Sound,
     pub remember: bool,
     pub show_thumbnail: bool,
     /// Whether selection starts with the magnifier beside the pointer.
@@ -111,6 +112,8 @@ pub struct Toolbar {
     pub kind: Kind,
     /// A region is on show for Record to take.
     can_record: bool,
+    /// The screen is too wide for H.264.
+    wide: bool,
     metrics: Metrics,
     offer: Offer,
     reserve_offer: bool,
@@ -176,11 +179,12 @@ impl Toolbar {
                 popup: None,
                 items: Vec::new(),
                 labels: Vec::new(),
-                timer_row: None,
+                choice_rows: Vec::new(),
                 icons_only: false,
                 options_label: String::new(),
             },
             screen: (0, 0),
+            wide: false,
             folder_name: folder,
             ctrl_folder_name: ctrl_folder,
         }
@@ -268,6 +272,7 @@ impl Toolbar {
             &Inputs {
                 screen,
                 video,
+                wide: self.wide,
                 offer: &self.offer,
                 panel_open: self.panel,
                 keys_open: self.keys,
@@ -313,6 +318,11 @@ impl Toolbar {
             self.focus = None;
         }
         true
+    }
+
+    /// Whether the screen is too wide for H.264.
+    pub fn set_wide(&mut self, wide: bool) {
+        self.wide = wide;
     }
 
     pub fn set_can_record(&mut self, can: bool) -> bool {
@@ -428,7 +438,7 @@ impl Toolbar {
         self.panel = true;
         let first = match self.kind {
             Kind::Photo => Item::Save(Dest::of(&self.options.save_to)),
-            Kind::Video => Item::SystemSound,
+            Kind::Video => Item::Sound(self.options.sound),
         };
         self.focus = with_focus.then_some(first);
     }
@@ -500,29 +510,20 @@ impl Toolbar {
                 self.options.timer = t;
                 vec![Effect::Changed(self.options.clone())]
             }
-            Item::SystemSound => {
-                self.options.system_sound = !self.options.system_sound;
+            Item::Sound(x) => {
+                self.options.sound = x;
                 vec![Effect::Changed(self.options.clone())]
             }
-            Item::Microphone => {
-                self.options.microphone = !self.options.microphone;
+            Item::PointerInVideo(x) => {
+                self.options.pointer_in_video = x;
+                vec![Effect::Changed(self.options.clone())]
+            }
+            Item::Smaller(x) => {
+                self.options.smaller = x;
                 vec![Effect::Changed(self.options.clone())]
             }
             Item::ShowPointer => {
-                let shown = match self.kind {
-                    Kind::Photo => &mut self.options.show_pointer,
-                    Kind::Video => &mut self.options.show_pointer_in_video,
-                };
-                *shown = !*shown;
-                // The ring goes around a pointer that is shown.
-                if self.kind == Kind::Video && !*shown {
-                    self.options.highlight = false;
-                }
-                vec![Effect::Changed(self.options.clone())]
-            }
-            Item::Highlight => {
-                self.options.highlight = !self.options.highlight;
-                self.options.show_pointer_in_video |= self.options.highlight;
+                self.options.show_pointer = !self.options.show_pointer;
                 vec![Effect::Changed(self.options.clone())]
             }
             Item::H265 => {
@@ -622,10 +623,10 @@ impl Toolbar {
                     | Item::CtrlMenu
                     | Item::CtrlTo(_)
                     | Item::Timer(_)
-                    | Item::SystemSound
-                    | Item::Microphone
+                    | Item::Sound(_)
+                    | Item::PointerInVideo(_)
+                    | Item::Smaller(_)
                     | Item::ShowPointer
-                    | Item::Highlight
                     | Item::H265
                     | Item::Remember
                     | Item::ShowThumbnail
@@ -741,10 +742,12 @@ impl Toolbar {
             Nav::Left | Nav::Right => {
                 let d = if nav == Nav::Left { -1 } else { 1 };
                 if self.panel {
-                    if let Some(Item::Timer(t)) = self.focus {
-                        let all = [Timer::None, Timer::Secs5, Timer::Secs10];
-                        let i = all.iter().position(|x| *x == t).unwrap_or(0) as i32;
-                        self.focus = Some(Item::Timer(all[(i + d).clamp(0, 2) as usize]));
+                    if let Some(item) = self.focus
+                        && let Some(all) = choices(item)
+                    {
+                        let i = all.iter().position(|x| *x == item).unwrap_or(0) as i32;
+                        let last = all.len() as i32 - 1;
+                        self.focus = Some(all[(i + d).clamp(0, last) as usize]);
                     }
                 } else {
                     self.step(d);
@@ -768,7 +771,18 @@ impl Toolbar {
         }
     }
 
-    /// Up and Down inside the options: rows in order, the timer's three buttons count as one row.
+    /// Whether `item` is the one that is on in its row of choices.
+    pub fn chosen(&self, item: Item) -> bool {
+        match item {
+            Item::Sound(x) => x == self.options.sound,
+            Item::PointerInVideo(x) => x == self.options.pointer_in_video,
+            Item::Smaller(x) => x == self.options.smaller,
+            Item::Timer(x) => x == self.options.timer,
+            _ => false,
+        }
+    }
+
+    /// Up and Down inside the options: rows in order, and choices side by side count as one row.
     fn move_vertically(&mut self, down: bool) {
         if self.ctrl_list {
             let all = [
@@ -789,34 +803,16 @@ impl Toolbar {
             self.focus = Some(Item::CtrlTo(all[next]));
             return;
         }
-        let rows: [Vec<Item>; 17] = [
-            vec![Item::Keys],
-            vec![Item::Save(Dest::Screenshots)],
-            vec![Item::Save(Dest::Desktop)],
-            vec![Item::Save(Dest::Clipboard)],
-            vec![Item::Save(Dest::Other)],
-            vec![Item::CtrlMenu],
-            vec![
-                Item::Timer(Timer::None),
-                Item::Timer(Timer::Secs5),
-                Item::Timer(Timer::Secs10),
-            ],
-            vec![Item::SystemSound],
-            vec![Item::Microphone],
-            vec![Item::ShowPointer],
-            vec![Item::Highlight],
-            vec![Item::H265],
-            vec![Item::Remember],
-            vec![Item::ShowThumbnail],
-            vec![Item::ShowMagnifier],
-            vec![Item::CopyToClipboard],
-            vec![Item::ShutterSound],
-        ];
-        // The panel of a video has only some of them.
-        let rows: Vec<Vec<Item>> = rows
-            .into_iter()
-            .filter(|r| self.layout.items.iter().any(|(i, _)| *i == r[0]))
-            .collect();
+        // The Keys button, drawn in the first line, comes first.
+        let mut rows = vec![vec![Item::Keys]];
+        for item in self.order() {
+            match choices(item) {
+                Some(all) if all[0] == item => rows.push(all.to_vec()),
+                Some(_) => {}
+                None if matches!(item, Item::Keys | Item::KeysSwitch) => {}
+                None => rows.push(vec![item]),
+            }
+        }
         let at = self
             .focus
             .and_then(|f| rows.iter().position(|r| r.contains(&f)));
@@ -825,11 +821,8 @@ impl Toolbar {
             (Some(i), true) => (i + 1).min(rows.len() - 1),
             (Some(i), false) => i.saturating_sub(1),
         };
-        self.focus = Some(if rows[next].len() > 1 {
-            Item::Timer(self.options.timer)
-        } else {
-            rows[next][0]
-        });
+        let chosen = rows[next].iter().find(|i| self.chosen(**i));
+        self.focus = Some(*chosen.unwrap_or(&rows[next][0]));
     }
 }
 

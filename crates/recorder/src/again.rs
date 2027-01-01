@@ -22,21 +22,24 @@ pub fn tidy(file: &Path) -> Result<()> {
     outcome
 }
 
-/// What makes a video stream smaller, best first. Each looks at a second or more at a time, which a recorder has no time
-/// for. The first is made for what screens show and keeps to a few cores.
-const SMALLER: [&str; 3] = [
-    "video/x-raw,format=I420 ! svtav1enc crf=34 preset=10 intra-period-length=300 \
-     parameters-string=\"scm=1:lp=2:lookahead=0\" ! av1parse",
-    "video/x-raw,format=NV12 ! nvh265enc rc-mode=vbr bitrate=0 const-quality=29 preset=p6 bframes=2 rc-lookahead=20 \
+/// Keeps to a few cores, and is made for what screens show.
+const AV1: &str = "video/x-raw,format=I420 ! svtav1enc crf=34 preset=10 intra-period-length=300 \
+     parameters-string=\"scm=1:lp=2:lookahead=0\" ! av1parse";
+/// Best first. Each looks at a second or more at a time, which a recorder has no time for.
+const H265: [&str; 3] = [
+    "video/x-raw,format=NV12 ! nvh265enc rc-mode=vbr bitrate=0 const-quality=31 preset=p6 bframes=2 rc-lookahead=20 \
      gop-size=300 ! h265parse",
-    "video/x-raw,format=NV12 ! vah265enc rate-control=cqp qpi=29 qpp=29 key-int-max=300 ! h265parse",
+    "video/x-raw,format=NV12 ! vah265enc rate-control=cqp qpi=28 qpp=28 key-int-max=300 ! h265parse",
+    "video/x-raw,format=I420 ! x265enc speed-preset=veryfast key-int-max=300 \
+     option-string=\"crf=24:pools=4\" ! h265parse",
 ];
 
-/// Writes a smaller version of a finished recording. The sound is copied as it is.
-pub fn shrink(from: &Path, to: &Path) -> Result<()> {
+/// Writes a smaller version of a finished recording, in H.265 or as `av1`. The sound is copied as it is. Without an AV1
+/// encoder it is H.265 too.
+pub fn shrink(from: &Path, to: &Path, av1: bool) -> Result<()> {
     gst::init()?;
     let mut last = anyhow!("no encoder is installed");
-    for encoder in SMALLER {
+    for encoder in av1.then_some(AV1).into_iter().chain(H265) {
         match copy_streams(from, to, Some(encoder), u64::MAX) {
             Ok(()) => return std::fs::File::open(to)?.sync_all().context("sync"),
             Err(e) => {

@@ -234,17 +234,18 @@ keys and the list come from one table (`editor/keys`). Tab moves between buttons
 - **A red border** surrounds a recorded region, drawn outside the recorded pixels.
 - **Sound**: microphone (pick one, or none) and system audio, each its own switch, both off at
   first. Both on are mixed to one track.
-- **Pointer**: shown by default. **Highlight pointer** draws a ring around it. The compositor says where the pointer is
+- **Pointer**: shown by default. **Highlight** draws a ring around it. The compositor says where the pointer is
   through a cursor session beside the two that capture; the shader that fits the picture draws the ring, at the position
   the pointer had when the picture was shown. Without a GPU that can run the shader there is no ring. Mouse clicks are
   not marked (see Risks).
 - **Files**: MP4 with H.264 (H.265 as an option for wide screens) and AAC in Videos/Screen recordings. Written in fragments, so a
   crash or power cut loses seconds, not the recording. At the end they are rewritten as an ordinary MP4.
-- **Make smaller**, on the thumbnail: the recorder program, started with `shrink FILE NEW`, encodes the pictures again and
-  copies the sound, at the lowest priority and one file at a time. AV1 (SVT) first, then H.265 on the GPU. The new file
-  takes the old one's place only if every picture is there and it is at least a tenth smaller; the old one goes to the
-  trash. 12 s of moving text and a small moving picture at 2560×1440: 28 MB became 1.3 MB in 6 s, using up to 1.1 GB of
-  memory; at 5120×2160 it uses 2.8 GB.
+- **Make smaller**, on the thumbnail, or for every video with **Make smaller when done**: the recorder program, started with
+  `shrink CODEC FILE NEW`, encodes the pictures again and copies the sound, at the lowest priority and one file at a time.
+  H.265 by default, on the GPU or with x265; AV1 (SVT) by choice, because Apple plays it only on chips that decode it. The new
+  file takes the old one's place only if every picture is there and it is at least a tenth smaller; the old one goes to the
+  trash. 12 s of moving text and a small moving picture at 2560×1440, 28 MB: 2.1 MB in H.265, 1.3 MB in AV1, each in under
+  10 s. AV1 uses up to 1.1 GB of memory there and 2.8 GB at 5120×2160.
 - **GIF**: exported from a finished recording, with width, frame rate and the expected size shown
   before exporting.
 - **Low disk**: recording stops and saves itself below 1 GB free, and says why.

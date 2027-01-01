@@ -1,7 +1,7 @@
 //! Draws the toolbar into a pixel buffer from its layout and state, in the theme's colors.
 
 use super::bar_layout::{
-    Dest, Item, Label, Layout, TextKind, bar_label, ctrl_value, save_label, timer_label, tooltip,
+    Dest, Item, Label, Layout, TextKind, bar_label, choice_label, ctrl_value, save_label, tooltip,
     tooltip_rect,
 };
 use super::canvas::{Canvas, FRect, Rgba};
@@ -141,8 +141,8 @@ impl Painter<'_> {
         // Each segmented choice sits in a well.
         c.fill_rrect(self.rect(layout.kinds, origin), radius, well);
         c.fill_rrect(self.rect(layout.segments, origin), radius, well);
-        if let Some(row) = layout.timer_row {
-            c.fill_rrect(self.rect(row, origin), radius, well);
+        for row in &layout.choice_rows {
+            c.fill_rrect(self.rect(*row, origin), radius, well);
         }
 
         // The open list is drawn after the rows and words it covers.
@@ -156,8 +156,7 @@ impl Painter<'_> {
                 Item::Video => tb.kind == Kind::Video,
                 Item::Region => tb.mode == Mode::Region,
                 Item::Window => tb.mode == Mode::Window,
-                Item::Timer(x) => *x == tb.options.timer,
-                _ => false,
+                _ => tb.chosen(*item),
             };
             let is_button = matches!(
                 item,
@@ -237,7 +236,9 @@ impl Painter<'_> {
                 Item::Cancel => {
                     self.bar_button(c, fr, Icon::Close, "", ink, ink_rgb, true, tb, icons);
                 }
-                Item::Timer(x) => self.put_text(c, &timer_label(*x), fr, None, BODY_PX, ink),
+                Item::Sound(_) | Item::PointerInVideo(_) | Item::Smaller(_) | Item::Timer(_) => {
+                    self.put_text(c, &choice_label(*item), fr, None, BODY_PX, ink);
+                }
                 Item::SetUp => self.put_text(c, &fl!("set-up"), fr, None, BODY_PX, ink),
                 Item::NotNow => self.put_text(c, &fl!("not-now"), fr, None, BODY_PX, ink),
                 Item::Close => self.put_text(c, &fl!("ok"), fr, None, BODY_PX, ink),
@@ -283,33 +284,6 @@ impl Painter<'_> {
                     let label = save_label(*d, folder_name(&tb.options.save_to).as_deref());
                     self.row(c, fr, &label, on, true, icons, tb);
                 }
-                Item::SystemSound => self.row(
-                    c,
-                    fr,
-                    &fl!("record-system-sound"),
-                    tb.options.system_sound,
-                    false,
-                    icons,
-                    tb,
-                ),
-                Item::Microphone => self.row(
-                    c,
-                    fr,
-                    &fl!("record-microphone"),
-                    tb.options.microphone,
-                    false,
-                    icons,
-                    tb,
-                ),
-                Item::Highlight => self.row(
-                    c,
-                    fr,
-                    &fl!("highlight-pointer"),
-                    tb.options.highlight,
-                    false,
-                    icons,
-                    tb,
-                ),
                 Item::H265 => self.row(
                     c,
                     fr,
@@ -323,10 +297,7 @@ impl Painter<'_> {
                     c,
                     fr,
                     &fl!("show-pointer"),
-                    match tb.kind {
-                        Kind::Photo => tb.options.show_pointer,
-                        Kind::Video => tb.options.show_pointer_in_video,
-                    },
+                    tb.options.show_pointer,
                     false,
                     icons,
                     tb,

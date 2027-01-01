@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use record_link::{Command as Order, End, Job, PROGRAM, Report, Trouble, line, read};
 
+use super::shrink::Smaller;
 use super::signs::{Area, Ask, NoSigns, Signs, Stage};
 use crate::notify::Notifier;
 use crate::thumb::{NewShot, NoThumbnails, Thumbnails};
@@ -23,6 +24,8 @@ pub struct Wanted {
     pub job: Job,
     pub area: Area,
     pub shot: Option<NewShot>,
+    /// How to make the finished file smaller, `None` to leave it.
+    pub shrink: Option<Smaller>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,7 +151,12 @@ impl Drop for Place {
 
 impl Session {
     fn run(self, wanted: Wanted, events: Sender<Event>, queue: Receiver<Event>) {
-        let Wanted { job, area, shot } = wanted;
+        let Wanted {
+            job,
+            area,
+            shot,
+            shrink,
+        } = wanted;
         let place = Place(self.running.clone(), self.signs.clone());
         let until = Instant::now() + COUNTDOWN;
         let (asks, asked) = mpsc::channel();
@@ -188,7 +196,7 @@ impl Session {
             }
         };
         drop(place);
-        self.finish(outcome, &job.file, shot);
+        self.finish(outcome, &job.file, shot, shrink);
     }
 
     fn state(&self, state: State) {
@@ -269,7 +277,13 @@ impl Session {
         }
     }
 
-    fn finish(&self, outcome: Outcome, file: &Path, shot: Option<NewShot>) {
+    fn finish(
+        &self,
+        outcome: Outcome,
+        file: &Path,
+        shot: Option<NewShot>,
+        shrink: Option<Smaller>,
+    ) {
         let problem = |text: String| self.notifier.failure(&fl!("recording-problem"), &text);
         let length = match outcome {
             Outcome::Canceled => {
@@ -310,6 +324,9 @@ impl Session {
         if let Some(mut shot) = shot {
             shot.source.set_length(length);
             self.thumbs.add(shot);
+        }
+        if let (Some(job), Some(_)) = (shrink, length) {
+            super::shrink::start(job, self.notifier.clone(), false);
         }
     }
 }

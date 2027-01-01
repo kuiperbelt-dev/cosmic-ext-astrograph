@@ -6,7 +6,8 @@
 //! It makes a new connection when the old one is gone, and tells the service when the compositor stays away.
 
 use super::{
-    Action, Config, Ended, Error, Finished, Host, KeysDone, Options, Overlay, Remembered, Request,
+    Action, Config, Ended, Error, Finished, Host, KeysDone, Options, Overlay, PointerInVideo,
+    Remembered, Request, Sound,
 };
 use crate::capture::{self, ActiveScreens, ActiveWindow, Picture, ScreenResult};
 use crate::keys;
@@ -507,11 +508,12 @@ impl Host for Bridge {
                     s.ctrl_to = o.ctrl_to;
                     s.timer = o.timer;
                     s.show_pointer = o.show_pointer;
-                    s.show_pointer_in_video = o.show_pointer_in_video;
-                    s.highlight_pointer = o.highlight;
+                    s.show_pointer_in_video = o.pointer_in_video != PointerInVideo::Hide;
+                    s.highlight_pointer = o.pointer_in_video == PointerInVideo::Highlight;
                     s.record_h265 = o.h265;
-                    s.record_system_sound = o.system_sound;
-                    s.record_microphone = o.microphone;
+                    s.make_smaller = o.smaller;
+                    s.record_system_sound = matches!(o.sound, Sound::System | Sound::Both);
+                    s.record_microphone = matches!(o.sound, Sound::Microphone | Sound::Both);
                     s.remember_selection = o.remember;
                     s.show_thumbnail = o.show_thumbnail;
                     s.show_magnifier = o.show_magnifier;
@@ -733,11 +735,19 @@ impl Worker {
                     ctrl_to: settings.ctrl_to.clone(),
                     timer: settings.timer,
                     show_pointer: settings.show_pointer,
-                    show_pointer_in_video: settings.show_pointer_in_video,
-                    highlight: settings.highlight_pointer,
+                    pointer_in_video: match settings.show_pointer_in_video {
+                        false => PointerInVideo::Hide,
+                        true if settings.highlight_pointer => PointerInVideo::Highlight,
+                        true => PointerInVideo::Show,
+                    },
                     h265: settings.record_h265,
-                    system_sound: settings.record_system_sound,
-                    microphone: settings.record_microphone,
+                    smaller: settings.make_smaller,
+                    sound: match (settings.record_system_sound, settings.record_microphone) {
+                        (false, false) => Sound::None,
+                        (true, false) => Sound::System,
+                        (false, true) => Sound::Microphone,
+                        (true, true) => Sound::Both,
+                    },
                     remember: settings.remember_selection,
                     show_thumbnail: settings.show_thumbnail,
                     show_magnifier: settings.show_magnifier,

@@ -98,18 +98,19 @@ full, the recording stops and is saved.
 
 **Make smaller.** This button on the video's thumbnail writes the video again with more compression. It runs in the
 background, and a notification says how large the video was and is. The first version goes to the trash. The new one is
-AV1, or H.265 if the AV1 encoder is missing; an older TV, phone or Mac may not play it.
+H.265, unless you chose AV1 under **Options**.
 
 ### Options for videos
 
-With **Video** chosen, **Options** has other switches. Both sounds are off at first.
+With **Video** chosen, **Options** has other choices.
 
-- **Record system sound**: what the computer plays.
-- **Record microphone**: the microphone chosen in COSMIC Settings. With both on, the sounds are mixed.
-- **Show pointer**: include the pointer. On at first, and separate from the one for pictures.
-- **Highlight pointer**: a yellow ring around the pointer.
-- **H.265, for screens wider than 4K**: a video is at most 4096 pixels wide without it, and a wider screen is scaled down.
-  Some browsers and apps don't play H.265.
+- **Sound**: none, what the computer plays (**System**), the microphone chosen in COSMIC Settings (**Mic**), or both mixed.
+- **Pointer**: hide it, show it, or highlight it with a yellow ring.
+- **Make smaller when done**: do what **Make smaller** does with every video, as soon as it is saved. **H.265** plays on
+  nearly all phones and computers; some browsers don't play it. **AV1** is often smaller, and browsers play it, but older TVs
+  and phones don't, nor does QuickTime on Macs before the M3.
+- **Full width, in H.265**: only there on a screen wider than 4096 pixels. Without it, such a screen is scaled down to 4096.
+- **Remember last selection** and **Show thumbnail**: the same as for pictures.
 
 ## Options
 

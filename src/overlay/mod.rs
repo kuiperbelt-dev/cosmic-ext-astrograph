@@ -50,7 +50,7 @@ pub(crate) mod theme;
 mod toolbar;
 mod windows;
 
-pub use bar_layout::{Dest, Item};
+pub use bar_layout::{Dest, Item, PointerInVideo, Sound};
 pub use error::Error;
 pub use layout::IRect;
 pub use selector::{OverlaySelector, Timing, keys_answer};
@@ -62,7 +62,7 @@ use crate::capture::{self, Capturer, WindowId, WindowInfo};
 use crate::geometry::{Point, Rect};
 use crate::place::Place;
 use crate::select::{self, Event, Key, Mode, Outcome, Selection, Setup, View};
-use crate::settings::{SaveTo, Timer};
+use crate::settings::{MakeSmaller, SaveTo, Timer};
 use bar_paint::{Painter, Widths};
 use cursor::{Fallback, Kind};
 use icons::Icons;
@@ -158,11 +158,10 @@ impl Default for Options {
             ctrl_to: None,
             timer: Timer::None,
             show_pointer: false,
-            show_pointer_in_video: true,
-            highlight: false,
+            pointer_in_video: PointerInVideo::Show,
             h265: false,
-            system_sound: false,
-            microphone: false,
+            smaller: MakeSmaller::Off,
+            sound: Sound::None,
             remember: false,
             show_thumbnail: true,
             show_magnifier: false,
@@ -1064,11 +1063,15 @@ impl Overlay {
     }
 
     /// Computes the toolbar's layout for the screen it is on.
+    /// Lays the toolbar out for the screen it is on.
     fn relayout_bar(&self, session: &Session, bar: &mut Bar) {
         let Some(screen) = session.screens.get(bar.screen) else {
             return;
         };
         let w = Widths::new(&self.text, screen.scale);
+        let (w_px, h_px) = screen.logical;
+        bar.toolbar
+            .set_wide(f64::from(w_px.max(h_px)) * screen.scale > f64::from(record_link::H264_MOST));
         bar.toolbar
             .relayout(screen.logical, &|s| w.body(s), &|s| w.small(s));
     }

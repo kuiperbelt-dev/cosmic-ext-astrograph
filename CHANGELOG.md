@@ -4,11 +4,11 @@
 
 - Screen recording: choose **Video** in the selection, then a region, a window or a screen. Super+Shift+S stops it. The
   video is an MP4 in Videos/Screen recordings, and gets a thumbnail like a picture.
-- Videos can have the system sound, the microphone or both: two switches under **Options**, off at first.
-- **Highlight pointer**, under **Options**, draws a yellow ring around the pointer in a video.
+- Under **Options**, a video can have the system sound, the microphone or both. There is none at first.
+- **Pointer** hides the pointer in a video, shows it, or highlights it with a yellow ring.
 - **Make smaller**, on a video's thumbnail, writes the video again with more compression while you go on working. The
-  first version goes to the trash.
-- Screens wider than 4K can be recorded at full size in H.265, a switch under **Options**.
+  first version goes to the trash. **Make smaller when done**, under **Options**, does it for every video, in H.265 or AV1.
+- Screens wider than 4096 pixels can be recorded at full width in H.265, a switch under **Options**.
 
 ## 0.2.6 (not released yet)
 

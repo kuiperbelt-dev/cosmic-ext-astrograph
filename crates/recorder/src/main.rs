@@ -649,10 +649,10 @@ fn run() -> Result<(), (Trouble, anyhow::Error, Option<PathBuf>)> {
 fn main() -> ExitCode {
     cosmic_ext_log::start_quietly("cosmic-ext-astrograph", env!("CARGO_PKG_VERSION"));
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    if let [what, from, to] = args.as_slice()
+    if let [what, codec, from, to] = args.as_slice()
         && what == SHRINK
     {
-        return match again::shrink(Path::new(from), Path::new(to)) {
+        return match again::shrink(Path::new(from), Path::new(to), codec == "av1") {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 cosmic_ext_log::error!("shrink-failed", "Encoding again failed: {e:#}");

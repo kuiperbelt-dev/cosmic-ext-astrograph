@@ -15,6 +15,18 @@ use crate::thumb::actions::{move_to_trash, replaced};
 
 /// The files being worked on or waiting. One is encoded at a time.
 static WAITING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+/// What to make smaller, and how.
+#[derive(Clone)]
+pub struct Smaller {
+    pub file: PathBuf,
+    /// AV1, the smallest, instead of H.265, which more players know.
+    pub av1: bool,
+    /// `$XDG_DATA_HOME`, for the trash.
+    pub data_home: PathBuf,
+}
+
+/// The files that are done, and whether they are AV1.
+static DONE: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(Vec::new());
 static TURN: Mutex<()> = Mutex::new(());
 
 /// The end of the name of a new file that is not in place yet.
@@ -29,8 +41,23 @@ enum Outcome {
     Overtaken,
 }
 
-/// Starts on `file` and returns. A notification says how it went.
-pub fn start(file: PathBuf, data_home: PathBuf, notifier: Arc<dyn Notifier>) {
+/// Starts on `file` and returns. A notification says how it went; when it was not `asked` for, a file that was small
+/// already is not worth one.
+pub fn start(job: Smaller, notifier: Arc<dyn Notifier>, asked: bool) {
+    let file = job.file.clone();
+    let small = {
+        let notifier = notifier.clone();
+        move || {
+            if asked {
+                notifier.news(&fl!("already-small"), &fl!("already-small-body"));
+            }
+        }
+    };
+    // AV1 does not get smaller as H.265.
+    let done = |(f, av1): &(PathBuf, bool)| *f == file && (*av1 || !job.av1);
+    if DONE.lock().unwrap().iter().any(done) {
+        return small();
+    }
     {
         let mut waiting = WAITING.lock().unwrap();
         if waiting.contains(&file) {
@@ -43,8 +70,11 @@ pub fn start(file: PathBuf, data_home: PathBuf, notifier: Arc<dyn Notifier>) {
         .spawn(move || {
             let outcome = {
                 let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-                shrink(&file, &data_home)
+                shrink(&job)
             };
+            if matches!(outcome, Ok(Outcome::Smaller(..) | Outcome::AlreadySmall)) {
+                DONE.lock().unwrap().push((file.clone(), job.av1));
+            }
             WAITING.lock().unwrap().retain(|f| *f != file);
             match outcome {
                 Ok(Outcome::Smaller(before, after)) => {
@@ -58,9 +88,7 @@ pub fn start(file: PathBuf, data_home: PathBuf, notifier: Arc<dyn Notifier>) {
                         ),
                     );
                 }
-                Ok(Outcome::AlreadySmall) => {
-                    notifier.news(&fl!("already-small"), &fl!("already-small-body"));
-                }
+                Ok(Outcome::AlreadySmall) => small(),
                 Ok(Outcome::Overtaken) => {
                     cosmic_ext_log::debug!("shrink-overtaken", "the recording changed meanwhile");
                 }
@@ -88,7 +116,8 @@ fn megabytes(bytes: u64) -> String {
     }
 }
 
-fn shrink(file: &Path, data_home: &Path) -> io::Result<Outcome> {
+fn shrink(job: &Smaller) -> io::Result<Outcome> {
+    let file = job.file.as_path();
     let stamp = FileStamp::of(file);
     if stamp.is_none() {
         return Ok(Outcome::Overtaken);
@@ -96,7 +125,7 @@ fn shrink(file: &Path, data_home: &Path) -> io::Result<Outcome> {
     remove_leftovers(file);
     let name = file.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let new = file.with_file_name(format!(".{}{UNFINISHED}", name.to_string_lossy()));
-    let outcome = encode(file, &new).and_then(|()| {
+    let outcome = encode(file, &new, job.av1).and_then(|()| {
         let (before, after) = (
             std::fs::metadata(file).map_or(0, |m| m.len()),
             std::fs::metadata(&new)?.len(),
@@ -107,7 +136,7 @@ fn shrink(file: &Path, data_home: &Path) -> io::Result<Outcome> {
         if after >= before / 10 * 9 {
             return Ok(Outcome::AlreadySmall);
         }
-        let trashed = move_to_trash(file, data_home, &chrono::Local::now().naive_local())?;
+        let trashed = move_to_trash(file, &job.data_home, &chrono::Local::now().naive_local())?;
         if let Err(e) = std::fs::rename(&new, file) {
             crate::thumb::actions::restore_from_trash(&trashed, file)?;
             return Err(e);
@@ -132,10 +161,12 @@ fn remove_leftovers(file: &Path) {
 }
 
 /// Runs the recorder program for it, behind everything else the computer does.
-fn encode(from: &Path, to: &Path) -> io::Result<()> {
+fn encode(from: &Path, to: &Path, av1: bool) -> io::Result<()> {
     let mut command = Command::new(super::session::program()?);
     command
-        .args([SHRINK.as_ref(), from.as_os_str(), to.as_os_str()])
+        .arg(SHRINK)
+        .arg(if av1 { "av1" } else { "h265" })
+        .args([from, to])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

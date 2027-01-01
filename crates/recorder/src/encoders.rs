@@ -32,7 +32,7 @@ pub struct Candidate {
 /// The longest side an encoder takes.
 fn limit(codec: Codec) -> u32 {
     match codec {
-        Codec::H264 => 4096,
+        Codec::H264 => record_link::H264_MOST,
         Codec::H265 => 8192,
     }
 }
