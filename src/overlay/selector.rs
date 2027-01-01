@@ -508,6 +508,8 @@ impl Host for Bridge {
                     s.timer = o.timer;
                     s.show_pointer = o.show_pointer;
                     s.show_pointer_in_video = o.show_pointer_in_video;
+                    s.record_system_sound = o.system_sound;
+                    s.record_microphone = o.microphone;
                     s.remember_selection = o.remember;
                     s.show_thumbnail = o.show_thumbnail;
                     s.show_magnifier = o.show_magnifier;
@@ -730,6 +732,8 @@ impl Worker {
                     timer: settings.timer,
                     show_pointer: settings.show_pointer,
                     show_pointer_in_video: settings.show_pointer_in_video,
+                    system_sound: settings.record_system_sound,
+                    microphone: settings.record_microphone,
                     remember: settings.remember_selection,
                     show_thumbnail: settings.show_thumbnail,
                     show_magnifier: settings.show_magnifier,

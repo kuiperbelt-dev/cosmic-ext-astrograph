@@ -160,6 +160,8 @@ impl Default for Options {
             timer: Timer::None,
             show_pointer: false,
             show_pointer_in_video: true,
+            system_sound: false,
+            microphone: false,
             remember: false,
             show_thumbnail: true,
             show_magnifier: false,

@@ -10,10 +10,14 @@ use zbus::blocking::connection::Builder;
 use zbus::zvariant::{OwnedValue, Type, Value};
 
 use super::{Ask, Stage};
+use crate::overlay::icons::render_svg;
 
 const PATH: &str = "/StatusNotifierItem";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
-const ICON: &str = "media-record-symbolic";
+/// A stop button in red, which no panel recolors: recording is on, and a click ends it.
+const ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#e01b24"/><rect x="7.5" y="7.5" width="9" height="9" rx="1.5" fill="#ffffff"/></svg>"##;
+/// The sizes it is offered in, in pixels.
+const SIZES: [u32; 4] = [24, 32, 48, 64];
 /// How long the bus or the watcher may take to answer.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -26,6 +30,26 @@ struct ToolTip {
     pixmaps: Pixmaps,
     title: String,
     text: String,
+}
+
+/// [`ICON`] as the protocol wants it: alpha, red, green, blue, not premultiplied.
+fn pixmaps() -> Pixmaps {
+    SIZES
+        .iter()
+        .map(|&px| {
+            let mut bytes = render_svg(ICON, px);
+            for p in bytes.chunks_exact_mut(4) {
+                let a = p[3];
+                let plain = |c: u8| match a {
+                    0 => 0,
+                    _ => (u32::from(c) * 255 / u32::from(a)).min(255) as u8,
+                };
+                let (r, g, b) = (plain(p[0]), plain(p[1]), plain(p[2]));
+                p.copy_from_slice(&[a, r, g, b]);
+            }
+            (px as i32, px as i32, bytes)
+        })
+        .collect()
 }
 
 struct Item {
@@ -82,7 +106,12 @@ impl Item {
 
     #[zbus(property)]
     fn icon_name(&self) -> &str {
-        ICON
+        ""
+    }
+
+    #[zbus(property)]
+    fn icon_pixmap(&self) -> Pixmaps {
+        pixmaps()
     }
 
     #[zbus(property)]
@@ -93,8 +122,8 @@ impl Item {
     #[zbus(property)]
     fn tool_tip(&self) -> ToolTip {
         ToolTip {
-            icon: ICON.to_owned(),
-            pixmaps: Vec::new(),
+            icon: String::new(),
+            pixmaps: pixmaps(),
             title: fl!("record-icon-tip"),
             text: String::new(),
         }

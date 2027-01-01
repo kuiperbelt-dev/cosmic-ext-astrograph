@@ -90,6 +90,10 @@ pub struct Settings {
     pub show_pointer: bool,
     /// The pointer in a recording.
     pub show_pointer_in_video: bool,
+    /// What the computer plays, in a recording.
+    pub record_system_sound: bool,
+    /// The default microphone, in a recording.
+    pub record_microphone: bool,
     pub remember_selection: bool,
     pub last_region: Option<RememberedRegion>,
     pub show_thumbnail: bool,
@@ -114,6 +118,8 @@ impl Default for Settings {
             timer: Timer::default(),
             show_pointer: false,
             show_pointer_in_video: true,
+            record_system_sound: false,
+            record_microphone: false,
             remember_selection: false,
             last_region: None,
             show_thumbnail: true,
@@ -216,6 +222,8 @@ impl Settings {
         read!(timer);
         read!(show_pointer);
         read!(show_pointer_in_video);
+        read!(record_system_sound);
+        read!(record_microphone);
         read!(remember_selection);
         read!(last_region);
         read!(show_thumbnail);
@@ -409,6 +417,8 @@ mod tests {
             timer: Timer::Secs10,
             show_pointer: true,
             show_pointer_in_video: false,
+            record_system_sound: true,
+            record_microphone: true,
             remember_selection: true,
             last_region: Some(
                 RememberedRegion::new("DP-1", Rect::new(10.5, 20.0, 300.0, 200.25))

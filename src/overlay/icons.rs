@@ -92,10 +92,14 @@ impl Icons {
 }
 
 pub fn render(icon: Icon, color: Rgb, px: u32) -> Vec<u8> {
+    render_svg(&document(icon, color), px)
+}
+
+/// A built-in drawing on a 24 x 24 grid as premultiplied RGBA, `px` x `px`.
+pub fn render_svg(document: &str, px: u32) -> Vec<u8> {
     let px = px.max(1);
-    let tree =
-        resvg::usvg::Tree::from_str(&document(icon, color), &resvg::usvg::Options::default())
-            .expect("the built-in icons are valid SVG");
+    let tree = resvg::usvg::Tree::from_str(document, &resvg::usvg::Options::default())
+        .expect("the built-in icons are valid SVG");
     let mut pixmap = resvg::tiny_skia::Pixmap::new(px, px).expect("a non-empty pixmap");
     let scale = px as f32 / 24.0;
     resvg::render(

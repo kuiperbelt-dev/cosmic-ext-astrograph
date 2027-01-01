@@ -4,6 +4,7 @@
 
 - Screen recording: choose **Video** in the selection, then a region, a window or a screen. Super+Shift+S stops it. The
   video is an MP4 in Videos/Screen recordings, and gets a thumbnail like a picture.
+- Videos can have the system sound, the microphone or both: two switches under **Options**, off at first.
 
 ## 0.2.6 (not released yet)
 

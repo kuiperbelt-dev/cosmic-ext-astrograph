@@ -47,6 +47,8 @@ pub enum Item {
     /// A choice in that list.
     CtrlTo(Dest),
     Timer(Timer),
+    SystemSound,
+    Microphone,
     ShowPointer,
     Remember,
     ShowThumbnail,
@@ -427,8 +429,10 @@ pub fn layout(
         .map(|d| width(&save_label(*d, input.folder_name)))
         .max()
         .unwrap_or(0);
-    // A video has no timer, clipboard, shutter or choice of folder.
+    // A video has no timer, clipboard, shutter or choice of folder, and a photo has no sound.
     let switches: Vec<Item> = [
+        Item::SystemSound,
+        Item::Microphone,
         Item::ShowPointer,
         Item::Remember,
         Item::ShowThumbnail,
@@ -438,11 +442,17 @@ pub fn layout(
         Item::KeysSwitch,
     ]
     .into_iter()
-    .filter(|i| !(input.video && matches!(i, Item::CopyToClipboard | Item::ShutterSound)))
+    .filter(|i| match i {
+        Item::SystemSound | Item::Microphone => input.video,
+        Item::CopyToClipboard | Item::ShutterSound => !input.video,
+        _ => true,
+    })
     .collect();
     let toggles: Vec<String> = switches
         .iter()
         .map(|i| match i {
+            Item::SystemSound => fl!("record-system-sound"),
+            Item::Microphone => fl!("record-microphone"),
             Item::ShowPointer => fl!("show-pointer"),
             Item::Remember => fl!("remember-selection"),
             Item::ShowThumbnail => fl!("show-thumbnail"),

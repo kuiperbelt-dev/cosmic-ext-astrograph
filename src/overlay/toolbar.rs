@@ -18,6 +18,8 @@ pub struct Options {
     pub timer: Timer,
     pub show_pointer: bool,
     pub show_pointer_in_video: bool,
+    pub system_sound: bool,
+    pub microphone: bool,
     pub remember: bool,
     pub show_thumbnail: bool,
     /// Whether selection starts with the magnifier beside the pointer.
@@ -424,7 +426,7 @@ impl Toolbar {
         self.panel = true;
         let first = match self.kind {
             Kind::Photo => Item::Save(Dest::of(&self.options.save_to)),
-            Kind::Video => Item::ShowPointer,
+            Kind::Video => Item::SystemSound,
         };
         self.focus = with_focus.then_some(first);
     }
@@ -494,6 +496,14 @@ impl Toolbar {
             }
             Item::Timer(t) => {
                 self.options.timer = t;
+                vec![Effect::Changed(self.options.clone())]
+            }
+            Item::SystemSound => {
+                self.options.system_sound = !self.options.system_sound;
+                vec![Effect::Changed(self.options.clone())]
+            }
+            Item::Microphone => {
+                self.options.microphone = !self.options.microphone;
                 vec![Effect::Changed(self.options.clone())]
             }
             Item::ShowPointer => {
@@ -597,6 +607,8 @@ impl Toolbar {
                     | Item::CtrlMenu
                     | Item::CtrlTo(_)
                     | Item::Timer(_)
+                    | Item::SystemSound
+                    | Item::Microphone
                     | Item::ShowPointer
                     | Item::Remember
                     | Item::ShowThumbnail
@@ -760,7 +772,7 @@ impl Toolbar {
             self.focus = Some(Item::CtrlTo(all[next]));
             return;
         }
-        let rows: [Vec<Item>; 13] = [
+        let rows: [Vec<Item>; 15] = [
             vec![Item::Keys],
             vec![Item::Save(Dest::Screenshots)],
             vec![Item::Save(Dest::Desktop)],
@@ -772,6 +784,8 @@ impl Toolbar {
                 Item::Timer(Timer::Secs5),
                 Item::Timer(Timer::Secs10),
             ],
+            vec![Item::SystemSound],
+            vec![Item::Microphone],
             vec![Item::ShowPointer],
             vec![Item::Remember],
             vec![Item::ShowThumbnail],

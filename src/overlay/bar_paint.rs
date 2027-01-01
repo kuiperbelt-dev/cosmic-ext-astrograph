@@ -283,6 +283,24 @@ impl Painter<'_> {
                     let label = save_label(*d, folder_name(&tb.options.save_to).as_deref());
                     self.row(c, fr, &label, on, true, icons, tb);
                 }
+                Item::SystemSound => self.row(
+                    c,
+                    fr,
+                    &fl!("record-system-sound"),
+                    tb.options.system_sound,
+                    false,
+                    icons,
+                    tb,
+                ),
+                Item::Microphone => self.row(
+                    c,
+                    fr,
+                    &fl!("record-microphone"),
+                    tb.options.microphone,
+                    false,
+                    icons,
+                    tb,
+                ),
                 Item::ShowPointer => self.row(
                     c,
                     fr,

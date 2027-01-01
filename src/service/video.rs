@@ -97,8 +97,9 @@ impl Worker {
                 region: region.map(|_| (pixels.x, pixels.y, pixels.w, pixels.h)),
                 file,
                 pointer: settings.show_pointer_in_video,
-                microphone: None,
-                system_sound: false,
+                // An empty name is the default microphone.
+                microphone: settings.record_microphone.then(String::new),
+                system_sound: settings.record_system_sound,
                 codec: Codec::default(),
                 fps: FPS,
             },
