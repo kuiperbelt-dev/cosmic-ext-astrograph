@@ -13,7 +13,9 @@ use cosmic::widget::{self, about::About};
 use cosmic::{Application, Element};
 use cosmic_ext_parts::drawer;
 use cosmic_ext_parts::menus::Menus;
+use cosmic_ext_parts::transfer::{self, Given, Load, portal_key};
 
+use cosmic_ext_astrograph::editor::dragged::{self, Dragged};
 use cosmic_ext_astrograph::editor::handover::{
     Closing, Placed, Report, closing, digests_to_clear, remember_copy,
 };
@@ -26,6 +28,7 @@ use cosmic_ext_astrograph::editor::reading::{Finish, Reading};
 use cosmic_ext_astrograph::editor::session::{Button, SaveDone, Session};
 use cosmic_ext_astrograph::editor::textedit::Motion;
 use cosmic_ext_astrograph::editor::thumbnails;
+use cosmic_ext_astrograph::naming::Dirs;
 use cosmic_ext_astrograph::ocr;
 use cosmic_ext_astrograph::overlay::text::Text;
 use cosmic_ext_astrograph::portal;
@@ -38,11 +41,15 @@ use crate::surface::{Input, LINE, Surface, redraw_summary};
 use crate::text::Fail;
 use crate::words;
 
+/// The format only this editor's own drags have, so that one dropped back on it does nothing.
+pub const OWN_DRAG: &str = "application/x-astrograph-drag";
+/// The most windows one drop opens.
+const MOST_DROPPED: usize = 8;
 pub const APP_ID: &str = cosmic_ext_astrograph::carried::EDITOR_ID;
 /// Below this window width the style controls move into a popover.
 pub const NARROW: f32 = 700.0;
 /// Below this width the tools and the actions take a row each.
-pub const TWO_ROWS: f32 = 660.0;
+pub const TWO_ROWS: f32 = 700.0;
 /// The width the window's content keeps beside a drawer: with less, the drawer lies over it. It is the width of the
 /// full layout, so a drawer never moves the style controls into their popover.
 const BESIDE_DRAWER: f32 = NARROW;
@@ -90,7 +97,8 @@ pub enum Message {
     /// A picture was handed to the clipboard. `true` when the window stays open.
     Handed(Result<Report, String>, Kind),
     /// The clipboard was brought up to date with what is redacted now.
-    Covered(Result<Report, String>),
+    /// The covered picture is on the clipboard, and whether it is in every file dragged out.
+    Covered(Result<Report, String>, bool),
     /// A save finished on its worker thread.
     Saved(Finished),
     Pasted(Option<String>),
@@ -118,6 +126,27 @@ pub enum Message {
     OpenUrl(String),
     /// The file chooser answered.
     Chosen(Result<Option<PathBuf>, String>),
+    /// A press on the drag button moved: the picture is made ready.
+    DragBegin,
+    /// The drag with this number has its file, and the portal's key for it.
+    DragReady(u64, Option<Dragged>, Option<String>),
+    /// The picture is on the pointer.
+    DragStarted,
+    /// The button went up before a drag began.
+    DragEnd,
+    /// The drag button was clicked.
+    DragHint,
+    /// Something was dropped on the window.
+    Dropped(Given),
+    /// A dropped picture's contents are in a file, or could not be written.
+    DroppedSaved(Option<PathBuf>),
+}
+
+/// What hangs on the pointer once a drag starts.
+pub struct Drag {
+    pub file: PathBuf,
+    pub key: Option<String>,
+    pub looks: Handle,
 }
 
 /// What a hand-over was for.
@@ -211,6 +240,12 @@ pub struct App {
     pub menus: Menus<Message>,
     /// A file chooser is open.
     choosing: bool,
+    /// The drag that is ready to start.
+    pub drag: Option<Drag>,
+    /// Numbers the drags, so that a file made for a press that is over is not used.
+    drags: u64,
+    /// The files given out, which a later redaction covers too.
+    dragged: Vec<PathBuf>,
     gate: ExitGate,
     /// ASTROGRAPH_EDITOR_TRACE is set: log pointer input (positions only).
     trace: bool,
@@ -698,19 +733,30 @@ impl App {
         }
         self.covering = true;
         self.gate.hand_started();
+        let dragged = self.dragged.clone();
         cosmic::task::future(async move {
-            let result = tokio::task::spawn_blocking(move || {
-                let png = job.png().map_err(|e| e.to_string())?;
-                cover_within_limit(png, stays, ours)
+            let none_dragged = dragged.is_empty();
+            tokio::task::spawn_blocking(move || {
+                let png = match job.png() {
+                    Ok(png) => png,
+                    Err(e) => return Message::Covered(Err(e.to_string()), dragged.is_empty()),
+                };
+                let files = dragged::cover(&dragged, &png);
+                if let Err(e) = &files {
+                    cosmic_ext_log::error!(
+                        "drag-not-covered",
+                        "A dragged file could not be covered: {:?}",
+                        e.kind()
+                    );
+                }
+                Message::Covered(cover_within_limit(png, stays, ours), files.is_ok())
             })
             .await
-            .map_err(|e| e.to_string())
-            .and_then(|r| r);
-            Message::Covered(result)
+            .unwrap_or_else(|e| Message::Covered(Err(e.to_string()), none_dragged))
         })
     }
 
-    fn covered(&mut self, result: Result<Report, String>) {
+    fn covered(&mut self, result: Result<Report, String>, files: bool) {
         self.covering = false;
         let unsafe_now = match &result {
             Ok(report) => {
@@ -732,8 +778,10 @@ impl App {
                 true
             }
         };
-        if unsafe_now {
-            self.banner(fl!("cover-failed"));
+        match (unsafe_now, files) {
+            (_, false) => self.banner(fl!("cover-failed-dragged")),
+            (true, true) => self.banner(fl!("cover-failed")),
+            (false, true) => {}
         }
     }
 
@@ -849,19 +897,118 @@ impl App {
         Task::none()
     }
 
+    fn open_window(&mut self, path: &std::path::Path) {
+        if let Err(e) = start_editor(path) {
+            cosmic_ext_log::error!(
+                "window-start-failed",
+                "Another window did not start: {:?}",
+                e.kind()
+            );
+            self.banner(fl!("window-not-started"));
+        }
+    }
+
+    /// Writes the picture as it is now to a file of its own, off the window's thread.
+    fn drag_begin(&mut self) -> Task<Message> {
+        self.drags += 1;
+        self.drag = None;
+        let (Some(s), Some(root)) = (&mut self.session, dragged::folder()) else {
+            return Task::none();
+        };
+        s.finish_drag();
+        s.finish_text();
+        let (job, opened, number) = (s.render_job(), s.path.clone(), self.drags);
+        cosmic::task::future(async move {
+            let made = tokio::task::spawn_blocking(move || dragged::write(&job, &root, &opened))
+                .await
+                .map_err(std::io::Error::other)
+                .and_then(|r| r);
+            made.map_err(|e| {
+                cosmic_ext_log::error!(
+                    "drag-failed",
+                    "The picture could not be made ready to drag: {:?}",
+                    e.kind()
+                );
+            })
+            .ok()
+        })
+        .then(move |made: cosmic::Action<Option<Dragged>>| {
+            let cosmic::Action::App(made) = made else {
+                return Task::none();
+            };
+            let files = made.iter().map(|d| d.file.clone()).collect();
+            portal_key(files)
+                .map(move |key| cosmic::Action::App(Message::DragReady(number, made.clone(), key)))
+        })
+    }
+
+    fn drag_ready(&mut self, number: u64, made: Option<Dragged>, key: Option<String>) {
+        let Some(made) = made else {
+            self.banner(fl!("drag-failed"));
+            return;
+        };
+        if number != self.drags {
+            dragged::discard(&made.file);
+            return;
+        }
+        let (w, h, pixels) = made.looks;
+        self.drag = Some(Drag {
+            file: made.file,
+            key,
+            looks: Handle::from_rgba(w, h, pixels),
+        });
+    }
+
+    /// What is on the pointer, once there is something to give.
+    pub fn drag_load(&self) -> Option<Load> {
+        let drag = self.drag.as_ref()?;
+        let name = drag.file.file_name()?.to_string_lossy().into_owned();
+        Some(
+            Load::new(name.clone())
+                .looks(drag.looks.clone())
+                .portal(drag.key.clone())
+                .files(std::slice::from_ref(&drag.file))
+                .named_file(&drag.file)
+                .own_file("image/png", &drag.file)
+                .text(name)
+                .own(OWN_DRAG, "1"),
+        )
+    }
+
+    /// Opens what was dropped, as "Open another picture" does: in a window of its own.
+    fn dropped(&mut self, given: Given) -> Task<Message> {
+        match given {
+            Given::Files(paths) => {
+                let pictures: Vec<_> = paths.iter().filter(|p| dragged::is_picture(p)).collect();
+                if pictures.is_empty() {
+                    self.banner(fl!("only-pictures"));
+                }
+                for path in pictures.into_iter().take(MOST_DROPPED) {
+                    self.open_window(path);
+                }
+            }
+            Given::File { stem, ext, bytes } if ext != "pdf" && ext != "bmp" => {
+                let Some(folder) = Dirs::from_env().map(|d| d.pictures()) else {
+                    return Task::none();
+                };
+                return cosmic::task::future(async move {
+                    let saved = tokio::task::spawn_blocking(move || {
+                        std::fs::create_dir_all(&folder)?;
+                        transfer::save(&folder, stem.as_deref(), ext, &bytes)
+                    })
+                    .await;
+                    Message::DroppedSaved(saved.ok().and_then(Result::ok))
+                });
+            }
+            _ => self.banner(fl!("only-pictures")),
+        }
+        Task::none()
+    }
+
     fn chosen(&mut self, result: Result<Option<PathBuf>, String>) {
         self.choosing = false;
         match result {
-            Ok(Some(path)) => {
-                if let Err(e) = start_editor(&path) {
-                    cosmic_ext_log::error!(
-                        "window-start-failed",
-                        "Another window did not start: {:?}",
-                        e.kind()
-                    );
-                    self.banner(fl!("window-not-started"));
-                }
-            }
+            Ok(Some(path)) => self.open_window(&path),
             Ok(None) => {}
             Err(_) => {
                 cosmic_ext_log::error!("file-chooser-failed", "The file chooser failed");
@@ -1025,6 +1172,9 @@ impl Application for App {
             menu_keys: help::menu_keys(),
             menus,
             choosing: false,
+            drag: None,
+            drags: 0,
+            dragged: Vec::new(),
             gate: ExitGate::default(),
             trace: std::env::var_os("ASTROGRAPH_EDITOR_TRACE").is_some(),
         };
@@ -1226,9 +1376,9 @@ impl Application for App {
                 self.gate.hand_done();
                 task = self.handed(result, kind);
             }
-            Message::Covered(result) => {
+            Message::Covered(result, files) => {
                 self.gate.hand_done();
-                self.covered(result);
+                self.covered(result, files);
             }
             Message::CloseRequested => {
                 if let Some(s) = &mut self.session {
@@ -1267,6 +1417,23 @@ impl Application for App {
                 }
             }
             Message::Chosen(result) => self.chosen(result),
+            Message::DragBegin => task = self.drag_begin(),
+            Message::DragReady(number, made, key) => self.drag_ready(number, made, key),
+            Message::DragStarted => {
+                if let Some(drag) = self.drag.take() {
+                    self.dragged.push(drag.file);
+                }
+            }
+            Message::DragEnd => {
+                self.drags += 1;
+                if let Some(drag) = self.drag.take() {
+                    dragged::discard(&drag.file);
+                }
+            }
+            Message::DragHint => task = self.toast(fl!("tip-drag"), false),
+            Message::Dropped(given) => task = self.dropped(given),
+            Message::DroppedSaved(Some(path)) => self.open_window(&path),
+            Message::DroppedSaved(None) => self.banner(fl!("drop-not-saved")),
             Message::CloseSave => {
                 self.dialog = None;
                 task = self.start_save(None, false, Then::Close);
@@ -1329,6 +1496,11 @@ fn handled_while_saving(message: &Message) -> bool {
             | Message::TextHanded(..)
             | Message::DismissBanner
             | Message::Chosen(_)
+            | Message::DragReady(..)
+            | Message::DragStarted
+            | Message::DragEnd
+            | Message::Dropped(_)
+            | Message::DroppedSaved(_)
             | Message::CloseToast(_)
             | Message::Surface(_)
             | Message::Input(Input::Resized(_))

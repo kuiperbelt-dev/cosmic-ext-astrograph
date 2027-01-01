@@ -9,6 +9,7 @@ Astrograph itself is GPL-3.0-or-later. The icons in `res/` were drawn for Astrog
 These crates are kept in this repository with changes. Their license and copyright notices are unchanged.
 
 - iced_graphics 0.14.0 (`vendor/iced_graphics`, MIT): upstream iced_graphics 0.14 with one change in `src/damage.rs`: damage regions whose union adds little uncovered area are merged, so the software renderer draws fewer regions. A lint allowance in `src/lib.rs` and the manifest are adjusted so it builds outside libcosmic's workspace.
+- smithay-clipboard 0.8.0 (`vendor/smithay-clipboard`, MIT): smithay-clipboard from pop-os, tag `sctk-0.20`, with changes in how it reads the clipboard and dragged things and matches their format names: time and size limits, formats with parameters, and places that refuse a format.
 
 Fonts built into the program: Open Sans and Noto Sans Mono (license texts under `libcosmic`), Cantarell (under `sctk-adwaita`) and Iced-Icons (under `iced_graphics`).
 
@@ -31,6 +32,7 @@ Fonts built into the program: Open Sans and Noto Sans Mono (license texts under 
 | arrayvec | 0.7.9 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [92c666480f81](#text-92c666480f81) |
 | as-raw-xcb-connection | 1.0.1 | MIT OR Apache-2.0 | [283ea6cc2997](#text-283ea6cc2997), [5de94d6e6075](#text-5de94d6e6075) |
 | ash | 0.38.0+1.3.281 | MIT OR Apache-2.0 | [d1c73a99eb11](#text-d1c73a99eb11), [14bcf8625560](#text-14bcf8625560) |
+| ashpd | 0.14.3 | MIT | [28f22dc50ebc](#text-28f22dc50ebc) |
 | async-broadcast | 0.7.2 | MIT OR Apache-2.0 | [a7c537a25fc8](#text-a7c537a25fc8), [48d36a6709db](#text-48d36a6709db) |
 | async-channel | 2.5.0 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
 | async-executor | 1.14.1 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [30fefc3a7d6a](#text-30fefc3a7d6a) |
@@ -75,7 +77,7 @@ Fonts built into the program: Open Sans and Noto Sans Mono (license texts under 
 | cosmic-client-toolkit | 0.2.0 | MIT | - |
 | cosmic-config | 1.0.0 | MPL-2.0 (from license text) | [4b89d4518bd1](#text-4b89d4518bd1) |
 | cosmic-config-derive | 1.0.0 | MPL-2.0 (from license text) | [4b89d4518bd1](#text-4b89d4518bd1) |
-| cosmic-ext-log | 0.1.0 | MIT | [3743f7a4ab51](#text-3743f7a4ab51) |
+| cosmic-ext-log | 0.1.0 | MIT | [62311ed92ceb](#text-62311ed92ceb) |
 | cosmic-ext-new-id | 0.1.0 | GPL-3.0-or-later | [3743f7a4ab51](#text-3743f7a4ab51) |
 | cosmic-freedesktop-icons | 0.4.0 | MIT | [c712d144d41e](#text-c712d144d41e) |
 | cosmic-protocols | 0.2.0 | MIT | - |
@@ -3158,6 +3160,35 @@ Apache License
    limitations under the License.
 ```
 
+<a id="text-28f22dc50ebc"></a>
+### Text 28f22dc50ebc
+
+Used by: ashpd 0.14.3
+
+```text
+MIT License
+
+Copyright (c) 2020 Bilal Elmoussaoui
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 <a id="text-29243dcc52a7"></a>
 ### Text 29243dcc52a7
 
@@ -4138,7 +4169,7 @@ SOFTWARE.
 <a id="text-3743f7a4ab51"></a>
 ### Text 3743f7a4ab51
 
-Used by: cosmic-ext-log 0.1.0, cosmic-ext-new-id 0.1.0
+Used by: cosmic-ext-new-id 0.1.0
 
 ```text
 GNU GENERAL PUBLIC LICENSE
@@ -6575,6 +6606,35 @@ Used by: weezl 0.1.12
 The MIT License (MIT)
 
 Copyright (c) HeroicKatora 2020
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+<a id="text-62311ed92ceb"></a>
+### Text 62311ed92ceb
+
+Used by: cosmic-ext-log 0.1.0
+
+```text
+MIT License
+
+Copyright (c) 2026 Preston Brown
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

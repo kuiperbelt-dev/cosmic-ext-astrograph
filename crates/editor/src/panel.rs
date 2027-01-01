@@ -3,13 +3,14 @@
 
 use cosmic::iced::{Alignment, Background, Border, Color as IcedColor, Length};
 use cosmic::widget::{self, popover};
-use cosmic::{Element, theme};
+use cosmic::{Application, Element, theme};
+use cosmic_ext_parts::transfer::{self, Wants};
 
 use cosmic_ext_astrograph::editor::keys::{Cmd, Tool};
 use cosmic_ext_astrograph::editor::marks::{RedactStyle, Shape, YELLOW};
 use cosmic_ext_astrograph::editor::session::Session;
 
-use crate::app::{App, CLOSE_CANCEL, CLOSE_DISCARD, CLOSE_SAVE, Message, OPEN_ANOTHER};
+use crate::app::{App, CLOSE_CANCEL, CLOSE_DISCARD, CLOSE_SAVE, Message, OPEN_ANOTHER, OWN_DRAG};
 use crate::icons;
 use crate::words;
 
@@ -171,6 +172,23 @@ fn style_controls(s: &Session) -> Element<'_, Message> {
     col.into()
 }
 
+/// The button the picture is dragged out of. Anywhere else in the window the pointer draws.
+fn drag_handle(app: &App) -> Element<'_, Message> {
+    let button =
+        widget::button::icon(widget::icon::from_name("document-send-symbolic").symbolic(true))
+            .on_press(Message::DragHint);
+    let dragged = transfer::source(button, app.core().main_window_id(), move || app.drag_load())
+        .on_begin(Message::DragBegin)
+        .on_start(Message::DragStarted)
+        .on_end(Message::DragEnd);
+    widget::tooltip(
+        dragged,
+        widget::text::body(fl!("tip-drag")),
+        widget::tooltip::Position::Bottom,
+    )
+    .into()
+}
+
 fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
     let space = cosmic::theme::spacing();
     let mut row = widget::row::with_capacity(20)
@@ -272,6 +290,7 @@ fn toolbar<'a>(app: &'a App, s: &'a Session) -> Element<'a, Message> {
             fl!("tip-copy"),
             Some(Message::Copy),
         ))
+        .push(drag_handle(app))
         .push(widget::tooltip(
             widget::button::suggested(fl!("save")).on_press(Message::Save),
             widget::text::body(fl!("tip-save")),
@@ -303,7 +322,13 @@ fn banner(app: &App) -> Option<Element<'_, Message>> {
     )
 }
 
+/// The window's content, which takes a dropped picture.
 pub fn content(app: &App) -> Element<'_, Message> {
+    let takes = Wants::new().files().pictures().not(OWN_DRAG);
+    transfer::area(page(app), takes, Message::Dropped)
+}
+
+fn page(app: &App) -> Element<'_, Message> {
     let Some(s) = &app.session else {
         let msg = app.open_error.clone().unwrap_or_default();
         let space = cosmic::theme::spacing();

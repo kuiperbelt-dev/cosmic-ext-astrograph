@@ -182,6 +182,12 @@ window of its own.
 another file, PNG or JPEG. **Copy** (Ctrl+C) copies the result without saving. Closing with unsaved marks asks
 whether to Save, Discard or Cancel, and says which file Save writes.
 
+To give the picture to another app, drag the button beside **Copy** into it. The app gets the picture as it is now,
+marks and redactions included, as a PNG. Your file is not changed.
+
+A picture file dropped on the window opens in a window of its own, as **Open another picture** does. A picture
+dragged from a web browser is first saved in your Pictures folder.
+
 ## Hiding private details
 
 Use **Hide** (B) and drag over what to hide.

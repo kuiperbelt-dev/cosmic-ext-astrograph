@@ -11,7 +11,7 @@ repository = "https://github.com/kuiperbelt-dev/cosmic-ext-astrograph"
 [dependencies]
 cosmic-ext-log = { path = "../../vendor/cosmic-ext-parts/log" }
 cosmic-ext-astrograph = { path = "../.." }
-cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts" }
+cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts", features = ["portal"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
 i18n-embed-fl = "0.10"
@@ -20,6 +20,8 @@ rust-embed = "8"
 # single-instance: without it, libcosmic drops all text from input methods.
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "about", "single-instance"] }
 tokio = { version = "1", features = ["rt"] }
+# A drop target can ask for a type with any parameters, see vendor/smithay-clipboard/PATCH.md.
+smithay-clipboard = { git = "https://github.com/pop-os/smithay-clipboard", tag = "sctk-0.20" }
 
 [dev-dependencies]
 tempfile = "3"
