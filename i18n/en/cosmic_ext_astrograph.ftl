@@ -197,3 +197,12 @@ recording-broke-off = The recording broke off early. What was recorded until the
 recording-low-disk = The disk is almost full, so the recording was stopped and saved.
 video-not-opened = Could not open the video
 video-not-opened-body = No app opened it. Show in Files finds the file.
+
+# The signs on screen while recording
+record-pause = Pause
+record-resume = Resume
+record-stop = Stop
+record-saving = Saving…
+record-icon-title = Recording
+record-icon-tip = Click to stop
+recording-no-sign = Nothing on the screen could show that it is recording. Add the status area to the panel, or record a smaller region.

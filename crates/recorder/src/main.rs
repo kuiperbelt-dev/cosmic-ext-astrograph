@@ -204,9 +204,15 @@ impl Capture {
     /// Asks a session to fill its buffer. Each session has one of its own, because the compositor writes only what
     /// changed since that session's last picture.
     fn ask(&mut self, session: usize, slots: &Slots) -> Asked {
+        // The compositor can write the changed parts of a turned screen in the wrong place, so a turned one is asked
+        // for whole.
+        let turned = self.state.frames.iter().any(|f| f.turn != 0);
         self.state.frames[session] = wayland::Frame::default();
         let frame = self.sessions[session].create_frame(&self.qh, session);
         frame.attach_buffer(&slots.slots[session].buffer);
+        if turned && let Some(c) = &self.state.constraints {
+            frame.damage_buffer(0, 0, c.size.0 as i32, c.size.1 as i32);
+        }
         frame.capture();
         Asked {
             frame,

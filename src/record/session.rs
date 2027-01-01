@@ -153,6 +153,16 @@ impl Session {
         let until = Instant::now() + COUNTDOWN;
         let (asks, asked) = mpsc::channel();
         self.signs.open(area, Stage::Counting { until }, asks);
+        if !self.signs.any_sign() {
+            cosmic_ext_log::error!(
+                "recording-unseen",
+                "No sign of the recording could be shown"
+            );
+            drop(place);
+            self.notifier
+                .failure(&fl!("recording-failed"), &fl!("recording-no-sign"));
+            return remove_empty(&job.file);
+        }
         let forward = events.clone();
         std::thread::spawn(move || {
             for ask in asked {

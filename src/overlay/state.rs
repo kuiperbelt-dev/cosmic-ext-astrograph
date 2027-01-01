@@ -46,6 +46,8 @@ pub struct Output {
     pub global: u32,
     pub wl: WlOutput,
     pub name: Option<String>,
+    /// The current mode's size in real pixels, before any turning.
+    pub mode: Option<(i32, i32)>,
 }
 
 /// What the pointer and keyboard did, in the order it happened.
@@ -202,6 +204,7 @@ impl Dispatch<WlRegistry, ()> for State {
                         global: name,
                         wl,
                         name: None,
+                        mode: None,
                     });
                     state.outputs_changed = true;
                 }
@@ -230,10 +233,18 @@ impl Dispatch<WlOutput, u32> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_output::Event::Name { name } = event
-            && let Some(o) = state.outputs.iter_mut().find(|o| o.global == *global)
-        {
-            o.name = Some(name);
+        let Some(o) = state.outputs.iter_mut().find(|o| o.global == *global) else {
+            return;
+        };
+        match event {
+            wl_output::Event::Name { name } => o.name = Some(name),
+            wl_output::Event::Mode {
+                flags: WEnum::Value(flags),
+                width,
+                height,
+                ..
+            } if flags.contains(wl_output::Mode::Current) => o.mode = Some((width, height)),
+            _ => {}
         }
     }
 }

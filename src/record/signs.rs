@@ -1,6 +1,14 @@
 //! What is on the screen during a recording: the countdown, the border around a region, the pill with the time, and
 //! the icon in the panel.
 
+mod board;
+mod paint;
+mod place;
+mod screen;
+mod tray;
+
+pub use screen::ScreenSigns;
+
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
@@ -11,8 +19,10 @@ use crate::geometry::Rect;
 pub struct Area {
     /// The screen's name.
     pub screen: String,
-    /// The region; `None` is the whole screen.
+    /// The region; `None` is the whole screen or a window.
     pub region: Option<Rect>,
+    /// A window is recorded by itself, so nothing of ours on the screen can get into the picture.
+    pub window: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,6 +56,8 @@ pub enum Ask {
 pub trait Signs: Send + Sync {
     /// Shows the signs for a recording that begins. What the person does goes to `asks`.
     fn open(&self, area: Area, stage: Stage, asks: Sender<Ask>);
+    /// Whether the person can see that a recording is on and stop it. Right from the moment `open` returns.
+    fn any_sign(&self) -> bool;
     fn stage(&self, stage: Stage);
     /// Takes everything down and returns once the compositor has done so.
     fn close(&self);
@@ -56,6 +68,9 @@ pub struct NoSigns;
 
 impl Signs for NoSigns {
     fn open(&self, _: Area, _: Stage, _: Sender<Ask>) {}
+    fn any_sign(&self) -> bool {
+        true
+    }
     fn stage(&self, _: Stage) {}
     fn close(&self) {}
 }

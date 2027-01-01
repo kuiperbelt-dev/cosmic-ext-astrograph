@@ -11,6 +11,8 @@ pub type Rgb = [u8; 3];
 pub struct Theme {
     /// The border around the selection.
     pub accent: Rgb,
+    /// The red of what is destructive, and of a recording.
+    pub destructive: Rgb,
     /// Behind the size label.
     pub panel: Rgb,
     /// The size label's text.
@@ -31,6 +33,7 @@ impl Default for Theme {
     fn default() -> Theme {
         Theme {
             accent: [0xa1, 0xc0, 0xeb],
+            destructive: [0xff, 0xa0, 0x9a],
             panel: [0x25, 0x21, 0x21],
             text: [0xf1, 0xf1, 0xf1],
             font_family: Some(DEFAULT_FONT.to_owned()),
@@ -181,6 +184,12 @@ impl Theme {
             read("com.system76.CosmicTk/v1/interface_font").as_deref(),
         );
         let mode = if theme.dark { "Dark" } else { "Light" };
+        if let Some(rgb) = read_theme(mode, "destructive")
+            .and_then(|t| ron::from_str::<Accent>(&t).ok())
+            .and_then(|d| d.base.rgb())
+        {
+            theme.destructive = rgb;
+        }
         theme.apply_shape(
             read_theme(mode, "corner_radii").as_deref(),
             read_theme(mode, "spacing").as_deref(),
@@ -213,6 +222,7 @@ impl Theme {
         };
         theme.dark = mode == "Dark";
         if mode == "Light" {
+            theme.destructive = [0x89, 0x04, 0x18];
             theme.panel = [0xf0, 0xf0, 0xf0];
             theme.text = [0x1c, 0x1c, 0x1c];
         }

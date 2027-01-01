@@ -90,8 +90,8 @@ impl Worker {
         });
         self.deps.recordings.begin(Wanted {
             job: Job {
-                target: match window {
-                    Some(id) => Target::Window(id.0),
+                target: match &window {
+                    Some(id) => Target::Window(id.0.clone()),
                     None => Target::Screen(s.name.clone()),
                 },
                 region: region.map(|_| (pixels.x, pixels.y, pixels.w, pixels.h)),
@@ -105,6 +105,7 @@ impl Worker {
             area: Area {
                 screen: s.name.clone(),
                 region,
+                window: window.is_some(),
             },
             shot,
         });

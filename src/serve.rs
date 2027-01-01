@@ -7,7 +7,7 @@ use crate::clipboard::{Clipboard, Protocol};
 use crate::naming::Dirs;
 use crate::notify::DBusNotifier;
 use crate::overlay::{Config as OverlayConfig, OverlaySelector, Timing};
-use crate::record::{Recordings, signs::NoSigns};
+use crate::record::{Recordings, signs::ScreenSigns};
 use crate::service::live::LiveScreens;
 use crate::service::server::{self, ClaimError};
 use crate::service::{Deps, Service};
@@ -88,7 +88,7 @@ pub fn run() -> i32 {
     }));
     crate::keys_offer::offer_in_background(Deps::default_settings_path(&dirs));
     let recordings = Arc::new(Recordings::new(
-        Arc::new(NoSigns),
+        Arc::new(ScreenSigns::new(dirs.config_home.clone())),
         notifier.clone(),
         thumbs.clone(),
     ));
