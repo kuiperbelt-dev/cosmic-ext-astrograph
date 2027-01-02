@@ -119,6 +119,18 @@ fn clear_old(root: &Path) {
     }
 }
 
+/// Whether `file` lies in a folder of a program's own, which may clear it away or go on using it: a hidden folder of
+/// the home folder, or the folders for temporary files and for the session. The portal's files are the person's.
+pub fn is_passing(file: &Path) -> bool {
+    let set = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let hidden = set("HOME")
+        .and_then(|home| file.strip_prefix(home).ok()?.components().next())
+        .is_some_and(|first| first.as_os_str().as_encoded_bytes().starts_with(b"."));
+    let session = set("XDG_RUNTIME_DIR")
+        .is_some_and(|dir| file.starts_with(&dir) && !file.starts_with(dir.join("doc")));
+    hidden || session || file.starts_with(std::env::temp_dir())
+}
+
 /// Whether `file` starts as a picture the editor reads.
 pub fn is_picture(file: &Path) -> bool {
     use std::io::Read;

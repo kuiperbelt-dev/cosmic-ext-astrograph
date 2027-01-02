@@ -9,6 +9,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 
+use crate::encoders::there;
 use crate::pipeline::said;
 
 /// Encoding again is given up when nothing has come out for this long.
@@ -41,12 +42,16 @@ const H265: [&str; 3] = [
      option-string=\"crf=24:pools=4\" ! h265parse",
 ];
 
-/// Writes a smaller version of a finished recording, in H.265 or as `av1`. The sound is copied as it is. Without an AV1
-/// encoder it is H.265 too.
+/// Writes a smaller version of a finished recording, in H.265 or as `av1`. The sound is copied as it is. Without an
+/// encoder for the one it is the other; plain Fedora has none for H.265 on the processor.
 pub fn shrink(from: &Path, to: &Path, av1: bool) -> Result<()> {
     gst::init()?;
     let mut last = anyhow!("no encoder is installed");
-    for encoder in av1.then_some(AV1).into_iter().chain(H265) {
+    let order = match av1 {
+        true => [AV1, H265[0], H265[1], H265[2]],
+        false => [H265[0], H265[1], H265[2], AV1],
+    };
+    for encoder in order {
         match copy_streams(from, to, Some(encoder), None) {
             Ok(()) => return std::fs::File::open(to)?.sync_all().context("sync"),
             Err(e) => {
@@ -105,7 +110,9 @@ fn copy_streams(
             let (parser, decoder) = match sound {
                 true => ("aacparse", None),
                 false if h265 => ("h265parse", Some("avdec_h265")),
-                false => ("h264parse", Some("avdec_h264")),
+                false if there("avdec_h264") => ("h264parse", Some("avdec_h264")),
+                // Fedora leaves H.264 out of its libav.
+                false => ("h264parse", Some("openh264dec")),
             };
             let again = encoder.zip(decoder);
             let words = match again {

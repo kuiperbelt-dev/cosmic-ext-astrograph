@@ -1,6 +1,6 @@
 //! The editor window: a thin shell over `editor::session::Session`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cosmic::app::{Core, Task};
@@ -147,6 +147,23 @@ pub struct Drag {
     pub file: PathBuf,
     pub key: Option<String>,
     pub looks: Handle,
+}
+
+/// Saves a dropped picture in the Pictures folder, so that it is the person's own file before it is opened.
+fn save_dropped(
+    save: impl FnOnce(&Path) -> std::io::Result<PathBuf> + Send + 'static,
+) -> Task<Message> {
+    let Some(folder) = Dirs::from_env().map(|d| d.pictures()) else {
+        return Task::none();
+    };
+    cosmic::task::future(async move {
+        let saved = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&folder)?;
+            save(&folder)
+        })
+        .await;
+        Message::DroppedSaved(saved.ok().and_then(Result::ok))
+    })
 }
 
 /// What a hand-over was for.
@@ -983,21 +1000,27 @@ impl App {
                 if pictures.is_empty() {
                     self.banner(fl!("only-pictures"));
                 }
+                let mut saving = Vec::new();
                 for path in pictures.into_iter().take(MOST_DROPPED) {
-                    self.open_window(path);
+                    if dragged::is_passing(path) {
+                        let path = path.clone();
+                        saving.push(save_dropped(move |folder| {
+                            let text = |s: Option<&std::ffi::OsStr>| {
+                                s.map(|s| s.to_string_lossy().into_owned())
+                            };
+                            let ext = text(path.extension()).unwrap_or_else(|| "png".into());
+                            let bytes = std::fs::read(&path)?;
+                            transfer::save(folder, text(path.file_stem()).as_deref(), &ext, &bytes)
+                        }));
+                    } else {
+                        self.open_window(path);
+                    }
                 }
+                return Task::batch(saving);
             }
             Given::File { stem, ext, bytes } if ext != "pdf" && ext != "bmp" => {
-                let Some(folder) = Dirs::from_env().map(|d| d.pictures()) else {
-                    return Task::none();
-                };
-                return cosmic::task::future(async move {
-                    let saved = tokio::task::spawn_blocking(move || {
-                        std::fs::create_dir_all(&folder)?;
-                        transfer::save(&folder, stem.as_deref(), ext, &bytes)
-                    })
-                    .await;
-                    Message::DroppedSaved(saved.ok().and_then(Result::ok))
+                return save_dropped(move |folder| {
+                    transfer::save(folder, stem.as_deref(), ext, &bytes)
                 });
             }
             _ => self.banner(fl!("only-pictures")),

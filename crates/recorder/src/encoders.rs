@@ -37,7 +37,7 @@ fn limit(codec: Codec) -> u32 {
     }
 }
 
-fn there(name: &str) -> bool {
+pub fn there(name: &str) -> bool {
     gst::ElementFactory::find(name).is_some()
 }
 

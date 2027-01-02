@@ -98,7 +98,7 @@ full, the recording stops and is saved.
 
 **Make smaller.** This button on the video's thumbnail writes the video again with more compression. It runs in the
 background, and a notification says how large the video was and is. The first version goes to the trash. The new one is
-H.265, unless you chose AV1 under **Options**.
+H.265, unless you chose AV1 under **Options**. Without a program for H.265 it is AV1, as on a plain Fedora.
 
 ### Options for videos
 
@@ -186,7 +186,7 @@ To give the picture to another app, drag the button beside **Copy** into it. The
 marks and redactions included, as a PNG. Your file is not changed.
 
 A picture file dropped on the window opens in a window of its own, as **Open another picture** does. A picture
-dragged from a web browser is first saved in your Pictures folder.
+dragged from a web browser, or a page from Paperchute, is first saved in your Pictures folder.
 
 ## Hiding private details
 
