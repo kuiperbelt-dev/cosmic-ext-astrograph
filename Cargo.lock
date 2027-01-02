@@ -996,7 +996,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-astrograph-editor"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "cosmic-ext-astrograph",
@@ -1013,7 +1013,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-astrograph-recorder"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "cosmic-ext-log",
