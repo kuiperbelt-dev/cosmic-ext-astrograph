@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Astrograph</name>
-  <summary>Take screenshots, mark them up, black out the private parts</summary>
+  <summary>Take screenshots and record the screen</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -14,9 +14,8 @@
 
   <description>
     <p>
-      A better screenshot tool that feels familiar. Grab the whole desktop, one window or just a
-      piece of it, draw an arrow on it, black out the private stuff and show somebody exactly
-      what you mean.
+      A tool for screenshots and screen recordings. Capture the desktop, a window or a region, draw on
+      the picture, black out private parts, pin it above your windows, or copy the text out of it.
     </p>
     <ul>
       <li>Drag a region, or press Space to pick a window, over a frozen picture of the screen</li>
@@ -44,6 +43,10 @@
     <screenshot type="default">
       <caption>A region selected, with the toolbar</caption>
       <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/region.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Recording the screen</caption>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/recording.png</image>
     </screenshot>
     <screenshot>
       <caption>Window mode</caption>
@@ -81,6 +84,23 @@
   </provides>
 
   <releases>
+    <release version="0.3.0" date="2027-01-01">
+      <description>
+        <ul>
+          <li>Screen recording: choose Video in the selection, then a region, a window or a screen. Super+Shift+S stops it. The video is an MP4 in Videos/Screen recordings, and gets a thumbnail like a picture</li>
+          <li>Under Options, a video can have the system sound, the microphone or both. There is none at first</li>
+          <li>Pointer hides the pointer in a video, shows it, or highlights it with a yellow ring</li>
+          <li>Make smaller, on a video's thumbnail, writes the video again with more compression while you go on working. The first version goes to the trash. Make smaller when done, under Options, does it for every video, in H.265 or AV1</li>
+          <li>Screens wider than 4096 pixels can be recorded at full width in H.265, a switch under Options</li>
+          <li>The markup window has a button beside Copy that you drag into another app to give it the picture as it is now, with its marks</li>
+          <li>A picture dropped on the markup window opens in a window of its own</li>
+          <li>Copy in the markup window works for a JPEG that carries a color profile</li>
+          <li>A second picture of the same name gets (1), then (2), instead of starting at (2)</li>
+          <li>An open panel menu stays in the picture. It used to close before the picture was taken</li>
+          <li>With a timer, the chosen region stays marked and the rest of the screen stays dimmed during the countdown</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.5" date="2026-12-30">
       <description>
         <ul>

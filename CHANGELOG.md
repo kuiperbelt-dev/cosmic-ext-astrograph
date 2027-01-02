@@ -1,6 +1,6 @@
 # Astrograph changelog
 
-## 0.3.0 (not released yet)
+## 0.3.0 (2027-01-01)
 
 - Screen recording: choose **Video** in the selection, then a region, a window or a screen. Super+Shift+S stops it. The
   video is an MP4 in Videos/Screen recordings, and gets a thumbnail like a picture.

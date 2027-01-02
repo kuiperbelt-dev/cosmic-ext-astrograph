@@ -1,3 +1,32 @@
+cosmic-ext-astrograph (0.3.0) unstable; urgency=medium
+
+  * Screen recording: choose Video in the selection, then a region,
+    a window or a screen. Super+Shift+S stops it. The video is an MP4 in
+    Videos/Screen recordings, and gets a thumbnail like a picture.
+  * Under Options, a video can have the system sound, the microphone
+    or both. There is none at first.
+  * Pointer hides the pointer in a video, shows it, or highlights it
+    with a yellow ring.
+  * Make smaller, on a video's thumbnail, writes the video again
+    with more compression while you go on working. The first version
+    goes to the trash. Make smaller when done, under Options,
+    does it for every video, in H.265 or AV1.
+  * Screens wider than 4096 pixels can be recorded at full width in
+    H.265, a switch under Options.
+  * The markup window has a button beside Copy that you drag into
+    another app to give it the picture as it is now, with its marks.
+  * A picture dropped on the markup window opens in a window of its own.
+  * Copy in the markup window works for a JPEG that carries a color
+    profile.
+  * A second picture of the same name gets (1), then (2), instead of
+    starting at (2).
+  * An open panel menu stays in the picture. It used to close before the
+    picture was taken.
+  * With a timer, the chosen region stays marked and the rest of the
+    screen stays dimmed during the countdown.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Fri, 01 Jan 2027 19:19:16 -0500
+
 cosmic-ext-astrograph (0.2.5) unstable; urgency=medium
 
   * Buttons and spacing follow the density set in COSMIC.
