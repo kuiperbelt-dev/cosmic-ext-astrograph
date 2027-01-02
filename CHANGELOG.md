@@ -1,5 +1,9 @@
 # Astrograph changelog
 
+## 0.3.1 (2027-01-01)
+
+- A video with sound no longer starts with up to two seconds of gray. About one in three did.
+
 ## 0.3.0 (2027-01-01)
 
 - Screen recording: choose **Video** in the selection, then a region, a window or a screen. Super+Shift+S stops it. The
