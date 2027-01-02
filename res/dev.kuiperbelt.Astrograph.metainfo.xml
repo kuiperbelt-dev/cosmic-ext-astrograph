@@ -23,6 +23,7 @@
       <li>A toolbar sets a 5 or 10 second timer, the save folder, and whether the pointer is shown</li>
       <li>Ctrl with a key sends the picture to a second place, such as the clipboard alone</li>
       <li>Records a region, a window or a screen as a video, with the system sound and the microphone if you like</li>
+      <li>Trims a recording, or saves a part of it as a GIF</li>
       <li>A thumbnail to copy, drag into another app, pin or delete</li>
       <li>A markup window: arrows, boxes, text, numbered steps, redaction and crop</li>
       <li>Copies the text in a picture, read on your machine with Tesseract</li>
@@ -47,6 +48,10 @@
     <screenshot>
       <caption>Recording the screen</caption>
       <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/recording.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Trimming a recording</caption>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/trim.png</image>
     </screenshot>
     <screenshot>
       <caption>Window mode</caption>

@@ -123,6 +123,21 @@ send "move 640 400" "wait 0.2" "down" "wait 0.1" "move 700 390" "wait 0.1" "move
 picture pin 1920x1220+320+150
 client quit
 sleep 1
+# A recording in which one window follows the other, then the Trim window with its start moved.
+settings "(keys_offer_answered: true, show_thumbnail: false, remember_selection: true, last_region: Some((screen: \"$SCREEN\", x: 194.0, y: 80.0, w: 892.0, h: 572.0, screen_size: ($W, $H))))"
+nest bg svc "$BIN" serve; sleep 2
+client region; sleep 1.5
+send "move 60 60" "key v" "wait 0.6" "key enter"; sleep 6
+kill "$(cat "$V/scene.pid")"; : > "$V/scene.log"; sleep 1
+show map
+sleep 2
+client region; sleep 3
+client quit; kill "$(cat "$V/scene.pid")"; sleep 1
+nest bg trim "$BINDIR/cosmic-ext-astrograph-editor" "$(ls -t "$V/home/Videos/Screen recordings"/*.mp4 | head -1)"; sleep 4
+send "move 230 560" "wait 0.2" "move 239 567" "wait 0.2" "down" "wait 0.1"
+for x in 260 300 350 400 450; do send "move $x 567" "wait 0.1"; done
+send "up" "wait 0.3" "move 760 565" "wait 0.1" "move 800 567"; sleep 1
+picture trim
 cleanup
 README_SOURCE=$SOURCE README_PROFILE=$PROFILE README_OUT=$OUT/editor.png \
   VDESK_NAME=${NEST}-editor "$ROOT/tools/editor-shot.sh" || exit 1

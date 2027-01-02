@@ -219,6 +219,7 @@ Fonts built into the program: Open Sans and Noto Sans Mono (license texts under 
 | idna_adapter | 1.2.2 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [0d8a0aecbcba](#text-0d8a0aecbcba) |
 | image | 0.25.10 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [77949ead506e](#text-77949ead506e) |
 | image-webp | 0.2.4 | MIT OR Apache-2.0 | [4bf96504d6e8](#text-4bf96504d6e8), [77949ead506e](#text-77949ead506e) |
+| imagequant | 4.4.1 | GPL-3.0-or-later | - |
 | imagesize | 0.13.0 | MIT | [46404bc95dfc](#text-46404bc95dfc) |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT | [954f335b8baf](#text-954f335b8baf), [4f2ac128e429](#text-4f2ac128e429) |
 | inotify | 0.11.5 | ISC | [f68878c9ca61](#text-f68878c9ca61) |

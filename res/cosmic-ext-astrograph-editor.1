@@ -1,6 +1,6 @@
-.TH COSMIC-EXT-ASTROGRAPH-EDITOR 1 "December 2026" "cosmic-ext-astrograph 0.3.1" "User Commands"
+.TH COSMIC-EXT-ASTROGRAPH-EDITOR 1 "December 2026" "cosmic-ext-astrograph 0.4.0" "User Commands"
 .SH NAME
-cosmic-ext-astrograph-editor \- mark up a picture on the COSMIC desktop
+cosmic-ext-astrograph-editor \- mark up a picture or trim a recording on the COSMIC desktop
 .SH SYNOPSIS
 .B cosmic-ext-astrograph-editor
 .I FILE
@@ -14,6 +14,8 @@ starts this program, and so does a click on the thumbnail after a screenshot.
 .PP
 Saving writes the marks into the picture and replaces the file. A WebP or GIF file, or an animated or
 16-bit PNG, is saved as a new PNG beside the original.
+.PP
+An MP4 file opens in the window that trims a recording. Saving cuts the file and puts the first version in the trash.
 .SH OPTIONS
 .TP
 .BR \-\-version ", " \-V

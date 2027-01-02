@@ -100,6 +100,24 @@ full, the recording stops and is saved.
 background, and a notification says how large the video was and is. The first version goes to the trash. The new one is
 H.265, unless you chose AV1 under **Options**. Without a program for H.265 it is AV1, as on a plain Fedora.
 
+### Trimming a video
+
+Click **Trim**, the scissors on the video's thumbnail. For an older recording, run `cosmic-ext-astrograph edit FILE`.
+
+![The Trim window: the recording, and below it a timeline of small pictures with a handle at each end](images/trim.png)
+
+- Drag the handles at the ends of the timeline to what you want to keep. The large picture shows the exact spot.
+- Hold a handle still for a moment, and the timeline spreads to the seconds around it.
+- The arrow keys move the handle you dragged last by one picture. I and O set the start and the end to the picture on show.
+- Point at the timeline to see what is there. Click to go there, and press Space to play the part you keep.
+
+**Save** (Ctrl+S) cuts the video there and puts the first version in the trash. **Save as** (Ctrl+Shift+S) writes another
+file instead. Most of the video is copied as it is, so it loses no quality.
+
+**Save as GIF** writes the chosen part as a GIF beside the video, without sound. Choose the width and the pictures a
+second; the expected size is shown. Ten seconds at 800 wide are often a few megabytes, and 1280 wide with 25 pictures
+a second three times as much.
+
 ### Options for videos
 
 With **Video** chosen, **Options** has other choices.
@@ -147,8 +165,8 @@ After a picture is saved, its thumbnail appears at the bottom right of that scre
 - Drag it into another app to drop the file there.
 - Swipe it to the right to dismiss it.
 
-A video's thumbnail shows its length and has **Show in Files**, **Make smaller** and **Delete**. A click on it plays the
-video.
+A video's thumbnail shows its length and has **Show in Files**, **Trim**, **Make smaller** and **Delete**. A click on it
+plays the video.
 
 Up to three stack. **Delete** moves the file to the trash. **Undo**, shown in the thumbnail's place for a few seconds,
 brings it back.
@@ -256,7 +274,7 @@ cosmic-ext-astrograph window            open it in window mode
 cosmic-ext-astrograph screen [NAME]     take a whole screen
 cosmic-ext-astrograph desktop           all screens in one picture
 cosmic-ext-astrograph window --active   the focused window
-cosmic-ext-astrograph edit FILE         mark up a picture
+cosmic-ext-astrograph edit FILE         mark up a picture, trim an MP4 video
 cosmic-ext-astrograph cancel | status | quit
 cosmic-ext-astrograph serve             run the service
 cosmic-ext-astrograph keys install [--replace] [--mac] | remove | status

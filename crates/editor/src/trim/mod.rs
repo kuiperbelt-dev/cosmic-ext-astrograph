@@ -920,6 +920,7 @@ impl App {
             return Task::none();
         }
         match key {
+            Key::Named(Named::F1) => return self.run(Cmd::Keys),
             Key::Named(Named::ArrowLeft) => self.step(false),
             Key::Named(Named::ArrowRight) => self.step(true),
             Key::Named(Named::Home) => self.jump(End::Start),

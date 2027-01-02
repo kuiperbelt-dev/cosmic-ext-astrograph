@@ -233,7 +233,7 @@ const MARKS_HEIGHT: f32 = 28.0;
 
 fn marks(app: &App) -> Element<'_, Message> {
     let (from, to) = app.scale.window;
-    let digits = usize::from(to - from < 8 * SECOND);
+    let digits = usize::from(to - from < 40 * SECOND);
     let row = (0..MARKS).fold(widget::row::with_capacity(2 * MARKS), |row, i| {
         let time = from + (to - from) * i as u64 / (MARKS as u64 - 1);
         let row = match i {

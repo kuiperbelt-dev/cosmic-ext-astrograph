@@ -1,5 +1,11 @@
 # Astrograph changelog
 
+## 0.4.0 (not released yet)
+
+- **Trim**, on a video's thumbnail, opens a window with a timeline of small pictures. Drag its ends to what you want to
+  keep and click **Save**. The cut is exact, and the first version goes to the trash.
+- **Save as GIF**, in the same window, writes the chosen part as a GIF and shows the expected size before.
+
 ## 0.3.1 (2027-01-01)
 
 - A video with sound no longer starts with up to two seconds of gray. About one in three did.

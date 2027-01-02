@@ -246,8 +246,14 @@ keys and the list come from one table (`editor/keys`). Tab moves between buttons
   file takes the old one's place only if every picture is there and it is at least a tenth smaller; the old one goes to the
   trash. 12 s of moving text and a small moving picture at 2560×1440, 28 MB: 2.1 MB in H.265, 1.3 MB in AV1, each in under
   10 s. AV1 uses up to 1.1 GB of memory there and 2.8 GB at 5120×2160.
-- **GIF**: exported from a finished recording, with width, frame rate and the expected size shown
-  before exporting.
+- **Trim**, on the thumbnail: a window of the editor program with a timeline of small pictures. The editor has no video
+  code. The recorder program does the work: `look` answers times with pictures, `trim`, `gif` and `gif-size` are jobs.
+  A cut is exact. A video can only be copied from a key picture on, and there is one every 2 s, so the pictures from the cut
+  to the next key picture are encoded again with the settings of the recorder, and the rest is copied. That needs an
+  encoder that writes the same header as the file has; without one everything is encoded again.
+- **GIF**: exported from the trim window, with width, pictures a second and the expected size, which comes from encoding
+  samples. Only what changed is painted in each picture, with 255 colors chosen for it. 5 s of moving text and a
+  moving picture: 0.6 MB at 480 wide and 10 a second, 2.2 MB at 800 and 15, 7.4 MB at 1280 and 25.
 - **Low disk**: recording stops and saves itself below 1 GB free, and says why.
 
 ## How it captures
