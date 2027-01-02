@@ -30,8 +30,9 @@ pub struct Gif {
 /// Where a new recording goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum To {
-    /// In place of the old one, which goes to the trash under this `$XDG_DATA_HOME`.
-    Place(PathBuf),
+    /// In place of the old one, which goes to the trash under this `$XDG_DATA_HOME`. It must still be the file with
+    /// this stamp.
+    Place(PathBuf, Option<FileStamp>),
     /// To a file of its own. A file there is replaced only if it may be.
     File(PathBuf, bool),
 }
@@ -107,7 +108,24 @@ impl Work {
 fn unfinished(file: &Path) -> Result<PathBuf, Fault> {
     let name = file.file_name().ok_or(io::ErrorKind::InvalidInput);
     let name = name.map_err(io::Error::from)?.to_string_lossy();
+    remove_leftovers(file, &name);
     Ok(file.with_file_name(format!(".{name}.{}.part", std::process::id())))
+}
+
+/// Removes what a window that is gone left unfinished beside `file`.
+fn remove_leftovers(file: &Path, name: &str) {
+    let entries = file.parent().and_then(|d| std::fs::read_dir(d).ok());
+    for entry in entries.into_iter().flatten().flatten() {
+        let found = entry.file_name();
+        let found = found.to_string_lossy();
+        let id = found
+            .strip_prefix(&format!(".{name}."))
+            .and_then(|rest| rest.strip_suffix(".part"))
+            .and_then(|id| id.parse::<u32>().ok());
+        if id.is_some_and(|id| !Path::new(&format!("/proc/{id}")).exists()) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Moves a finished file to `to` unless that name is taken.
@@ -130,10 +148,9 @@ pub fn trim(
     tell: &mut dyn FnMut(f32),
 ) -> Result<(), Fault> {
     let target = match to {
-        To::Place(_) => file,
+        To::Place(..) => file,
         To::File(path, _) => path,
     };
-    let stamp = FileStamp::of(file);
     let new = unfinished(target)?;
     let (from, until) = (part.from.to_string(), part.to.to_string());
     let args = [
@@ -146,8 +163,8 @@ pub fn trim(
     let outcome = work
         .run(&args, &mut |line| tell(line.parse().unwrap_or(0.0)))
         .and_then(|()| match to {
-            To::Place(_) if replaced(file, stamp) => Err(Fault::Changed),
-            To::Place(data_home) => Ok(take_place(&new, file, data_home)?),
+            To::Place(_, stamp) if replaced(file, *stamp) => Err(Fault::Changed),
+            To::Place(data_home, _) => Ok(take_place(&new, file, data_home)?),
             To::File(path, true) => Ok(std::fs::rename(&new, path)?),
             To::File(path, false) => settle(&new, path).map_err(|e| match e.kind() {
                 io::ErrorKind::AlreadyExists => Fault::Taken,

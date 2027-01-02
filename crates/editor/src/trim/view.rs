@@ -408,6 +408,7 @@ fn gif_choices(app: &App) -> Element<'_, Message> {
     let length = clock(app.part.to - app.part.from, 0);
     let size = match app.gif_bytes {
         Some(bytes) => fl!("about-megabytes", size = megabytes(bytes), length = length),
+        None if app.gif_unknown => length,
         None => fl!("measuring"),
     };
     let last = widget::row::with_capacity(2)

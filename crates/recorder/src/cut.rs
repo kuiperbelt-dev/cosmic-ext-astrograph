@@ -42,6 +42,8 @@ impl Part {
 pub struct Tracks {
     pub video: gst::Caps,
     pub sound: bool,
+    /// In nanoseconds, if the file says so.
+    pub length: Option<u64>,
 }
 
 impl Tracks {
@@ -75,7 +77,13 @@ impl Tracks {
         }
         let is =
             |c: &gst::Caps, kind: &str| c.structure(0).is_some_and(|s| s.name().starts_with(kind));
+        let pads = demux.src_pads();
+        let length = pads
+            .iter()
+            .filter_map(|p| p.query_duration::<gst::ClockTime>())
+            .max();
         Ok(Tracks {
+            length: length.map(|l| l.nseconds()),
             video: tracks
                 .iter()
                 .find(|c| is(c, "video/"))
@@ -134,17 +142,14 @@ impl Running {
 
     /// Seeks and waits until the first picture is there.
     pub fn seek(&self, flags: gst::SeekFlags, from: u64, to: Option<u64>) -> Result<()> {
-        let stop = match to {
-            Some(t) => (gst::SeekType::Set, gst::ClockTime::from_nseconds(t)),
-            None => (gst::SeekType::None, gst::ClockTime::ZERO),
-        };
         self.0.seek(
             1.0,
             flags | gst::SeekFlags::FLUSH,
             gst::SeekType::Set,
             gst::ClockTime::from_nseconds(from),
-            stop.0,
-            stop.1,
+            // Without an end this clears the one of an earlier seek.
+            gst::SeekType::Set,
+            to.map(gst::ClockTime::from_nseconds),
         )?;
         self.settle()
     }
@@ -440,7 +445,12 @@ pub fn trim(from: &Path, to: &Path, part: Part, tell: &(dyn Fn(f64) + Sync)) -> 
     let mut last = anyhow!("no encoder is installed");
     for way in ways {
         match write(from, to, part, &tracks, &way, tell) {
-            Ok(()) => return std::fs::File::open(to)?.sync_all().context("sync"),
+            Ok(()) => {
+                readable(to, part)?;
+                return std::fs::File::open(to)?.sync_all().context("sync");
+            }
+            // Another encoder does not help a full disk.
+            Err(e) if e.is::<Disk>() => return Err(e),
             Err(e) => {
                 cosmic_ext_log::warning!("cut-refused", "One way to cut does not work here: {e:#}");
                 last = e;
@@ -448,6 +458,27 @@ pub fn trim(from: &Path, to: &Path, part: Part, tell: &(dyn Fn(f64) + Sync)) -> 
         }
     }
     Err(last)
+}
+
+/// The new file could not be written.
+#[derive(Debug)]
+struct Disk(String);
+
+impl std::fmt::Display for Disk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Disk {}
+
+/// An error unless `file` opens and is about as long as `part`. It may take the place of the original.
+fn readable(file: &Path, part: Part) -> Result<()> {
+    let length = Tracks::of(file)?.length.context("no length")?;
+    if length < (part.to - part.from) / 2 {
+        bail!("the new file is too short");
+    }
+    Ok(())
 }
 
 fn write(
@@ -463,7 +494,11 @@ fn write(
         Way::Again(encoder) => again(&tracks.media(), encoder),
     };
     let queue = "queue max-size-buffers=0 max-size-bytes=0 max-size-time";
-    let sound = if tracks.sound {
+    let mut kept_sound = match tracks.sound {
+        true => sound_of(from, part)?,
+        false => None,
+    };
+    let sound = if kept_sound.is_some() {
         format!(
             " appsrc name=sound format=time block=true max-bytes=4000000 ! {queue}=0 ! mux.audio_0"
         )
@@ -487,9 +522,9 @@ fn write(
     let done = |time: u64| tell((time.saturating_sub(part.from) as f64 / length).min(1.0));
 
     std::thread::scope(|scope| -> Result<()> {
-        let feed_sound = tracks.sound.then(|| {
+        let feed_sound = kept_sound.take().map(|sound| {
             let source = running.source("sound");
-            scope.spawn(move || copy_sound(from, part, source?))
+            scope.spawn(move || copy_sound(sound, part, source?))
         });
         running.0.set_state(gst::State::Playing)?;
         let feed_pictures = scope.spawn(|| {
@@ -520,7 +555,13 @@ fn write(
         let wanted = [gst::MessageType::Eos, gst::MessageType::Error];
         let ended = match bus.timed_pop_filtered(None, &wanted) {
             Some(m) => match m.view() {
-                gst::MessageView::Error(e) => Err(anyhow!("{}", said(&e.error()))),
+                gst::MessageView::Error(e) => {
+                    let said = said(&e.error());
+                    Err(match m.src().is_some_and(|s| s.name() == "file") {
+                        true => Disk(said).into(),
+                        false => anyhow!("{said}"),
+                    })
+                }
                 _ => Ok(()),
             },
             None => Err(anyhow!("no answer")),
@@ -531,10 +572,11 @@ fn write(
             .join()
             .map_err(|_| anyhow!("a thread stopped"));
         let heard = feed_sound.map(|t| t.join().map_err(|_| anyhow!("a thread stopped")));
-        if ended.is_err() {
-            joined??;
-            heard.transpose()?.transpose()?;
+        if ended.as_ref().is_err_and(|e| e.is::<Disk>()) {
+            return ended;
         }
+        joined??;
+        heard.transpose()?.transpose()?;
         ended
     })
 }
@@ -603,29 +645,47 @@ fn copy_pictures(
     Ok(())
 }
 
+/// The sound of `part`, or `None` if it has none: a track without a single piece makes a file unreadable.
+fn sound_of(from: &Path, part: Part) -> Result<Option<Reader>> {
+    let mut sound = Reader::open(from, "audio_0", part.from)?;
+    while let Some(b) = sound.next()? {
+        let middle = middle(&b);
+        if middle >= part.to {
+            break;
+        }
+        if middle >= part.from {
+            sound.ahead.push_front(b);
+            return Ok(Some(sound));
+        }
+    }
+    Ok(None)
+}
+
+fn middle(b: &gst::BufferRef) -> u64 {
+    let (start, end) = span(b);
+    start + (end - start) / 2
+}
+
 /// Copies the pieces of sound whose larger half is kept. Each is about a fiftieth of a second.
-fn copy_sound(from: &Path, part: Part, source: app::AppSrc) -> Result<()> {
+fn copy_sound(mut sound: Reader, part: Part, source: app::AppSrc) -> Result<()> {
     let outcome = (|| {
-        let mut sound = Reader::open(from, "audio_0", part.from)?;
+        let caps = sound.sink.static_pad("sink").and_then(|p| p.current_caps());
+        source.set_caps(caps.as_ref());
         while let Some(mut b) = sound.next()? {
-            let (start, end) = span(&b);
-            let middle = start + (end - start) / 2;
-            if middle >= part.to {
+            if middle(&b) >= part.to {
                 break;
             }
-            if middle < part.from {
-                continue;
-            }
-            if source.caps().is_none() {
-                let caps = sound.sink.static_pad("sink").and_then(|p| p.current_caps());
-                source.set_caps(caps.as_ref());
-            }
+            let (start, end) = span(&b);
             let at = start.saturating_sub(part.from);
             stamp(b.make_mut(), (at, at + (end - start)));
             source.push_buffer(b)?;
         }
         Ok(())
     })();
-    let _ = source.end_of_stream();
+    if outcome.is_ok() {
+        let _ = source.end_of_stream();
+    } else {
+        gst::element_error!(source, gst::StreamError::Failed, ["the sound ended early"]);
+    }
     outcome
 }

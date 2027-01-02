@@ -62,14 +62,18 @@ pub fn size(from: &Path, part: Part, width: u32, fps: u32) -> Result<u64> {
         Ok((start, all.0 - start))
     };
     let seen: u64 = pieces.iter().map(|p| p.to - p.from).sum();
-    let weights = std::thread::scope(|scope| {
-        let running: Vec<_> = pieces.iter().map(|p| scope.spawn(|| weigh(*p))).collect();
-        let weights = running.into_iter().map(|t| match t.join() {
-            Ok(weight) => weight,
-            Err(_) => anyhow::bail!("a thread stopped"),
-        });
-        weights.collect::<Result<Vec<_>>>()
-    })?;
+    let mut weights = Vec::new();
+    // Each one takes the memory of a decoder.
+    for some in pieces.chunks(3) {
+        weights.extend(std::thread::scope(|scope| {
+            let running: Vec<_> = some.iter().map(|p| scope.spawn(|| weigh(*p))).collect();
+            let weights = running.into_iter().map(|t| match t.join() {
+                Ok(weight) => weight,
+                Err(_) => anyhow::bail!("a thread stopped"),
+            });
+            weights.collect::<Result<Vec<_>>>()
+        })?);
+    }
     let first = weights.iter().map(|(first, _)| *first).max().unwrap_or(0);
     let rest: u64 = weights.iter().map(|(_, rest)| rest).sum();
     Ok(first + (rest as f64 * length as f64 / seen as f64) as u64)

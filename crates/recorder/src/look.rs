@@ -45,7 +45,13 @@ fn say(what: &Seen, pixels: &[u8]) -> bool {
         .is_ok()
 }
 
-fn picture(sample: &gst::Sample, asked: Option<u64>, times: &Times) -> Option<bool> {
+/// With `until` it is the last picture and stays on show to that time.
+fn picture(
+    sample: &gst::Sample,
+    asked: Option<u64>,
+    times: &Times,
+    until: Option<u64>,
+) -> Option<bool> {
     let s = sample.caps()?.structure(0)?;
     let (width, height) = (s.get::<i32>("width").ok()?, s.get::<i32>("height").ok()?);
     let buffer = sample.buffer()?;
@@ -62,7 +68,7 @@ fn picture(sample: &gst::Sample, asked: Option<u64>, times: &Times) -> Option<bo
     let seen = Seen::Picture {
         asked,
         from,
-        to,
+        to: until.unwrap_or(to),
         width: width as u32,
         height: height as u32,
     };
@@ -137,7 +143,7 @@ fn show(file: &Path, sound: bool, opened: &mut bool) -> Result<()> {
                 let times = times.clone();
                 move |sink| {
                     let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
-                    match picture(&sample, None, &times) {
+                    match picture(&sample, None, &times, None) {
                         Some(false) => Err(gst::FlowError::Eos),
                         _ => Ok(gst::FlowSuccess::Ok),
                     }
@@ -206,13 +212,27 @@ fn serve(
                 running.0.set_state(gst::State::Paused)?;
                 playing = false;
             }
-            running.seek(
-                gst::SeekFlags::ACCURATE,
-                at.min(length.saturating_sub(1)),
-                None,
-            )?;
-            let sample = sink.try_pull_preroll(gst::ClockTime::from_seconds(20));
-            if let Some(false) = sample.and_then(|s| picture(&s, Some(at), times)) {
+            let shown = |time: u64| -> Result<Option<gst::Sample>> {
+                running.seek(gst::SeekFlags::ACCURATE, time, None)?;
+                Ok(sink.try_pull_preroll(gst::ClockTime::from_seconds(20)))
+            };
+            let time = at.min(length.saturating_sub(1));
+            let (mut sample, mut until) = (shown(time)?, None);
+            // The sound can be longer than the pictures: then it is the last one.
+            let mut back = 10_000_000;
+            while sample.is_none() && back / 2 < time {
+                until = Some(length);
+                times.lock().unwrap().clear();
+                sample = shown(time.saturating_sub(back))?;
+                back *= 2;
+            }
+            if until.is_some() {
+                let last = times.lock().unwrap().iter().map(|(from, _)| *from).max();
+                if let Some(last) = last {
+                    sample = shown(last)?.or(sample);
+                }
+            }
+            if let Some(false) = sample.and_then(|s| picture(&s, Some(at), times, until)) {
                 return Ok(());
             }
         } else if playing {

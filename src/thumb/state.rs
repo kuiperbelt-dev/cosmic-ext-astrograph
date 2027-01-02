@@ -203,8 +203,9 @@ pub enum Effect {
     Delete(u32),
     /// Show the card's file in the file manager.
     Show(u32),
-    /// Make the card's recording smaller.
+    /// Open the window that cuts the card's recording.
     Trim(u32),
+    /// Make the card's recording smaller.
     Shrink(u32),
     /// Give a picture that is only copied its file.
     Save(u32),

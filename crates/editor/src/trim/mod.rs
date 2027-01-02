@@ -18,6 +18,7 @@ use cosmic::iced::{Limits, Size, Subscription, keyboard, window};
 use cosmic::widget::toaster::{Toast, ToastId, Toasts};
 use cosmic::widget::{self, about::About};
 use cosmic::{Application, Element};
+use cosmic_ext_astrograph::editor::io::FileStamp;
 use cosmic_ext_astrograph::naming::Dirs;
 use cosmic_ext_astrograph::portal;
 use cosmic_ext_astrograph::record::trim::{self, Fault, Gif, Part, To, Work};
@@ -106,10 +107,9 @@ pub struct Ended(Arc<Mutex<Option<Result<PathBuf, Fault>>>>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Making {
-    /// In place of the old one; the window closes afterwards if it is to.
+    /// In place of the old one, or a file of its own.
     Recording {
         in_place: bool,
-        then_close: bool,
     },
     Gif,
 }
@@ -151,8 +151,8 @@ pub struct App {
     shown: (u64, u64),
     pub picture: Option<Handle>,
     pub playing: bool,
-    /// An arrow key waits for its picture.
-    stepping: Option<End>,
+    /// An arrow key waits for the picture of this time.
+    stepping: Option<(End, u64)>,
     /// The handle the arrow keys move; otherwise they move the large picture.
     pub active: Option<End>,
     held: Option<Held>,
@@ -164,10 +164,18 @@ pub struct App {
     pub gif_open: bool,
     pub gif: Gif,
     pub gif_bytes: Option<u64>,
+    /// The size could not be found out.
+    pub gif_unknown: bool,
     sizing: Option<Work>,
     sizings: u32,
     pub making: Option<(Making, f32)>,
     work: Work,
+    /// The window goes when the work is done.
+    closing: bool,
+    /// The window goes as soon as the work has stopped.
+    leaving: bool,
+    /// What the file was when it was opened.
+    stamp: Option<FileStamp>,
     choosing: bool,
     pub banner: Option<String>,
     pub toasts: Toasts<Message>,
@@ -249,7 +257,9 @@ impl App {
         self.done.clear();
         self.undone.clear();
         self.kept = None;
-        self.gif_bytes = None;
+        self.stepping = None;
+        self.part_is_new();
+        self.stamp = FileStamp::of(&self.file);
         let mut tasks = Vec::new();
         for which in [Which::Large, Which::Small] {
             let eye = match Eye::open(&self.file, which == Which::Large) {
@@ -293,7 +303,7 @@ impl App {
 
     /// Shows the picture at `time` and stops playing.
     fn look(&mut self, time: u64) {
-        self.playing = false;
+        (self.playing, self.stepping) = (false, None);
         if let Some(eye) = &mut self.large {
             eye.ask(&Look::At(vec![time]));
         }
@@ -359,11 +369,16 @@ impl App {
                 self.failed = true;
                 self.playing = false;
             }
-            (Which::Small, Sight::Picture(Picture { asked, handle, .. })) => {
-                if let Some(time) = asked {
-                    self.pictures.push((time, handle));
-                    self.forget_old();
-                }
+            (
+                Which::Small,
+                Sight::Picture(Picture {
+                    asked: Some(time),
+                    handle,
+                    ..
+                }),
+            ) => {
+                self.pictures.push((time, handle));
+                self.forget_old();
             }
             _ => {}
         }
@@ -380,9 +395,7 @@ impl App {
         if p.asked.is_none() {
             self.at = p.from.max(self.part.from);
         }
-        if p.asked.is_some()
-            && let Some(end) = self.stepping.take()
-        {
+        if let Some((end, _)) = self.stepping.take_if(|(_, time)| p.asked == Some(*time)) {
             let before = self.part;
             self.set_edge(
                 end,
@@ -420,7 +433,7 @@ impl App {
     }
 
     fn part_is_new(&mut self) {
-        self.gif_bytes = None;
+        (self.gif_bytes, self.gif_unknown) = (None, false);
         if let Some(work) = self.sizing.take() {
             work.cancel();
         }
@@ -584,8 +597,8 @@ impl App {
                     End::Stop => time > self.part.from + SHORTEST,
                 };
                 if inside {
-                    self.stepping = Some(end);
                     self.look(time);
+                    self.stepping = Some((end, time));
                 }
             }
             None => {
@@ -609,7 +622,7 @@ impl App {
             at if at >= from && at + SHORTEST / 2 < to => at,
             _ => from,
         };
-        (self.playing, self.active, self.at) = (true, None, start);
+        (self.playing, self.active, self.at, self.stepping) = (true, None, start, None);
         if let Some(eye) = &mut self.large {
             eye.ask(&Look::Play { from: start, to });
         }
@@ -630,6 +643,9 @@ impl App {
             _ => return,
         }
         self.changed(before);
+        if self.playing && end == End::Stop {
+            self.jump(end);
+        }
     }
 
     fn go_back(&mut self, back: bool) {
@@ -643,6 +659,15 @@ impl App {
             to.push(self.part);
             self.part = part;
             self.part_is_new();
+            self.show_active();
+        }
+    }
+
+    /// Shows the chosen handle where it is now.
+    fn show_active(&mut self) {
+        if let Some(end) = self.active {
+            self.at = self.edge(end);
+            self.look(self.stands_for(end));
         }
     }
 
@@ -675,19 +700,21 @@ impl App {
         Task::stream(messages.map(cosmic::Action::App))
     }
 
-    fn save(&mut self, then_close: bool) -> Task<Message> {
+    fn save(&mut self) -> Task<Message> {
         if !self.is_cut() {
             return Task::none();
         }
         let Some(dirs) = Dirs::from_env() else {
+            self.closing = false;
             self.banner = Some(fl!("trim-failed"));
             return Task::none();
         };
-        let (file, part, to) = (self.file.clone(), self.part, To::Place(dirs.data_home()));
-        let making = Making::Recording {
-            in_place: true,
-            then_close,
-        };
+        let (file, part, to) = (
+            self.file.clone(),
+            self.part,
+            To::Place(dirs.data_home(), self.stamp),
+        );
+        let making = Making::Recording { in_place: true };
         self.make(making, move |work, tell| {
             trim::trim(&file, part, &to, work, tell).map(|()| file)
         })
@@ -726,7 +753,7 @@ impl App {
             }
         };
         if cosmic_ext_astrograph::editor::io::same_file(&picked, &self.file) {
-            return self.save(false);
+            return self.save();
         }
         let mp4 = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
         // The chooser asked about replacing the name it answered with, and not about one with an ending added.
@@ -738,10 +765,7 @@ impl App {
             (name.into(), false)
         };
         let (file, part) = (self.file.clone(), self.part);
-        let making = Making::Recording {
-            in_place: false,
-            then_close: false,
-        };
+        let making = Making::Recording { in_place: false };
         self.make(making, move |work, tell| {
             let to = To::File(path.clone(), replace);
             trim::trim(&file, part, &to, work, tell).map(|()| path)
@@ -777,6 +801,10 @@ impl App {
         let Some((making, _)) = self.making.take() else {
             return Task::none();
         };
+        if self.leaving {
+            leave();
+        }
+        let closing = std::mem::take(&mut self.closing);
         let path = match outcome {
             Ok(path) => path,
             Err(fault) => {
@@ -798,10 +826,8 @@ impl App {
         let name = path.file_name().unwrap_or_default();
         let name = name.to_string_lossy().into_owned();
         match making {
-            Making::Recording {
-                then_close: true, ..
-            } => leave(),
-            Making::Recording { in_place, .. } => {
+            Making::Recording { .. } if closing => leave(),
+            Making::Recording { in_place } => {
                 self.file = path;
                 let said = match in_place {
                     true => fl!("trim-saved"),
@@ -812,14 +838,26 @@ impl App {
             }
             Making::Gif => {
                 self.kept = Some(self.part);
+                if closing {
+                    self.close();
+                }
                 self.toast(fl!("saved-as", name = name))
             }
         }
     }
 
+    fn cancel(&mut self) {
+        self.closing = false;
+        self.work.cancel();
+    }
+
     fn close(&mut self) {
-        // What is being saved is a choice already made, but the window is asked to go.
-        if self.is_cut() && self.kept != Some(self.part) && !self.failed {
+        if self.making.is_some() && !self.closing {
+            // It goes when that is done. Asked a second time, it goes now.
+            self.closing = true;
+        } else if self.making.is_some() {
+            self.quit();
+        } else if self.is_cut() && self.kept != Some(self.part) && !self.failed {
             self.dialog = true;
             self.gif_open = false;
         } else {
@@ -833,12 +871,16 @@ impl App {
             work.cancel();
         }
         (self.large, self.small) = (None, None);
-        leave()
+        // Work that is still stopping removes its unfinished file first.
+        self.leaving = true;
+        if self.making.is_none() {
+            leave();
+        }
     }
 
     fn run(&mut self, cmd: Cmd) -> Task<Message> {
         match cmd {
-            Cmd::Save => return self.save(false),
+            Cmd::Save => return self.save(),
             Cmd::SaveAs => return self.save_as(),
             Cmd::Gif => {
                 self.gif_open = self.open.is_some() && self.making.is_none() && !self.gif_open;
@@ -869,6 +911,7 @@ impl App {
                 if self.making.is_none() {
                     self.part = self.whole();
                     self.changed(before);
+                    self.show_active();
                 }
             }
             Cmd::Play => self.play(),
@@ -894,7 +937,7 @@ impl App {
             } else if self.drawer.is_some() {
                 self.drawer = None;
             } else if self.making.is_some() {
-                self.work.cancel();
+                self.cancel();
             } else if self.held.is_none() {
                 self.active = None;
             }
@@ -936,6 +979,80 @@ impl App {
             self.at = self.edge(end);
             self.look(self.stands_for(end));
         }
+    }
+
+    fn heard(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Sight(number, which, sight) if number == self.number => {
+                return self.sight(which, sight);
+            }
+            Message::Sight(..) => {}
+            Message::Strip(input) => return self.strip(input),
+            Message::Tick => self.tick(),
+            Message::Key(key, modifiers) => return self.key(key, modifiers),
+            Message::Run(cmd) => return self.run(cmd),
+            Message::CloseGif => self.gif_open = false,
+            Message::GifWidth(width) => {
+                self.gif.width = width;
+                return self.measure_gif();
+            }
+            Message::GifRate(fps) => {
+                self.gif.fps = fps;
+                return self.measure_gif();
+            }
+            Message::GifSize(number, bytes) => {
+                if number == self.sizings {
+                    (self.gif_bytes, self.gif_unknown) = (bytes, bytes.is_none());
+                }
+            }
+            Message::SaveGif => return self.save_gif(),
+            Message::Progress(done) => {
+                if let Some((_, so_far)) = &mut self.making {
+                    *so_far = done;
+                }
+            }
+            Message::Done(Ended(slot)) => {
+                let outcome = slot.lock().ok().and_then(|mut s| s.take());
+                if let Some(outcome) = outcome {
+                    return self.ended(outcome);
+                }
+            }
+            Message::Cancel => self.cancel(),
+            Message::SaveChosen(chosen) => return self.save_chosen(chosen),
+            Message::WindowScale(scale) => {
+                if scale != self.window_scale {
+                    self.window_scale = scale;
+                    self.sizes();
+                }
+            }
+            Message::WindowClosing(id) => {
+                // Menu popups close through here too; only the window itself ends the program.
+                if Some(id) == self.core.main_window_id() {
+                    self.close();
+                }
+            }
+            Message::CloseRequested => self.close(),
+            Message::CloseSave => {
+                self.dialog = false;
+                self.closing = true;
+                return self.save();
+            }
+            Message::CloseDiscard => self.quit(),
+            Message::DialogCancel => self.dialog = false,
+            Message::DismissBanner => self.banner = None,
+            Message::CloseToast(id) => self.toasts.remove(id),
+            Message::CloseDrawer => self.drawer = None,
+            Message::OpenUrl(url) => {
+                if start("xdg-open", [url.as_str()]).is_err() {
+                    self.banner = Some(fl!("no-browser", url = url));
+                }
+            }
+            Message::Surface(action) => self.menus.send(action),
+        }
+        if self.dialog {
+            return widget::button::focus(CLOSE_SAVE.clone());
+        }
+        Task::none()
     }
 }
 
@@ -993,10 +1110,14 @@ impl Application for App {
                 fps: RATES[1],
             },
             gif_bytes: None,
+            gif_unknown: false,
             sizing: None,
             sizings: 0,
             making: None,
             work: Work::default(),
+            closing: false,
+            leaving: false,
+            stamp: None,
             choosing: false,
             banner: None,
             toasts: Toasts::new(Message::CloseToast),
@@ -1048,76 +1169,15 @@ impl Application for App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        match message {
-            Message::Sight(number, which, sight) if number == self.number => {
-                return self.sight(which, sight);
+        let task = self.heard(message);
+        match (self.gif_open, &self.sizing) {
+            (true, None) => Task::batch([task, self.measure_gif()]),
+            (false, Some(_)) => {
+                self.part_is_new();
+                task
             }
-            Message::Sight(..) => {}
-            Message::Strip(input) => return self.strip(input),
-            Message::Tick => self.tick(),
-            Message::Key(key, modifiers) => return self.key(key, modifiers),
-            Message::Run(cmd) => return self.run(cmd),
-            Message::CloseGif => self.gif_open = false,
-            Message::GifWidth(width) => {
-                self.gif.width = width;
-                return self.measure_gif();
-            }
-            Message::GifRate(fps) => {
-                self.gif.fps = fps;
-                return self.measure_gif();
-            }
-            Message::GifSize(number, bytes) => {
-                if number == self.sizings {
-                    self.gif_bytes = bytes;
-                }
-            }
-            Message::SaveGif => return self.save_gif(),
-            Message::Progress(done) => {
-                if let Some((_, so_far)) = &mut self.making {
-                    *so_far = done;
-                }
-            }
-            Message::Done(Ended(slot)) => {
-                let outcome = slot.lock().ok().and_then(|mut s| s.take());
-                if let Some(outcome) = outcome {
-                    return self.ended(outcome);
-                }
-            }
-            Message::Cancel => self.work.cancel(),
-            Message::SaveChosen(chosen) => return self.save_chosen(chosen),
-            Message::WindowScale(scale) => {
-                if scale != self.window_scale {
-                    self.window_scale = scale;
-                    self.sizes();
-                }
-            }
-            Message::WindowClosing(id) => {
-                // Menu popups close through here too; only the window itself ends the program.
-                if Some(id) == self.core.main_window_id() {
-                    self.close();
-                }
-            }
-            Message::CloseRequested => self.close(),
-            Message::CloseSave => {
-                self.dialog = false;
-                return self.save(true);
-            }
-            Message::CloseDiscard => self.quit(),
-            Message::DialogCancel => self.dialog = false,
-            Message::DismissBanner => self.banner = None,
-            Message::CloseToast(id) => self.toasts.remove(id),
-            Message::CloseDrawer => self.drawer = None,
-            Message::OpenUrl(url) => {
-                if start("xdg-open", [url.as_str()]).is_err() {
-                    self.banner = Some(fl!("no-browser", url = url));
-                }
-            }
-            Message::Surface(action) => self.menus.send(action),
+            _ => task,
         }
-        if self.dialog {
-            return widget::button::focus(CLOSE_SAVE.clone());
-        }
-        Task::none()
     }
 
     fn dialog(&self) -> Option<Element<'_, Message>> {
