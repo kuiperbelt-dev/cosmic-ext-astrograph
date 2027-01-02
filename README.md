@@ -10,7 +10,7 @@ A tool for screenshots and screen recordings. Capture the desktop, a window or a
 
 The picture is saved and copied, and a thumbnail shows up in the corner. Click it to draw on the picture, drag it into another app, or pin it above your other windows.
 
-Choose **Video** to record instead, with or without the system sound and your microphone.
+Choose **Video** to record instead, with or without the system sound and your microphone. The scissors on a video's thumbnail cut it to the part you want, or save that part as a GIF.
 
 ## Install
 
@@ -55,7 +55,6 @@ Press `?` while selecting, or Ctrl+? in the markup window, for the other keys. T
 
 ## Known limits
 
-- Videos can't be trimmed or turned into a GIF yet.
 - A video is at most 4096 pixels wide unless you switch on **Full width, in H.265** under **Options**.
 - A region stays on one screen. No HDR.
 - If you hide something in a picture you already copied, a clipboard history can still have the first version.
