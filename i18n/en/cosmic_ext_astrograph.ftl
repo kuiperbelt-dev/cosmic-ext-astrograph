@@ -131,6 +131,7 @@ offer-result = Astrograph keys
 folder-title = Folder for screenshots
 png-image = PNG image
 jpeg-image = JPEG image
+mp4-video = MP4 video
 
 # Notifications about problems
 folder-not-kept = Could not keep the folder

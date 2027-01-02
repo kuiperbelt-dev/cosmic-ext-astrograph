@@ -1,5 +1,9 @@
 # Astrograph changelog
 
+## 0.4.1 (not released yet)
+
+- **Save as** in the Trim window lists the videos in the folder. It offered PNG and JPEG as file types and hid them.
+
 ## 0.4.0 (2027-01-01)
 
 - **Trim**, on a video's thumbnail, opens a window with a timeline of small pictures. Drag its ends to what you want to

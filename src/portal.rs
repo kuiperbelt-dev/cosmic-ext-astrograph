@@ -21,7 +21,7 @@ pub fn choose_file(title: &str, limit: Duration) -> Result<Option<PathBuf>, Stri
     choose(title, Ask::File, limit)
 }
 
-/// Asks the user where to save a picture, starting at `name` in `folder`. The chooser itself asks before it
+/// Asks the user where to save a picture or a video, starting at `name` in `folder`. The chooser itself asks before it
 /// answers with a file that exists. `Ok(None)` when they cancel.
 pub fn save_file(
     title: &str,
@@ -60,16 +60,22 @@ impl Ask {
                 options.insert("current_folder", Value::from(bytes));
                 let kind =
                     |label: &str, mime: &str| (label.to_owned(), vec![(1u32, mime.to_owned())]);
-                let (png, jpeg) = (
-                    kind(&fl!("png-image"), "image/png"),
-                    kind(&fl!("jpeg-image"), "image/jpeg"),
-                );
-                let current = match crate::editor::io::format_for_name(Path::new(name)) {
-                    Some(crate::editor::io::Format::Jpeg) => jpeg.clone(),
-                    _ => png.clone(),
+                let video = Path::new(name)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
+                let (kinds, current) = if video {
+                    (vec![kind(&fl!("mp4-video"), "video/mp4")], 0)
+                } else {
+                    let format = crate::editor::io::format_for_name(Path::new(name));
+                    let kinds = vec![
+                        kind(&fl!("png-image"), "image/png"),
+                        kind(&fl!("jpeg-image"), "image/jpeg"),
+                    ];
+                    let jpeg = format == Some(crate::editor::io::Format::Jpeg);
+                    (kinds, usize::from(jpeg))
                 };
-                options.insert("filters", Value::from(vec![png, jpeg]));
-                options.insert("current_filter", Value::from(current));
+                options.insert("current_filter", Value::from(kinds[current].clone()));
+                options.insert("filters", Value::from(kinds));
                 "SaveFile"
             }
         };
