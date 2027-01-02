@@ -254,6 +254,15 @@ fn span(buffer: &gst::BufferRef) -> (u64, u64) {
     (start, start + length)
 }
 
+/// Some encoders leave out how long a picture is shown, and a player then skips the last one. `at` is the buffer's time and
+/// `end` the end of the stream.
+fn until(buffer: &mut gst::BufferRef, at: gst::ClockTime, end: u64) {
+    if buffer.duration().is_none_or(|d| d.is_zero()) {
+        let rest = end.saturating_sub(at.nseconds()).max(1);
+        buffer.set_duration(gst::ClockTime::from_nseconds(rest));
+    }
+}
+
 fn stamp(buffer: &mut gst::BufferRef, (start, end): (u64, u64)) {
     buffer.set_pts(gst::ClockTime::from_nseconds(start));
     // None of these streams has its pictures out of order.
@@ -363,13 +372,11 @@ fn encode(
         None,
     )?;
     only(&running, part)?;
-    let wanted = pictures
-        .iter()
-        .filter(|b| {
-            let (start, end) = span(b);
-            part.place(start, end).is_some()
-        })
-        .count();
+    let kept = pictures.iter().filter_map(|b| {
+        let (start, end) = span(b);
+        part.place(start, end)
+    });
+    let (wanted, last) = kept.fold((0, 0), |(n, last), (_, end)| (n + 1, end.max(last)));
     let (source, sink) = (running.source("pictures")?, running.sink()?);
     source.set_caps(Some(&tracks.video));
     running.0.set_state(gst::State::Playing)?;
@@ -390,6 +397,8 @@ fn encode(
                 bail!("the encoder wrote another header");
             }
             let mut b = timed(&sample)?;
+            let time = b.pts().context("no time")?;
+            until(b.make_mut(), time, last);
             let at = span(&b);
             stamp(b.make_mut(), at);
             made.push(b);
@@ -514,6 +523,19 @@ fn write(
     )?;
     if matches!(way, Way::Again(_)) {
         only(&running, part)?;
+        let mux = running.by_name("mux").and_then(|m| m.static_pad("video_0"));
+        let end = part.to - part.from;
+        mux.context("no pad")?
+            .add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+                let segment = pad.sticky_event::<gst::event::Segment>(0);
+                if let Some(buffer) = info.buffer_mut()
+                    && let Some(time) = buffer.pts()
+                {
+                    let time = in_stream(segment.as_ref().map(|s| s.segment()), time);
+                    until(buffer.make_mut(), time, end);
+                }
+                gst::PadProbeReturn::Ok
+            });
     }
     let mut pictures = Reader::open(from, "video_0", part.from)?;
     let source = running.source("pictures")?;

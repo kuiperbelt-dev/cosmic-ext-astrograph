@@ -3,6 +3,7 @@
 ## 0.4.1 (not released yet)
 
 - **Save as** in the Trim window lists the videos in the folder. It offered PNG and JPEG as file types and hid them.
+- On Ubuntu 24.04 and Debian 13, a trimmed video no longer loses its last picture.
 
 ## 0.4.0 (2027-01-01)
 
