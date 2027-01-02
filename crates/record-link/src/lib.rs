@@ -13,6 +13,53 @@ pub const PROGRAM: &str = "cosmic-ext-astrograph-recorder";
 /// says nothing and answers with its exit code.
 pub const SHRINK: &str = "shrink";
 
+/// The recorder's first argument for cutting a finished file. The file, the new file, and the first and the last moment
+/// kept follow, in nanoseconds. It prints how far it is, from 0 to 1, a line at a time, and answers with its exit code.
+pub const TRIM: &str = "trim";
+/// The same for an animated picture; the width and the pictures a second follow.
+pub const GIF: &str = "gif";
+/// How large that would be: as [`GIF`] without the new file. It prints the bytes, roughly.
+pub const GIF_SIZE: &str = "gif-size";
+/// The recorder's first argument for showing a file. The file follows, and `sound` when it is to be heard. It reads
+/// [`Look`]s and answers with [`Seen`]s.
+pub const LOOK: &str = "look";
+
+/// What to show of a file. Times are in nanoseconds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Look {
+    /// The most pixels a picture may be wide and high from now on.
+    Size(u32, u32),
+    /// The pictures at these times, one after the other, in place of what was asked for before.
+    At(Vec<u64>),
+    Play {
+        from: u64,
+        to: u64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Seen {
+    /// The file is open.
+    Open {
+        width: u32,
+        height: u32,
+        length: u64,
+    },
+    /// The line is followed by `width * height * 4` bytes, red, green, blue and alpha.
+    Picture {
+        /// The time asked for, or `None` while it plays.
+        asked: Option<u64>,
+        /// When this picture appears and when the next one does.
+        from: u64,
+        to: u64,
+        width: u32,
+        height: u32,
+    },
+    /// Playing reached its end.
+    Ended,
+    Failed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Target {
     /// A screen, by its name.

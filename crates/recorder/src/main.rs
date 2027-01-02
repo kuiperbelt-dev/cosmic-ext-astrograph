@@ -4,9 +4,12 @@
 //! its own, so that a fault in a graphics driver or an encoder cannot take the service down.
 
 mod again;
+mod cut;
 mod encoders;
 mod fit;
 mod gate;
+mod gif;
+mod look;
 mod pipeline;
 mod slots;
 mod wayland;
@@ -20,7 +23,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use gstreamer as gst;
-use record_link::{Command, End, Job, Report, SHRINK, Target, Trouble, line, read};
+use record_link::{
+    Command, End, GIF, GIF_SIZE, Job, LOOK, Report, SHRINK, TRIM, Target, Trouble, line, read,
+};
 use wayland_client::{Connection, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::ext::image_capture_source::v1::client::ext_image_capture_source_v1::ExtImageCaptureSourceV1;
 use wayland_protocols::ext::image_copy_capture::v1::client::{
@@ -686,16 +691,49 @@ fn run() -> Result<(), (Trouble, anyhow::Error, Option<PathBuf>)> {
     Ok(())
 }
 
+/// The jobs on a finished file, named by the first argument. `None` is a recording.
+fn on_a_file(args: &[std::ffi::OsString]) -> Option<Result<()>> {
+    let word = |i: usize| args.get(i).map(|a| a.to_string_lossy()).unwrap_or_default();
+    let file = |i: usize| args.get(i).map(Path::new).context("a file is missing");
+    let number = |i: usize| word(i).parse::<u64>().context("a number is missing");
+    let part = |i: usize| {
+        anyhow::Ok(cut::Part {
+            from: number(i)?,
+            to: number(i + 1)?,
+        })
+    };
+    let tell = |done: f64| {
+        let mut out = std::io::stdout().lock();
+        // Nobody has to listen.
+        let _ = writeln!(out, "{done:.3}").and_then(|()| out.flush());
+    };
+    Some(match word(0).as_ref() {
+        SHRINK => (|| again::shrink(file(2)?, file(3)?, word(1) == "av1"))(),
+        TRIM => (|| cut::trim(file(1)?, file(2)?, part(3)?, &tell))(),
+        GIF => (|| {
+            let (width, fps) = (number(5)? as u32, number(6)? as u32);
+            gif::write(file(1)?, file(2)?, part(3)?, width, fps.max(1), &tell)
+        })(),
+        GIF_SIZE => (|| {
+            let (width, fps) = (number(4)? as u32, number(5)? as u32);
+            let bytes = gif::size(file(1)?, part(2)?, width, fps.max(1))?;
+            writeln!(std::io::stdout(), "{bytes}")?;
+            Ok(())
+        })(),
+        LOOK => (|| look::run(file(1)?, word(2) == "sound"))(),
+        _ => return None,
+    })
+}
+
 fn main() -> ExitCode {
     cosmic_ext_log::start_quietly("cosmic-ext-astrograph", env!("CARGO_PKG_VERSION"));
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    if let [what, codec, from, to] = args.as_slice()
-        && what == SHRINK
-    {
-        return match again::shrink(Path::new(from), Path::new(to), codec == "av1") {
+    if let Some(outcome) = on_a_file(&args) {
+        return match outcome {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                cosmic_ext_log::error!("shrink-failed", "Encoding again failed: {e:#}");
+                let what = args[0].to_string_lossy();
+                cosmic_ext_log::error!("file-work-failed", "The {what} job failed: {e:#}");
                 ExitCode::FAILURE
             }
         };

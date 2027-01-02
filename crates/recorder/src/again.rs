@@ -9,7 +9,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 
-use crate::encoders::there;
+use crate::encoders::decoder;
 use crate::pipeline::said;
 
 /// Encoding again is given up when nothing has come out for this long.
@@ -30,10 +30,10 @@ pub fn tidy(file: &Path) -> Result<()> {
 }
 
 /// Keeps to a few cores, and is made for what screens show.
-const AV1: &str = "video/x-raw,format=I420 ! svtav1enc crf=34 preset=10 intra-period-length=300 \
+pub const AV1: &str = "video/x-raw,format=I420 ! svtav1enc crf=34 preset=10 intra-period-length=300 \
      parameters-string=\"scm=1:lp=2:lookahead=0\" ! av1parse";
 /// Best first. Each looks at a second or more at a time, which a recorder has no time for.
-const H265: [&str; 3] = [
+pub const H265: [&str; 3] = [
     "video/x-raw,format=NV12 ! nvh265enc rc-mode=vbr bitrate=0 const-quality=31 preset=p6 bframes=2 rc-lookahead=20 \
      gop-size=300 ! h265parse",
     "video/x-raw,format=NV12 ! vah265enc rate-control=cqp qpi=28 qpp=28 key-int-max=300 ! h265parse",
@@ -107,17 +107,16 @@ fn copy_streams(
                 .current_caps()
                 .is_some_and(|c| c.to_string().starts_with("video/x-h265"));
             let sound = pad.name().starts_with("audio");
-            let (parser, decoder) = match sound {
-                true => ("aacparse", None),
-                false if h265 => ("h265parse", Some("avdec_h265")),
-                false if there("avdec_h264") => ("h264parse", Some("avdec_h264")),
-                // Fedora leaves H.264 out of its libav.
-                false => ("h264parse", Some("openh264dec")),
+            let parser = match (sound, h265) {
+                (true, _) => "aacparse",
+                (false, true) => "h265parse",
+                (false, false) => "h264parse",
             };
-            let again = encoder.zip(decoder);
+            let again = encoder.filter(|_| !sound);
             let words = match again {
-                Some((encoder, decoder)) => {
-                    format!("{parser} ! {decoder} ! videoconvert n-threads=2 ! {encoder}")
+                Some(encoder) => {
+                    let decoder = decoder(if h265 { "video/x-h265" } else { "video/x-h264" });
+                    format!("{decoder} ! videoconvert n-threads=2 ! {encoder}")
                 }
                 None => parser.to_owned(),
             };

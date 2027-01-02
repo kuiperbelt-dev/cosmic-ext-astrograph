@@ -37,8 +37,25 @@ fn limit(codec: Codec) -> u32 {
     }
 }
 
-pub fn there(name: &str) -> bool {
+fn there(name: &str) -> bool {
     gst::ElementFactory::find(name).is_some()
+}
+
+/// Parser and decoder for a stream by its media type, in `gst-launch` words. They work in ordinary memory.
+pub fn decoder(media: &str) -> String {
+    let (parser, known): (_, &[&str]) = match media {
+        "video/x-h265" => ("h265parse", &["avdec_h265", "libde265dec"]),
+        "video/x-av1" => ("av1parse", &["dav1ddec", "av1dec", "vaav1dec", "nvav1dec"]),
+        // Fedora leaves H.264 out of its libav.
+        _ => ("h264parse", &["avdec_h264", "openh264dec"]),
+    };
+    let found = known.iter().find(|name| there(name)).unwrap_or(&known[0]);
+    // With a thread for every core the first picture after a seek waits for as many more to be read.
+    let threads = match found.starts_with("avdec") {
+        true => " max-threads=8",
+        false => "",
+    };
+    format!("{parser} ! {found}{threads}")
 }
 
 /// An element of the `va` plugin for the card at `node`. The first card's elements have no number in their name.
@@ -122,6 +139,37 @@ pub fn candidates(card: Option<&(String, String)>, codec: Codec, ring: bool) -> 
         .collect()
 }
 
+/// The encoders of every card in this computer, and of the processor, one of each.
+pub fn all(codec: Codec) -> Vec<Candidate> {
+    let mut nodes: Vec<String> = std::fs::read_dir("/dev/dri")
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.file_name().to_string_lossy().into_owned()))
+        .filter(|n| n.starts_with("renderD"))
+        .collect();
+    nodes.sort();
+    let mut list: Vec<Candidate> = Vec::new();
+    for node in nodes {
+        let driver = std::fs::read_link(format!("/sys/class/drm/{node}/device/driver"));
+        let Some(driver) = driver.ok().and_then(|d| Some(d.file_name()?.to_owned())) else {
+            continue;
+        };
+        let card = (
+            format!("/dev/dri/{node}"),
+            driver.to_string_lossy().into_owned(),
+        );
+        list.extend(of_card(Some(&card), codec));
+    }
+    list.extend(candidates(None, codec, false));
+    let mut seen = Vec::new();
+    list.retain(|c| {
+        let new = c.codec == codec && !seen.contains(&c.name);
+        seen.push(c.name.clone());
+        new
+    });
+    list
+}
+
 fn of_card(card: Option<&(String, String)>, codec: Codec) -> Vec<Candidate> {
     let mut list = Vec::new();
     let word = match codec {
@@ -175,8 +223,8 @@ impl Candidate {
 
     /// Kilobits a second: about 20,000 for 3440x1440 at 60, and for H.265 three fifths of that. A still screen takes
     /// far less.
-    fn bitrate(&self, fit: &Fit, fps: u32) -> u32 {
-        let pixels = u64::from(fit.video.0) * u64::from(fit.video.1) * u64::from(fps);
+    fn bitrate(&self, video: (u32, u32), fps: u32) -> u32 {
+        let pixels = u64::from(video.0) * u64::from(video.1) * u64::from(fps);
         let rate = (pixels * 7 / 100_000).clamp(2_000, 60_000);
         match self.codec {
             Codec::H264 => rate as u32,
@@ -255,12 +303,70 @@ impl Candidate {
                 )
             }
         };
-        let out = match (self.codec, self.maker) {
+        let out = self.finish();
+        format!("{road} ! {name} name=encoder ! {out}")
+    }
+
+    /// The encoder's settings by name.
+    fn settings(&self, video: (u32, u32), fps: u32) -> Vec<(&'static str, String)> {
+        let rate = self.bitrate(video, fps);
+        let gop = (fps * 2).to_string();
+        match self.maker {
+            Maker::Nvidia => vec![
+                ("bitrate", rate.to_string()),
+                ("max-bitrate", (rate * 2).to_string()),
+                ("rc-mode", "vbr".into()),
+                ("gop-size", gop),
+                ("bframes", "0".into()),
+                ("zerolatency", "true".into()),
+            ],
+            Maker::Va => vec![
+                ("rate-control", "vbr".into()),
+                ("bitrate", rate.to_string()),
+                ("key-int-max", gop),
+                ("b-frames", "0".into()),
+            ],
+            Maker::Processor => vec![
+                ("rate-control", "bitrate".into()),
+                ("bitrate", (rate * 1000).to_string()),
+                ("gop-size", gop),
+                ("complexity", "low".into()),
+                ("usage-type", "screen".into()),
+                ("multi-thread", "4".into()),
+            ],
+        }
+    }
+
+    /// From pictures in ordinary memory to the same kind of stream a recording of this size and rate has, in
+    /// `gst-launch` words.
+    pub fn from_memory(&self, video: (u32, u32), fps: u32) -> String {
+        let format = match self.maker {
+            Maker::Processor => "I420",
+            _ => "NV12",
+        };
+        let known = gst::ElementFactory::find(&self.name).and_then(|f| f.create().build().ok());
+        let mut words = format!(
+            "video/x-raw,format={format} ! capssetter caps=video/x-raw,framerate=0/1 ! {}",
+            self.name
+        );
+        for (name, value) in self.settings(video, fps) {
+            if known
+                .as_ref()
+                .is_some_and(|e| e.find_property(name).is_some())
+            {
+                words += &format!(" {name}={value}");
+            }
+        }
+        format!("{words} ! {}", self.finish())
+    }
+
+    /// What follows the encoder.
+    fn finish(&self) -> &'static str {
+        match (self.codec, self.maker) {
             (Codec::H264, Maker::Processor) => "h264parse",
             (Codec::H264, _) => "video/x-h264,profile=high ! h264parse",
             (Codec::H265, _) => "h265parse",
-        };
-        format!("{road} ! {name} name=encoder ! {out}")
+        }
     }
 
     /// Settings by name; the ones this version of the encoder lacks are left alone.
@@ -268,40 +374,10 @@ impl Candidate {
         let Some(encoder) = pipeline.by_name("encoder") else {
             return;
         };
-        let rate = self.bitrate(fit, fps);
-        let (rate, max, bits) = (
-            rate.to_string(),
-            (rate * 2).to_string(),
-            (rate * 1000).to_string(),
-        );
-        let gop = (fps * 2).to_string();
-        let settings: &[(&str, &str)] = match self.maker {
-            Maker::Nvidia => &[
-                ("bitrate", &rate),
-                ("max-bitrate", &max),
-                ("rc-mode", "vbr"),
-                ("gop-size", &gop),
-                ("bframes", "0"),
-                ("zerolatency", "true"),
-            ],
-            Maker::Va => &[
-                ("rate-control", "vbr"),
-                ("bitrate", &rate),
-                ("key-int-max", &gop),
-                ("b-frames", "0"),
-            ],
-            Maker::Processor => &[
-                ("rate-control", "bitrate"),
-                ("bitrate", &bits),
-                ("gop-size", &gop),
-                ("complexity", "low"),
-                ("usage-type", "screen"),
-                ("multi-thread", "4"),
-            ],
-        };
+        let settings = self.settings(fit.video, fps);
         for (name, value) in settings {
             if encoder.find_property(name).is_some() {
-                encoder.set_property_from_str(name, value);
+                encoder.set_property_from_str(name, &value);
             }
         }
         if let (Road::Gl, Some(shader)) = (self.road, pipeline.by_name("converted")) {
