@@ -1,12 +1,12 @@
-<img src="res/dev.kuiperbelt.Astrograph.svg" alt="" width="96" align="right">
+<img src="https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/res/dev.kuiperbelt.Astrograph.svg" alt="" width="96" align="right">
 
 # Astrograph
 
 A tool for screenshots and screen recordings. Capture the desktop, a window or a region, draw on the picture, black out private parts, pin it above your windows, or copy the text out of it.
 
-[Manual](docs/MANUAL.md) · [kuiperbelt.dev/astrograph](https://kuiperbelt.dev/astrograph/) · [What's new](CHANGELOG.md)
+[Manual](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/blob/main/docs/MANUAL.md) · [kuiperbelt.dev/astrograph](https://kuiperbelt.dev/astrograph/) · [What's new](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/blob/main/CHANGELOG.md)
 
-![The markup window: a map with numbered steps, a text with an arrow, a highlighted line and two hidden ones](docs/images/editor.png)
+![The markup window: a map with numbered steps, a text with an arrow, a highlighted line and two hidden ones](https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-astrograph/main/docs/images/editor.png)
 
 The picture is saved and copied, and a thumbnail shows up in the corner. Click it to draw on the picture, drag it into another app, or pin it above your other windows.
 
@@ -14,22 +14,18 @@ Choose **Video** to record instead, with or without the system sound and your mi
 
 ## Install
 
-Add my package source once, and you get updates with the rest of your system:
+For Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Astrograph needs COSMIC. Copying text from a picture needs `tesseract-ocr`, which `apt` normally installs along with it.
+
+On Pop!_OS, Ubuntu and Debian, add my package source once, and you get updates with the rest of your system:
 
 ```sh
-curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+wget https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
 sudo apt install ./kuiperbelt-archive.deb
 sudo apt update
 sudo apt install cosmic-ext-astrograph
 ```
 
 After that all my apps are in COSMIC Store too.
-
-If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/releases), open a terminal in the folder it's in, and run:
-
-```sh
-sudo apt install ./cosmic-ext-astrograph_*_amd64.deb
-```
 
 On Fedora:
 
@@ -39,7 +35,7 @@ sudo curl -Lo /etc/yum.repos.d/kuiperbelt.repo \
 sudo dnf install cosmic-ext-astrograph
 ```
 
-It's for Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Astrograph needs COSMIC. Copying text from a picture needs `tesseract-ocr`, which `apt` normally installs along with it.
+To install without the package source, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/releases), open a terminal in that folder and run `sudo apt install ./cosmic-ext-astrograph_*_amd64.deb`. The Fedora `.rpm` is on the same page.
 
 ## First steps
 
@@ -91,17 +87,15 @@ just build-release
 sudo just install
 ```
 
-`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
-
 ## Feedback and contributing
 
 My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/issues). Tell me if you like something, too.
 
-If you like to tinker, it's all here. Take Astrograph apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
+If you like to tinker, it's all here. Take Astrograph apart, build your own version, send me a pull request. [docs/DESIGN.md](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/blob/main/docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
+[GPL-3.0-or-later](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/blob/main/LICENSE). [THIRD-PARTY-LICENSES.md](https://github.com/kuiperbelt-dev/cosmic-ext-astrograph/blob/main/THIRD-PARTY-LICENSES.md) lists everything built into it.
 
 COSMIC is a trademark of System76, Inc. Astrograph is an independent project and is not affiliated with or endorsed by System76.
 
