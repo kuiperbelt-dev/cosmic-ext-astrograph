@@ -36,6 +36,8 @@ man-src := 'res' / name + '.1'
 man-dst := base-dir / 'share' / 'man' / 'man1' / (name + '.1')
 editor-man-src := 'res' / name + '-editor.1'
 editor-man-dst := base-dir / 'share' / 'man' / 'man1' / (name + '-editor.1')
+recorder-man-src := 'res' / name + '-recorder.1'
+recorder-man-dst := base-dir / 'share' / 'man' / 'man1' / (name + '-recorder.1')
 
 icon-src := 'res' / (APPID + '.svg')
 icon-dst := base-dir / 'share' / 'icons' / 'hicolor' / 'scalable' / 'apps' / (APPID + '.svg')
@@ -81,12 +83,13 @@ install:
     install -Dm0644 {{metainfo-src}} {{metainfo-dst}}
     install -Dm0644 {{man-src}} {{man-dst}}
     install -Dm0644 {{editor-man-src}} {{editor-man-dst}}
+    install -Dm0644 {{recorder-man-src}} {{recorder-man-dst}}
     install -Dm0644 {{autostart-src}} {{autostart-dst}}
     install -Dm0644 {{icon-src}} {{icon-dst}}
     install -Dm0644 {{icon-symbolic-src}} {{icon-symbolic-dst}}
 
 uninstall:
-    rm -f {{bin-dst}} {{editor-dst}} {{recorder-dst}} {{editor-desktop-dst}} {{desktop-dst}} {{before-dst}} {{before-editor-dst}} {{metainfo-dst}} {{man-dst}} {{editor-man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
+    rm -f {{bin-dst}} {{editor-dst}} {{recorder-dst}} {{editor-desktop-dst}} {{desktop-dst}} {{before-dst}} {{before-editor-dst}} {{metainfo-dst}} {{man-dst}} {{editor-man-dst}} {{recorder-man-dst}} {{autostart-dst}} {{icon-dst}} {{icon-symbolic-dst}}
 
 vendor:
     #!/usr/bin/env bash
