@@ -1,6 +1,6 @@
 # Astrograph changelog
 
-## 0.3.1 (not released yet)
+## 0.3.1 (2027-01-01)
 
 - A video with sound no longer starts with up to two seconds of gray. About one in three did.
 

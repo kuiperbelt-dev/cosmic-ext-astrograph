@@ -84,6 +84,13 @@
   </provides>
 
   <releases>
+    <release version="0.3.1" date="2027-01-01">
+      <description>
+        <ul>
+          <li>A video with sound no longer starts with up to two seconds of gray. About one in three did</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2027-01-01">
       <description>
         <ul>

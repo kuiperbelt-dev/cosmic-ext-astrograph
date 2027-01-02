@@ -1,3 +1,10 @@
+cosmic-ext-astrograph (0.3.1) unstable; urgency=medium
+
+  * A video with sound no longer starts with up to two seconds of gray.
+    About one in three did.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Fri, 01 Jan 2027 21:13:43 -0500
+
 cosmic-ext-astrograph (0.3.0) unstable; urgency=medium
 
   * Screen recording: choose Video in the selection, then a region,
