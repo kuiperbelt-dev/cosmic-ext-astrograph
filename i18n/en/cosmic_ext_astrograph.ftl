@@ -109,6 +109,7 @@ copy = Copy
 copy-text = Copy text
 pin = Pin
 show-in-files = Show in Files
+trim = Trim
 make-smaller = Make smaller
 making-smaller = Making it smaller…
 delete = Delete

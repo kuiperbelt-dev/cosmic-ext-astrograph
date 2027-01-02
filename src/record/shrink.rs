@@ -11,7 +11,7 @@ use record_link::SHRINK;
 
 use crate::editor::io::FileStamp;
 use crate::notify::Notifier;
-use crate::thumb::actions::{move_to_trash, replaced};
+use crate::thumb::actions::{move_to_trash, replaced, restore_from_trash};
 
 /// The files being worked on or waiting. One is encoded at a time.
 static WAITING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
@@ -136,15 +136,21 @@ fn shrink(job: &Smaller) -> io::Result<Outcome> {
         if after >= before / 10 * 9 {
             return Ok(Outcome::AlreadySmall);
         }
-        let trashed = move_to_trash(file, &job.data_home, &chrono::Local::now().naive_local())?;
-        if let Err(e) = std::fs::rename(&new, file) {
-            crate::thumb::actions::restore_from_trash(&trashed, file)?;
-            return Err(e);
-        }
+        take_place(&new, file, &job.data_home)?;
         Ok(Outcome::Smaller(before, after))
     });
     let _ = std::fs::remove_file(&new);
     outcome
+}
+
+/// Moves `new` to where `file` is, which goes to the trash.
+pub(super) fn take_place(new: &Path, file: &Path, data_home: &Path) -> io::Result<()> {
+    let trashed = move_to_trash(file, data_home, &chrono::Local::now().naive_local())?;
+    if let Err(e) = std::fs::rename(new, file) {
+        restore_from_trash(&trashed, file)?;
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Removes what a service that ended in the middle left beside `file`. Only one file is worked on at a time, so none of

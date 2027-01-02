@@ -53,17 +53,25 @@ pub fn size(from: &Path, part: Part, width: u32, fps: u32) -> Result<u64> {
             })
             .collect()
     };
-    let (mut first, mut rest, mut seen) = (0, 0, 0);
-    for piece in pieces {
+    let weigh = |piece: Part| -> Result<(u64, u64)> {
         let mut start = None;
         let all = paint(from, Count(0), piece, width, fps, &mut |_, out: &Count| {
             start.get_or_insert(out.0);
         })?;
         let start = start.unwrap_or(all.0);
-        first = first.max(start);
-        rest += all.0 - start;
-        seen += piece.to - piece.from;
-    }
+        Ok((start, all.0 - start))
+    };
+    let seen: u64 = pieces.iter().map(|p| p.to - p.from).sum();
+    let weights = std::thread::scope(|scope| {
+        let running: Vec<_> = pieces.iter().map(|p| scope.spawn(|| weigh(*p))).collect();
+        let weights = running.into_iter().map(|t| match t.join() {
+            Ok(weight) => weight,
+            Err(_) => anyhow::bail!("a thread stopped"),
+        });
+        weights.collect::<Result<Vec<_>>>()
+    })?;
+    let first = weights.iter().map(|(first, _)| *first).max().unwrap_or(0);
+    let rest: u64 = weights.iter().map(|(_, rest)| rest).sum();
     Ok(first + (rest as f64 * length as f64 / seen as f64) as u64)
 }
 
@@ -241,7 +249,7 @@ fn open(from: &Path, tracks: &Tracks, width: u32, height: u32, part: Part) -> Re
     let running = launch(
         &format!(
             "filesrc name=file ! qtdemux name=demux demux.video_0 ! {} \
-             ! videoconvertscale n-threads=4 \
+             ! videoconvertscale method=bilinear2 n-threads=4 \
              ! video/x-raw,format=RGBA,width={width},height={height},pixel-aspect-ratio=1/1 \
              ! appsink name=out sync=false max-buffers=4",
             decoder(&tracks.media())

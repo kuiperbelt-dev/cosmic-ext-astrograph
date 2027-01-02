@@ -339,7 +339,7 @@ impl Candidate {
 
     /// From pictures in ordinary memory to the same kind of stream a recording of this size and rate has, in
     /// `gst-launch` words.
-    pub fn from_memory(&self, video: (u32, u32), fps: u32) -> String {
+    pub fn words_from_memory(&self, video: (u32, u32), fps: u32) -> String {
         let format = match self.maker {
             Maker::Processor => "I420",
             _ => "NV12",

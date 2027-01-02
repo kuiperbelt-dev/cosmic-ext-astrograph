@@ -150,3 +150,38 @@ save-other = Saving failed: { $why }. Your marks are still here; try Save as.
 drag-failed = The picture could not be made ready to drag.
 only-pictures = Only pictures can be dropped here.
 drop-not-saved = The dropped picture could not be saved.
+
+# The trim window
+save-as-gif = Save as GIF…
+start-here = Start here
+stop-here = End here
+keep-all = Keep everything
+play = Play
+pause = Pause
+tip-play = Play  (Space)
+tip-pause = Pause  (Space)
+tip-trim-save = Save  (Ctrl+S)
+# $part: the time that is kept; $all: the length of the recording
+part-of = { $part } of { $all }
+saving = Saving…
+making-gif = Making the GIF…
+gif-width = Width
+gif-rate = Pictures a second
+save-gif = Save GIF
+# $size: a number; $length: a time like 0:40
+about-megabytes = About { $size } MB, { $length }
+measuring = Working out the size…
+key-save-as-gif = Save as GIF
+key-step = One picture back or on
+key-step-keys = Left, Right
+key-play = Play or pause
+key-play-keys = Space
+key-ends = Go to the start or the end
+key-ends-keys = Home, End
+# $length: a time like 0:40.8
+close-trim = Save keeps { $length } of the recording. The original goes to the trash.
+trim-saved = Saved. The original is in the trash
+trim-changed = Another program changed this recording meanwhile. Save again.
+trim-failed = The recording could not be saved. It is still as it was.
+gif-failed = The GIF could not be saved.
+recording-unreadable = It is not a recording, or a video package is missing. The manual lists the packages.

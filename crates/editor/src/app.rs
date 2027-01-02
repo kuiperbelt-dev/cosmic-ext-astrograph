@@ -1531,7 +1531,7 @@ fn handled_while_saving(message: &Message) -> bool {
 }
 
 /// Starts `program` and collects it when it ends.
-fn start<A: AsRef<std::ffi::OsStr>>(
+pub fn start<A: AsRef<std::ffi::OsStr>>(
     program: impl AsRef<std::ffi::OsStr>,
     args: impl IntoIterator<Item = A>,
 ) -> std::io::Result<()> {

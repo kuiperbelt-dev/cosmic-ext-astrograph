@@ -842,11 +842,12 @@ impl Shell {
             };
             let now = self.now();
             match effect {
-                Effect::Open(id) => {
+                Effect::Open(id) | Effect::Trim(id) => {
                     if let Some(source) = source_of(self, id)
                         && let Some(file) = source.file()
                     {
-                        let video = matches!(source, Source::Video { .. });
+                        let video = matches!(source, Source::Video { .. })
+                            && matches!(effect, Effect::Open(_));
                         let opened = if video {
                             actions::open_with_default(file)
                         } else {

@@ -1005,6 +1005,7 @@ dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
  "libcosmic",
+ "record-link",
  "rust-embed",
  "smithay-clipboard",
  "tempfile",

@@ -18,7 +18,7 @@ use crate::words;
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// The name people see, in the menu and in About.
-const NAME: &str = "Astrograph";
+pub const NAME: &str = "Astrograph";
 /// The installed icon, shared by both programs.
 const ICON: &str = cosmic_ext_astrograph::carried::APP_ID;
 

@@ -1,4 +1,5 @@
 //! cosmic-ext-astrograph-editor FILE: the markup editor window. `cosmic-ext-astrograph edit FILE` starts it.
+//! An MP4 file opens in the window that trims recordings instead.
 
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
@@ -15,6 +16,7 @@ mod icons;
 mod panel;
 mod surface;
 mod text;
+mod trim;
 mod words;
 
 use std::path::PathBuf;
@@ -61,5 +63,11 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if file
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+    {
+        std::process::exit(trim::run(file));
+    }
     std::process::exit(app::run(file));
 }

@@ -6,7 +6,7 @@
 //!   desktop                     every screen in one picture, at once
 //!   window --active             the window with the focus, at once
 //!                               each of these five takes one of --other | --copy | --save
-//!   edit FILE                   open a picture in the markup editor
+//!   edit FILE                   open a picture in the markup editor, a recording in the trim window
 //!   cancel | status | quit
 //!   --version | --help
 //!   keys install [--replace] [--mac] | remove | status

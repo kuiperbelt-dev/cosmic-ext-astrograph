@@ -21,7 +21,15 @@ type Times = Arc<Mutex<Vec<(u64, u64)>>>;
 
 pub fn run(file: &Path, sound: bool) -> Result<()> {
     gst::init()?;
-    let outcome = show(file, sound);
+    let mut opened = false;
+    let mut outcome = show(file, sound, &mut opened);
+    if let Err(e) = &outcome
+        && sound
+        && !opened
+    {
+        cosmic_ext_log::debug!("look-silent", "shown without sound: {e:#}");
+        outcome = show(file, false, &mut opened);
+    }
     if outcome.is_err() {
         say(&Seen::Failed, &[]);
     }
@@ -61,7 +69,7 @@ fn picture(sample: &gst::Sample, asked: Option<u64>, times: &Times) -> Option<bo
     Some(say(&seen, &buffer.map_readable().ok()?))
 }
 
-fn show(file: &Path, sound: bool) -> Result<()> {
+fn show(file: &Path, sound: bool, opened: &mut bool) -> Result<()> {
     let tracks = Tracks::of(file)?;
     let (width, height) = tracks.size()?;
     let heard = if sound && tracks.sound {
@@ -69,16 +77,14 @@ fn show(file: &Path, sound: bool) -> Result<()> {
     } else {
         ""
     };
-    let words = |heard: &str| {
-        format!(
-            "filesrc name=file ! qtdemux name=demux demux.video_0 ! {} name=decoder \
+    let words = format!(
+        "filesrc name=file ! qtdemux name=demux demux.video_0 ! {} name=decoder \
              ! queue max-size-buffers=3 ! videorate drop-only=true max-rate=30 skip-to-first=true \
-             ! videoconvertscale n-threads=4 ! capsfilter name=size \
+             ! videoconvertscale method=bilinear2 n-threads=4 ! capsfilter name=size \
              ! appsink name=out max-buffers=1 drop=true{heard}",
-            decoder(&tracks.media())
-        )
-    };
-    let running = launch(&words(heard), Some(file)).or_else(|_| launch(&words(""), Some(file)))?;
+        decoder(&tracks.media())
+    );
+    let running = launch(&words, Some(file))?;
     let times: Times = Times::default();
     let pad = running
         .by_name("decoder")
@@ -151,6 +157,7 @@ fn show(file: &Path, sound: bool) -> Result<()> {
         },
         &[],
     );
+    *opened = true;
     serve(&running, &sink, &times, &fit, length)
 }
 

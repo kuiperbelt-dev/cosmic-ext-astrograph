@@ -420,7 +420,7 @@ fn reap(child: &mut Child) {
 }
 
 /// The recorder beside this program, else the one on the search path.
-pub(super) fn program() -> std::io::Result<PathBuf> {
+pub fn program() -> std::io::Result<PathBuf> {
     let beside = std::env::current_exe()?.with_file_name(PROGRAM);
     Ok(if beside.exists() {
         beside

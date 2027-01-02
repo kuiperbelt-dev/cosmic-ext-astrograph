@@ -56,7 +56,7 @@ pub fn replaced(path: &Path, was: Option<crate::editor::io::FileStamp>) -> bool 
     crate::editor::io::FileStamp::of(path) != was
 }
 
-/// Starts the editor for `file` and leaves it running on its own.
+/// Starts the editor for `file` and leaves it running on its own. For a recording that is the trim window.
 pub fn open_in_editor(file: &Path) -> io::Result<()> {
     let program = editor_program(
         std::env::var_os("ASTROGRAPH_EDITOR_PROGRAM"),

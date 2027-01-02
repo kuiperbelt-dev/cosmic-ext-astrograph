@@ -37,6 +37,8 @@ pub enum Button {
     Pin,
     /// Shows the file in the file manager.
     Show,
+    /// Opens the window that cuts a recording.
+    Trim,
     /// Encodes a recording again, smaller.
     Shrink,
     Delete,
@@ -58,7 +60,7 @@ pub const BUTTONS: [Button; 5] = [
 pub const UNSAVED_BUTTONS: [Button; 4] =
     [Button::Copy, Button::CopyText, Button::Pin, Button::Save];
 /// Those of a recording.
-pub const VIDEO_BUTTONS: [Button; 3] = [Button::Show, Button::Shrink, Button::Delete];
+pub const VIDEO_BUTTONS: [Button; 4] = [Button::Show, Button::Trim, Button::Shrink, Button::Delete];
 
 /// What a card stands for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -141,6 +143,7 @@ impl Button {
             Button::CopyText => fl!("copy-text"),
             Button::Pin => fl!("pin"),
             Button::Show => fl!("show-in-files"),
+            Button::Trim => fl!("trim"),
             Button::Shrink => fl!("make-smaller"),
             Button::Delete => fl!("delete"),
             Button::Save => fl!("save"),
@@ -155,6 +158,7 @@ impl Button {
             Button::CopyText => Icon::CopyText,
             Button::Pin => Icon::Pin,
             Button::Show => Icon::Folder,
+            Button::Trim => Icon::Trim,
             Button::Shrink => Icon::Shrink,
             Button::Delete => Icon::Delete,
             Button::Save => Icon::Save,
@@ -200,6 +204,7 @@ pub enum Effect {
     /// Show the card's file in the file manager.
     Show(u32),
     /// Make the card's recording smaller.
+    Trim(u32),
     Shrink(u32),
     /// Give a picture that is only copied its file.
     Save(u32),
@@ -704,6 +709,7 @@ impl Stack {
                     Button::CopyText => Effect::CopyText(id),
                     Button::Pin => Effect::Pin(id),
                     Button::Show => Effect::Show(id),
+                    Button::Trim => Effect::Trim(id),
                     Button::Shrink => Effect::Shrink(id),
                     Button::Delete => Effect::Delete(id),
                     Button::Save => Effect::Save(id),

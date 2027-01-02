@@ -19,6 +19,7 @@ rust-embed = "8"
 # Software renderer only: the GPU renderer starts later and uses more memory.
 # single-instance: without it, libcosmic drops all text from input methods.
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "about", "single-instance"] }
+record-link = { path = "../record-link" }
 tokio = { version = "1", features = ["rt"] }
 # A drop target can ask for a type with any parameters, see vendor/smithay-clipboard/PATCH.md.
 smithay-clipboard = { git = "https://github.com/pop-os/smithay-clipboard", tag = "sctk-0.20" }

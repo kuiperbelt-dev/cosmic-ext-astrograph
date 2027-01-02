@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 use gstreamer as gst;
@@ -58,11 +58,20 @@ impl Tracks {
         });
         pipeline.0.set_state(gst::State::Paused)?;
         let mut tracks: Vec<gst::Caps> = Vec::new();
-        while let Some(caps) = pads
-            .recv_timeout(Duration::from_secs(20))
-            .context("the file cannot be read")?
-        {
-            tracks.push(caps);
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            match pads.recv_timeout(Duration::from_millis(50)) {
+                Ok(Some(caps)) => tracks.push(caps),
+                Ok(None) => break,
+                Err(_) => {
+                    if let Some(e) = pipeline.trouble() {
+                        return Err(e);
+                    }
+                    if Instant::now() > until {
+                        bail!("the file cannot be read");
+                    }
+                }
+            }
         }
         let is =
             |c: &gst::Caps, kind: &str| c.structure(0).is_some_and(|s| s.name().starts_with(kind));
@@ -314,7 +323,7 @@ fn same_encoder(tracks: &Tracks) -> Result<Option<String>> {
     };
     let all: Vec<String> = encoders::all(codec)
         .iter()
-        .flat_map(|c| RATES.map(|fps| c.from_memory((w, h), fps)))
+        .flat_map(|c| RATES.map(|fps| c.words_from_memory((w, h), fps)))
         .collect();
     Ok(std::thread::scope(|scope| {
         let tried: Vec<_> = all
@@ -426,7 +435,7 @@ pub fn trim(from: &Path, to: &Path, part: Part, tell: &(dyn Fn(f64) + Sync)) -> 
     }
     let like_a_recording = encoders::all(Codec::H264)
         .into_iter()
-        .map(|c| Way::Again(c.from_memory(size, RATES[0])));
+        .map(|c| Way::Again(c.words_from_memory(size, RATES[0])));
     ways.extend(like_a_recording);
     let mut last = anyhow!("no encoder is installed");
     for way in ways {

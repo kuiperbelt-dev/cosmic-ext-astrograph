@@ -6,5 +6,6 @@
 pub mod session;
 pub mod shrink;
 pub mod signs;
+pub mod trim;
 
 pub use session::{Recordings, Wanted};

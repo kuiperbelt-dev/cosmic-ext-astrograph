@@ -67,6 +67,28 @@ pub fn shrink(from: &Path, to: &Path, av1: bool) -> Result<()> {
     Err(last)
 }
 
+/// Lets a track begin at zero. The reader of a file in pieces gives both tracks the later of their two starts, and the
+/// writer throws away what is earlier: the first picture, without which two seconds are gray.
+fn from_zero(pad: &gst::Pad) {
+    pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, |_, info| {
+        if let Some(event) = info.event_mut()
+            && let gst::EventView::Segment(segment) = event.view()
+            && let Some(segment) = segment.segment().downcast_ref::<gst::ClockTime>()
+            && let (Some(start), Some(time)) = (segment.start(), segment.time())
+        {
+            let early = start.min(time);
+            let mut segment = segment.clone();
+            segment.set_start(start - early);
+            segment.set_time(time - early);
+            segment.set_position(start - early);
+            *event = gst::event::Segment::builder(&segment)
+                .seqnum(event.seqnum())
+                .build();
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
 /// Copies sound and pictures to a new file. With `encoder`, in `gst-launch` words, the pictures are encoded again, and
 /// it is an error if one is missing afterwards. Without a limit it goes on for as long as pictures come out.
 fn copy_streams(
@@ -147,6 +169,7 @@ fn copy_streams(
                         });
                     }
                 }
+                from_zero(&sink);
                 pad.link(&sink)?;
                 part.sync_state_with_parent()?;
                 Ok(())
